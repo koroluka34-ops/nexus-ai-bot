@@ -75,6 +75,9 @@ bot.use(async (ctx, next) => {
       registry[id] = {
         ...previous,
         chatId: ctx.chat.id,
+        firstName: String(ctx.from.first_name || previous.firstName || "Пользователь").slice(0, 80),
+        lastName: String(ctx.from.last_name || previous.lastName || "").slice(0, 80),
+        username: String(ctx.from.username || previous.username || "").replace(/^@/, "").slice(0, 64),
         enabled: previous.enabled !== false,
         lastSeenAt: Date.now(),
         proactiveReplies: Number(previous.proactiveReplies || 0) + (repliedToLastProactive ? 1 : 0),
