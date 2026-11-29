@@ -118,6 +118,6 @@ function installAdminRoom(bot, isAdmin) {
       return true;
     }
   }
-  return { handleHttp };
+  return { handleHttp, logError: (userId, name, text) => addEvent("error", { userId: String(userId || ""), name: clean(name || "Пользователь", 100), text: clean(text, 1800) }) };
 }
 module.exports = { installAdminRoom };
