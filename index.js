@@ -103,6 +103,9 @@ installSecurityMonitor(bot);
 const { installOpsSuite } = require("./modules/ops-suite");
 installOpsSuite(bot, askAI, isNexusAdmin);
 
+const { installAdminRoom } = require("./modules/admin-room-suite");
+installAdminRoom(bot, isNexusAdmin, getNexusAdmins);
+
 const { installCommunitySuite } = require("./modules/community-suite");
 installCommunitySuite(bot, isNexusAdmin);
 
@@ -4679,7 +4682,7 @@ bot.command("adminhelp", async ctx => {
     "/autoflow — сценарии группы\n" +
     "/rule add фраза | текст — правило группы\n" +
     "/rule list и /rule remove ID\n\n" +
-    "🔒 Только владелец:\n/admin — управление администраторами\n/devmode — режим разработки"
+    "🔒 Только владелец:\n/adminroom — закрытая комната вопросов и ошибок\\n/adminchat ТЕКСТ — сообщение всем администраторам\\n/admin — управление администраторами\n/devmode — режим разработки"
   );
 });
 
