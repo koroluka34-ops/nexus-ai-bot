@@ -15,92 +15,109 @@ function url() {
 }
 async function load() {
   if (loaded) return;
+  if (!ready()) throw new Error("Cloudflare KV не настроен.");
+  const r = await fetch(url(), { headers: { Authorization: "Bearer " + TOKEN }, signal: AbortSignal.timeout(8000) });
+  if (r.status === 404) { loaded = true; return; }
+  if (!r.ok) throw new Error("Admin room KV HTTP " + r.status);
+  const v = await r.json();
+  state.events = Array.isArray(v.events) ? v.events.slice(-300) : [];
   loaded = true;
-  if (!ready()) return;
-  try {
-    const r = await fetch(url(), { headers: { Authorization: "Bearer " + TOKEN }, signal: AbortSignal.timeout(8000) });
-    if (!r.ok) return;
-    const v = await r.json();
-    state.events = Array.isArray(v.events) ? v.events.slice(-200) : [];
-  } catch (e) { console.error("NEXUS admin room load:", e.message); }
 }
 async function save() {
-  if (!ready()) return false;
-  const snapshot = JSON.stringify({ events: state.events.slice(-200) });
+  if (!ready()) throw new Error("Cloudflare KV не настроен.");
+  const snapshot = JSON.stringify({ events: state.events.slice(-300) });
   chain = chain.then(async () => {
     const r = await fetch(url(), { method: "PUT", headers: { Authorization: "Bearer " + TOKEN, "Content-Type": "application/json" }, body: snapshot, signal: AbortSignal.timeout(10000) });
-    if (!r.ok) throw new Error("KV HTTP " + r.status);
+    if (!r.ok) throw new Error("Admin room KV HTTP " + r.status);
   });
-  try { await chain; return true; } catch (e) { console.error("NEXUS admin room save:", e.message); return false; }
+  await chain;
 }
 function clean(value, max = 1000) { return String(value || "").replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "").slice(0, max); }
 function escape(value) { return clean(value, 4000).replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c])); }
 async function addEvent(type, data) {
   await load();
   state.events.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), at: Date.now(), type, ...data });
-  state.events = state.events.slice(-200);
+  state.events = state.events.slice(-300);
   await save();
 }
-function formatEvent(e) {
-  const date = new Date(e.at).toLocaleString("ru-RU", { timeZone: "Europe/Kyiv" });
-  if (e.type === "question") return "💬 <b>" + escape(e.name) + "</b> " + (e.username ? "(@" + escape(e.username) + ")" : "") + " · <code>" + escape(e.userId) + "</code>\n" + escape(e.text) + "\n<small>" + escape(date) + "</small>";
-  if (e.type === "error") return "🚨 <b>ОШИБКА</b> · " + escape(e.name || "Пользователь") + " · <code>" + escape(e.userId || "") + "</code>\n" + escape(e.text) + "\n<small>" + escape(date) + "</small>";
-  return "🛡 <b>" + escape(e.name) + "</b>: " + escape(e.text) + "\n<small>" + escape(date) + "</small>";
+function json(res, status, data) {
+  res.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
+  res.end(JSON.stringify(data));
 }
-function installAdminRoom(bot, isAdmin, getAdmins = async () => []) {
+function readBody(req) {
+  return new Promise((resolve, reject) => {
+    let body = "";
+    req.on("data", chunk => { body += chunk; if (body.length > 6000) { reject(new Error("Сообщение слишком большое.")); req.destroy(); } });
+    req.on("end", () => { try { resolve(JSON.parse(body || "{}")); } catch { reject(new Error("Некорректный JSON.")); } });
+    req.on("error", reject);
+  });
+}
+function publicEvent(e) {
+  return { id: String(e.id || ""), at: Number(e.at || 0), type: String(e.type || ""), name: clean(e.name || "Пользователь", 100), username: clean(e.username || "", 64), userId: String(e.userId || ""), text: clean(e.text || "", 1800) };
+}
+function installAdminRoom(bot, isAdmin) {
   bot.use(async (ctx, next) => {
     const msg = ctx.message;
     const privateUser = ctx.chat?.type === "private" && ctx.from && !ctx.from.is_bot;
-    const text = String(msg?.text || msg?.caption || "").trim();
-    const isCommand = /^\//.test(text);
-    if (privateUser && text && !isCommand) {
-      await addEvent("question", {
+    const messageText = String(msg?.text || msg?.caption || "").trim();
+    if (privateUser && messageText && !/^\//.test(messageText)) {
+      addEvent("question", {
         userId: String(ctx.from.id),
         name: clean([ctx.from.first_name, ctx.from.last_name].filter(Boolean).join(" ") || "Пользователь", 100),
         username: clean(ctx.from.username || "", 64),
-        text: clean(text, 1200)
-      });
+        text: clean(messageText, 1200)
+      }).catch(error => console.error("NEXUS admin question log:", error.message));
     }
     try { await next(); }
     catch (error) {
-      if (privateUser) await addEvent("error", {
-        userId: String(ctx.from.id),
-        name: clean(ctx.from.first_name || "Пользователь", 80),
-        text: clean(error?.stack || error?.message || error, 1800)
-      });
+      if (privateUser) {
+        await addEvent("error", {
+          userId: String(ctx.from.id),
+          name: clean(ctx.from.first_name || "Пользователь", 80),
+          text: clean(error?.stack || error?.message || error, 1800)
+        }).catch(logError => console.error("NEXUS admin error log:", logError.message));
+      }
       throw error;
     }
   });
 
-  bot.command("adminroom", async ctx => {
-    if (!await isAdmin(ctx.from.id)) return ctx.reply("⛔ Комната доступна только администрации NEXUS.");
-    await load();
-    const requested = Math.max(1, Math.min(25, Number(String(ctx.match || "").trim()) || 15));
-    const events = state.events.slice(-requested);
-    if (!events.length) return ctx.reply("📭 Пока нет записей. Новые вопросы пользователей и ошибки появятся здесь.");
-    const chunks = [];
-    let current = "🔐 <b>NEXUS ADMIN ROOM</b>\nПоследние " + events.length + " событий\n\n";
-    for (const event of events) {
-      const item = formatEvent(event) + "\n\n";
-      if ((current + item).length > 3800) { chunks.push(current); current = ""; }
-      current += item;
+  async function handleHttp(req, res, user) {
+    const urlObject = new URL(req.url, "https://nexus.local");
+    if (!urlObject.pathname.startsWith("/roulette/api/admin/")) return false;
+    if (!user || !await isAdmin(user.id)) {
+      json(res, 403, { ok: false, error: "Доступ только для администрации NEXUS." });
+      return true;
     }
-    if (current) chunks.push(current);
-    for (const chunk of chunks) await ctx.reply(chunk, { parse_mode: "HTML", link_preview_options: { is_disabled: true } });
-  });
-
-  bot.command("adminchat", async ctx => {
-    if (!await isAdmin(ctx.from.id)) return ctx.reply("⛔ Чат доступен только администрации NEXUS.");
-    const text = clean(String(ctx.match || "").trim(), 2500);
-    if (!text) return ctx.reply("Напиши сообщение: /adminchat Всем привет!");
-    const name = clean([ctx.from.first_name, ctx.from.last_name].filter(Boolean).join(" ") || "Администратор", 100);
-    await addEvent("admin", { userId: String(ctx.from.id), name, text });
-    const recipients = new Set((await getAdmins()).map(String));
-    recipients.add(String(ctx.from.id));
-    const results = await Promise.allSettled([...recipients].filter(id => id !== String(ctx.from.id)).map(id =>
-      bot.api.sendMessage(id, "🛡 <b>Чат администрации NEXUS</b>\n" + escape(name) + ": " + escape(text), { parse_mode: "HTML" })
-    ));
-    await ctx.reply("✅ Сообщение записано в комнату. Доставлено администраторам: " + results.filter(x => x.status === "fulfilled").length + ".");
-  });
+    try {
+      await load();
+      if (req.method === "GET" && urlObject.pathname === "/roulette/api/admin/overview") {
+        const events = state.events.slice(-200).reverse().map(publicEvent);
+        json(res, 200, {
+          ok: true,
+          admin: true,
+          questions: events.filter(e => e.type === "question").slice(0, 100),
+          errors: events.filter(e => e.type === "error").slice(0, 100),
+          chat: events.filter(e => e.type === "admin_chat").slice(-100)
+        });
+        return true;
+      }
+      if (req.method === "POST" && urlObject.pathname === "/roulette/api/admin/chat") {
+        const body = await readBody(req);
+        const message = clean(body.text, 1800).trim();
+        if (message.length < 1) { json(res, 400, { ok: false, error: "Напиши сообщение." }); return true; }
+        const name = clean([user.firstName, user.lastName].filter(Boolean).join(" ") || user.username || "Администратор", 100);
+        await addEvent("admin_chat", { userId: String(user.id), name, username: clean(user.username || "", 64), text: message });
+        json(res, 200, { ok: true, message: "Сообщение отправлено." });
+        return true;
+      }
+      json(res, 404, { ok: false, error: "Маршрут админ-панели не найден." });
+      return true;
+    } catch (error) {
+      console.error("NEXUS admin room API:", error.stack || error.message);
+      json(res, 500, { ok: false, error: "Не удалось загрузить админ-комнату." });
+      return true;
+    }
+  }
+  return { handleHttp };
 }
 module.exports = { installAdminRoom };
