@@ -132,7 +132,7 @@ class MainActivity : Activity() {
 
     private fun field(hintText: String, secret: Boolean = false): EditText = EditText(this).apply {
         hint = hintText; setHintTextColor(muted); setTextColor(Color.WHITE); textSize = 15f
-        background = box(panel, 14); setPadding(dp(14), 0, dp(14), 0); singleLine = true
+        background = box(panel, 14); setPadding(dp(14), 0, dp(14), 0); setSingleLine(true)
         if (secret) inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
     }
 
