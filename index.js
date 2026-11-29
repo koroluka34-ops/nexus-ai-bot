@@ -6105,6 +6105,41 @@ async function nexusGeocodePlace(place) {
     results[0];
 }
 
+
+async function nexusMetNoFallback(location) {
+  const url = "https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=" +
+    encodeURIComponent(location.latitude) + "&lon=" + encodeURIComponent(location.longitude);
+  const response = await fetch(url, {
+    headers: { "User-Agent": "NEXUS-AI/1.0 (weather bot)" },
+    signal: AbortSignal.timeout(10000)
+  });
+  if (!response.ok) throw new Error("MET Norway HTTP " + response.status);
+  const data = await response.json();
+  const point = data.properties?.timeseries?.[0];
+  const details = point?.data?.instant?.details;
+  if (!details || details.air_temperature == null) throw new Error("MET Norway current weather missing");
+  const symbol = String(point.data.next_1_hours?.summary?.symbol_code || point.data.next_6_hours?.summary?.symbol_code || "").toLowerCase();
+  const precipDetails = point.data.next_1_hours?.details || point.data.next_6_hours?.details || {};
+  let emoji = "🌡️", description = "Погодные условия не уточнены";
+  if (/thunder/.test(symbol)) { emoji = "⛈️"; description = "Гроза"; }
+  else if (/snow/.test(symbol)) { emoji = "🌨️"; description = "Снег"; }
+  else if (/sleet/.test(symbol)) { emoji = "🌨️"; description = "Дождь со снегом"; }
+  else if (/rain/.test(symbol)) { emoji = "🌧️"; description = "Дождь"; }
+  else if (/fog/.test(symbol)) { emoji = "🌫️"; description = "Туман"; }
+  else if (/partlycloudy/.test(symbol)) { emoji = "⛅"; description = "Переменная облачность"; }
+  else if (/cloudy/.test(symbol)) { emoji = "☁️"; description = "Облачно"; }
+  else if (/clearsky/.test(symbol)) { emoji = "☀️"; description = "Ясно"; }
+  else if (/fair/.test(symbol)) { emoji = "🌤️"; description = "Преимущественно ясно"; }
+  return {
+    emoji, description, temp: Number(details.air_temperature), feels: null,
+    humidity: details.relative_humidity == null ? null : Number(details.relative_humidity),
+    clouds: details.cloud_area_fraction == null ? null : Number(details.cloud_area_fraction),
+    wind: details.wind_speed == null ? null : Number(details.wind_speed) * 3.6,
+    precip: precipDetails.precipitation_amount == null ? null : Number(precipDetails.precipitation_amount),
+    time: ""
+  };
+}
+
 async function nexusWeatherFallback(location, place) {
   const query = [location?.name, location?.admin1, location?.country].filter(Boolean).join(", ") || nexusCanonicalPlace(place);
   const url = "https://wttr.in/" + encodeURIComponent(query) + "?format=j1";
@@ -6243,7 +6278,12 @@ async function nexusHandleWeather(ctx, question) {
       };
     } catch (primaryError) {
       console.error("WEATHER PRIMARY:", primaryError.message);
-      weather = await nexusWeatherFallback(location, place);
+      try {
+        weather = await nexusMetNoFallback(location);
+      } catch (metError) {
+        console.error("WEATHER MET.NO:", metError.message);
+        weather = await nexusWeatherFallback(location, place);
+      }
     }
     const temp = Math.round(weather.temp);
     const feels = weather.feels == null ? "" : "\n🌡️ Ощущается как: " + Math.round(weather.feels) + "°C";
@@ -6252,7 +6292,7 @@ async function nexusHandleWeather(ctx, question) {
     const wind = weather.wind == null ? "" : "\n💨 Ветер: " + Math.round(weather.wind) + " км/ч";
     const precip = weather.precip == null ? "" : "\n🌧️ Осадки: " + weather.precip.toLocaleString("ru-RU") + " мм";
     const heat = temp >= 35 ? "\n🔥 Жаркая погода" : "";
-    await ctx.reply(weather.emoji + "\n" + weather.description + "\n\nПогода — " + name + "\n\n🌡️ Температура: " + (temp > 0 ? "+" : "") + temp + "°C" + feels + humidity + clouds + wind + precip + heat + (weather.time ? "\n\n🕒 Наблюдение: " + weather.time : ""));
+    await ctx.reply(weather.emoji + "\n" + weather.description + "\n\nПогода — " + name + "\n\n🌡️ Температура: " + (temp > 0 ? "+" : "") + temp + "°C" + feels + humidity + clouds + wind + precip + heat);
     return true;
   } catch (error) {
     console.error("WEATHER DIRECT:", error.message);
