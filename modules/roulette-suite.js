@@ -883,7 +883,7 @@ function installRoulette(bot, { grantPrize, isAdmin, resolveUsername, getProacti
               .slice(0, 150);
             let changed = false;
             for (const [id, activityRow] of candidates) {
-              const record = { at: Number(activityRow.lastSeenAt || Date.now()), lastSeenAt: Number(activityRow.lastSeenAt || Date.now()), firstName: "Пользователь", username: "", photoCheckedAt: 0 };
+              const record = { at: Number(activityRow.lastSeenAt || Date.now()), lastSeenAt: Number(activityRow.lastSeenAt || Date.now()), firstName: String(activityRow.firstName || "Пользователь").slice(0, 80), lastName: String(activityRow.lastName || "").slice(0, 80), username: String(activityRow.username || "").replace(/^@/, "").slice(0, 64), photoCheckedAt: 0 };
               if (Date.now() - Number(activityRow.directoryCheckedAt || 0) > 7 * 24 * 60 * 60 * 1000) {
                 try {
                   const chat = await bot.api.getChat(id);
