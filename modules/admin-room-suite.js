@@ -97,7 +97,7 @@ function installAdminRoom(bot, isAdmin) {
           admin: true,
           questions: events.filter(e => e.type === "question").slice(0, 100),
           errors: events.filter(e => e.type === "error").slice(0, 100),
-          chat: events.filter(e => e.type === "admin_chat").slice(-100)
+          chat: events.filter(e => e.type === "admin_chat").slice(0, 100)
         });
         return true;
       }
