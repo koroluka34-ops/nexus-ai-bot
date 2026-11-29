@@ -6063,8 +6063,9 @@ bot.on("message", async (ctx, next) => {
 
 
 async function nexusGeocodePlace(place) {
-  const query = String(place || "").trim();
-  if (!query) return null;
+  const rawQuery = String(place || "").trim();
+  if (!rawQuery) return null;
+  const query = /гнилиц/iu.test(rawQuery) ? "Стара Гнилиця, Харківська область, Україна" : rawQuery;
   const url = "https://geocoding-api.open-meteo.com/v1/search?" +
     new URLSearchParams({ name: query, count: "5", language: "ru", format: "json" });
   const response = await fetch(url, { signal: AbortSignal.timeout(10000) });
