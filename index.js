@@ -176,6 +176,8 @@ const longMemory = new Map();
 const groupModes = new Map();
 
 const busyUsers = new Set();
+// Prevent slow media analysis from replying after a newer user request.
+const latestUserRequest = new Map();
 const searchUsers = new Set();
 const voiceUsers = new Set();
 const imagePendingUsers = new Set();
@@ -2112,6 +2114,8 @@ async function analyzeTelegramVideo(ctx, video, prompt, userId) {
 
 async function handleIncomingVideo(ctx, video, isVideoNote = false) {
   const userId = ctx.from.id;
+  const requestToken = Symbol("video-request");
+  latestUserRequest.set(userId, requestToken);
   if (busyUsers.has(userId)) {
     await ctx.reply("⏳ Подожди предыдущий запрос.");
     return;
@@ -2121,9 +2125,11 @@ async function handleIncomingVideo(ctx, video, isVideoNote = false) {
   try {
     const prompt = String(ctx.message.caption || "").trim();
     const answer = await analyzeTelegramVideo(ctx, video, prompt, userId);
+    await ctx.api.deleteMessage(ctx.chat.id, status.message_id).catch(() => {});
+    // If the user has already asked something else, don't send a stale video reply.
+    if (latestUserRequest.get(userId) !== requestToken) return;
     addHistory(userId, "user", (isVideoNote ? "[Видеокружок] " : "[Видео] ") + (prompt || "Опиши, что происходит в видео."));
     addHistory(userId, "assistant", answer);
-    await ctx.api.deleteMessage(ctx.chat.id, status.message_id).catch(() => {});
     await deliverAnswer(ctx, userId, {
       answer,
       annotations: [],
@@ -6455,6 +6461,8 @@ async function nexusHandleWeather(ctx, question) {
 
 bot.on("message:text", async ctx => {
   const userId = ctx.from.id;
+  // A new text request takes priority over any still-running video analysis.
+  latestUserRequest.set(userId, Symbol("text-request"));
   const question = ctx.message.text.trim();
 
   if (!question || question.startsWith("/")) return;
