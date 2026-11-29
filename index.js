@@ -5123,9 +5123,14 @@ bot.command("proactive", async ctx => {
     "🧠 Долговременная память\n" +
     "🎙 Голосовой диалог\n\n" +
     "🎁 Открой /roulette, чтобы испытать удачу и получить подарки.\n\n" +
+    "🔐 Для поддержки и исправления ошибок сообщения боту могут просматриваться администрацией NEXUS. Подробнее: /privacy\n\n" +
     "Нажми «📚 Все команды», чтобы увидеть полный список команд.",
     { reply_markup: mainMenu() }
   );
+});
+
+bot.command("privacy", async ctx => {
+  await ctx.reply("🔐 ПРИВАТНОСТЬ NEXUS AI\\n\\nСообщения, которые ты отправляешь боту в личном чате, могут сохраняться в закрытой панели администрации для обработки обращений и поиска ошибок. Доступ есть только у владельца и выданных им администраторов. Не отправляй боту пароли, коды подтверждения, данные банковских карт и другую секретную информацию.");
 });
 
 bot.command("menu", async ctx => {
@@ -6418,6 +6423,7 @@ async function start() {
     { command: "proactive_on", description: "Разрешить NEXUS первым начинать диалог" },
     { command: "proactive_off", description: "Запретить NEXUS первым писать" },
     { command: "menu", description: "Открыть главное меню возможностей" },
+    { command: "privacy", description: "Как NEXUS обрабатывает сообщения" },
     { command: "commands", description: "Показать список команд и описания" },
     { command: "personality", description: "Выбрать характер NEXUS AI" },
     { command: "mood", description: "Посмотреть текущий стиль NEXUS" },
