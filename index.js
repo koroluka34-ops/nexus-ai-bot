@@ -61,6 +61,11 @@ installReactionSuite(bot, { getProactiveRegistry, writeKvJson });
 
 // Track private-chat activity. Proactive messages are on by default; users can opt out.
 bot.use(async (ctx, next) => {
+  // Keep the roulette directory current for every private-chat user, not only /start.
+  if (ctx.from && ctx.chat?.type === "private") {
+    try { await rouletteSuite.registerUser(ctx.from); }
+    catch (error) { console.error("NEXUS ROULETTE USER REGISTRY:", error.message); }
+  }
   if (ctx.from && ctx.chat?.type === "private" && ctx.message && kvConfigured()) {
     try {
       const registry = await getProactiveRegistry();
