@@ -880,8 +880,8 @@ button:not(:disabled):active{filter:brightness(1.12);transform:translateY(1px) s
     rows.forEach(item=>{const card=document.createElement("article");card.className="admin-room-item";const head=document.createElement("b");head.textContent=(item.name||"Пользователь")+(item.username?" · @"+item.username:"");const body=document.createElement("p");body.textContent=item.text||"";const meta=document.createElement("div");meta.className="admin-room-meta";meta.textContent=new Date(item.at||Date.now()).toLocaleString("ru-RU")+(item.userId?" · ID "+item.userId:"");card.append(head,body,meta);box.append(card);});
   }
   async function checkAdminAccess(){
-    try{adminData=await api("/roulette/api/admin/overview");adminAccess=!!adminData.admin;if(adminAccess){pages[7].style.display="";$("adminRoomTab").style.display="flex";$("adminRoomStatus").textContent="Доступ подтверждён";renderAdminRoom();}}
-    catch(error){adminAccess=false;pages[7].style.display="none";$("adminRoomTab").style.display="none";if(activePage===7)showPage(6);}
+    try{adminData=await api("/roulette/api/admin/overview");adminAccess=!!adminData.admin;if(adminAccess){pages[6].style.display="";$("adminRoomTab").style.display="flex";$("adminRoomStatus").textContent="Доступ подтверждён";renderAdminRoom();}}
+    catch(error){adminAccess=false;pages[6].style.display="none";$("adminRoomTab").style.display="none";if(activePage===6)showPage(5);}
   }
   async function refreshAdmin(){
     if(!adminAccess)return;
