@@ -6081,13 +6081,13 @@ async function nexusGeocodePlace(place) {
 }
 
 function nexusPlaceFromWeather(question) {
-  const match = String(question || "").match(/(?:погод\w*|температур\w*|прогноз\w*).{0,40}?\b(?:в|для|около|возле)\s+(.+?)\s*$/iu);
+  const match = String(question || "").match(/(?:погод\w*|температур\w*|прогноз\w*).{0,60}?(?:^|\s)(?:в|для|около|возле)\s+(.+?)\s*$/iu);
   if (!match) return "";
   return match[1].replace(/[?!.,]+$/g, "").replace(/\s+(?:сейчас|сегодня|завтра|на сегодня)$/iu, "").trim();
 }
 
 function nexusPlaceFromClock(question) {
-  const match = String(question || "").match(/(?:какое\s+(?:сейчас\s+)?время|сколько\s+(?:сейчас\s+)?времени|который\s+час|время(?:\s+сейчас)?).{0,40}?\b(?:в|по)\s+(.+?)\s*$/iu);
+  const match = String(question || "").match(/(?:какое\s+(?:сейчас\s+)?время|сколько\s+(?:сейчас\s+)?времени|который\s+час|время(?:\s+сейчас)?).{0,60}?(?:^|\s)(?:в|по)\s+(.+?)\s*$/iu);
   if (!match) return "";
   return match[1].replace(/[?!.,]+$/g, "").replace(/\s+(?:сейчас|сегодня)$/iu, "").trim();
 }
