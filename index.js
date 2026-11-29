@@ -6383,6 +6383,7 @@ bot.on("message:text", async ctx => {
     await deliverAnswer(ctx, userId, result);
   } catch (error) {
     await refundQuota(userId, "text");
+    adminRoomSuite.logError(userId, [ctx.from.first_name, ctx.from.last_name].filter(Boolean).join(" ") || "Пользователь", "Запрос: " + addressedQuestion + "\\nОшибка: " + String(error?.stack || error?.message || error).slice(0, 1400)).catch(() => {});
     await ctx.api.editMessageText(
       ctx.chat.id,
       status.message_id,
