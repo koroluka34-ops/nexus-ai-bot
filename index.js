@@ -2082,6 +2082,76 @@ async function analyzeImageWithGroq(userId, prompt, buffer, mime) {
   return answer;
 }
 
+async function analyzeTelegramVideo(ctx, video, prompt, userId) {
+  const input = await mediaTempPath("mp4");
+  const sheet = await mediaTempPath("jpg");
+  try {
+    const buffer = await downloadTelegramFile(ctx, video.file_id, MAX_DOCUMENT_BYTES);
+    await fs.writeFile(input, buffer);
+    await runFfmpeg([
+      "-y", "-i", input,
+      "-vf",
+      "fps=1/3,scale=480:480:force_original_aspect_ratio=decrease," +
+      "pad=480:480:(ow-iw)/2:(oh-ih)/2:color=black," +
+      "tile=2x2:nb_frames=4:padding=8:margin=8",
+      "-frames:v", "1", "-q:v", "4", sheet
+    ]);
+    const image = await fs.readFile(sheet);
+    if (!image.length) throw new Error("Не удалось извлечь кадры из видео.");
+    const videoPrompt =
+      "Ты анализируешь ВИДЕО по контактному листу из кадров, извлечённых примерно с интервалом 3 секунды. " +
+      "Опиши, что происходит и как меняется сцена; не утверждай, что видел звук или речь, поскольку аудио не передано. " +
+      "Если пользователь задал вопрос, ответь именно на него. " +
+      (prompt || "Кратко расскажи, что происходит в этом видео.");
+    return await analyzeImageWithGroq(userId, videoPrompt, image, "image/jpeg");
+  } finally {
+    await fs.unlink(input).catch(() => {});
+    await fs.unlink(sheet).catch(() => {});
+  }
+}
+
+async function handleIncomingVideo(ctx, video, isVideoNote = false) {
+  const userId = ctx.from.id;
+  if (busyUsers.has(userId)) {
+    await ctx.reply("⏳ Подожди предыдущий запрос.");
+    return;
+  }
+  busyUsers.add(userId);
+  const status = await ctx.reply("🎬 Просматриваю видео и извлекаю ключевые кадры...");
+  try {
+    const prompt = String(ctx.message.caption || "").trim();
+    const answer = await analyzeTelegramVideo(ctx, video, prompt, userId);
+    addHistory(userId, "user", (isVideoNote ? "[Видеокружок] " : "[Видео] ") + (prompt || "Опиши, что происходит в видео."));
+    addHistory(userId, "assistant", answer);
+    await ctx.api.deleteMessage(ctx.chat.id, status.message_id).catch(() => {});
+    await deliverAnswer(ctx, userId, {
+      answer,
+      annotations: [],
+      provider: "Groq Vision (видеокадры)"
+    });
+  } catch (error) {
+    await ctx.api.editMessageText(
+      ctx.chat.id, status.message_id,
+      "❌ Не удалось разобрать видео: " + String(error.message).slice(0, 1300) +
+      "\n\nПоддерживаются видео до 18 МБ. Звук и речь пока не распознаются."
+    ).catch(() => {});
+  } finally {
+    busyUsers.delete(userId);
+  }
+}
+
+bot.on("message:video", async ctx => {
+  await handleIncomingVideo(ctx, ctx.message.video, false);
+});
+
+bot.on("message:video_note", async ctx => {
+  await handleIncomingVideo(ctx, ctx.message.video_note, true);
+});
+
+bot.on("message:animation", async ctx => {
+  await handleIncomingVideo(ctx, ctx.message.animation, false);
+});
+
 bot.on("message:photo", async ctx => {
   const userId = ctx.from.id;
 
