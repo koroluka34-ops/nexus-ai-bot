@@ -226,7 +226,7 @@ class MainActivity : Activity() {
                             val row = button("$name  @${user.optString("username")}") {
                                 onIo {
                                     val created = request("POST", "/api/conversations/direct", JSONObject().put("userId", user.optLong("id")))
-                                    openConversation(created.optLong("conversationId"), user)
+                                    runOnUiThread { openConversation(created.optLong("conversationId"), user) }
                                 }
                             }
                             results.addView(row, LinearLayout.LayoutParams(-1, dp(52)).apply { topMargin = dp(8) })
