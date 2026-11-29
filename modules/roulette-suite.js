@@ -189,7 +189,7 @@ function verifyInitData(initData) {
   try {
     const user = JSON.parse(userRaw);
     if (!Number.isSafeInteger(Number(user.id)) || Number(user.id) <= 0) return null;
-    return { id: Number(user.id), firstName: String(user.first_name || "").slice(0, 80), photoUrl: typeof user.photo_url === "string" && /^https:\/\//i.test(user.photo_url) ? user.photo_url.slice(0, 1000) : "" };
+    return { id: Number(user.id), firstName: String(user.first_name || "").slice(0, 80), lastName: String(user.last_name || "").slice(0, 80), username: String(user.username || "").replace(/^@/, "").slice(0, 64), photoUrl: typeof user.photo_url === "string" && /^https:\/\//i.test(user.photo_url) ? user.photo_url.slice(0, 1000) : "" };
   } catch { return null; }
 }
 function json(res, status, data) {
@@ -314,6 +314,23 @@ function makeWebAppUrl() {
 function installRoulette(bot, { grantPrize, isAdmin, resolveUsername } = {}) {
   const webAppUrl = makeWebAppUrl();
   const referralLocks = new Set();
+  async function registerUser(from) {
+    if (!from || !from.id || !kvReady()) return false;
+    const id = String(from.id);
+    const users = await readGlobal("startedUsers", {});
+    const previous = users[id] && typeof users[id] === "object" ? users[id] : {};
+    users[id] = {
+      ...previous,
+      at: Number(previous.at) || Date.now(),
+      lastSeenAt: Date.now(),
+      firstName: String(from.firstName || from.first_name || previous.firstName || "Игрок").slice(0, 80),
+      lastName: String(from.lastName || from.last_name || previous.lastName || "").slice(0, 80),
+      username: String(from.username || previous.username || "").replace(/^@/, "").slice(0, 64),
+      photoUrl: String(from.photoUrl || from.photo_url || previous.photoUrl || "").slice(0, 1000)
+    };
+    await writeGlobal("startedUsers", users);
+    return true;
+  }
   async function registerReferral(userId, payload) {
     const match = /^ref_(\d{1,20})$/.exec(String(payload || ""));
     if (!kvReady()) return { ok: false };
@@ -407,7 +424,7 @@ function installRoulette(bot, { grantPrize, isAdmin, resolveUsername } = {}) {
       const gifts = (Array.isArray(catalog?.gifts) ? catalog.gifts : [])
         .filter(g => g && typeof g.id === "string" && Number(g.star_count) >= 15 && Number(g.star_count) <= 1000)
         .filter(g => g.remaining_count === undefined || Number(g.remaining_count) > 0);
-      for (const item of [...queue].filter(entry => entry.claimedAt && !["telegram_premium", "nexus_plus", "nexus_ultra"].includes(entry.type))) {
+      for (const item of [...queue].filter(entry => !["telegram_premium", "nexus_plus", "nexus_ultra"].includes(entry.type))) {
         // If the catalog was empty at spin time, select a real gift only when
         // it becomes available and the bot can afford it.
         let gift = item.giftId ? gifts.find(g => g.id === item.giftId) : null;
@@ -813,7 +830,27 @@ function installRoulette(bot, { grantPrize, isAdmin, resolveUsername } = {}) {
     }
 
     try {
+      if (req.method === "GET" && url.pathname === "/roulette/api/users") {
+        const users = await readGlobal("startedUsers", {});
+        const ownerId = String(process.env.ADMIN_ID || process.env.OWNER_ID || "");
+        const rows = await Promise.all(Object.entries(users).map(async ([id, item]) => {
+          const record = item && typeof item === "object" ? item : {};
+          const owner = Boolean(ownerId && id === ownerId);
+          const admin = !owner && typeof isAdmin === "function" ? await isAdmin(id).catch(() => false) : false;
+          return {
+            name: String(record.firstName || "Игрок").slice(0, 80) + (record.lastName ? " " + String(record.lastName).slice(0, 80) : ""),
+            username: String(record.username || "").replace(/^@/, "").slice(0, 64),
+            photoUrl: /^https:\/\//i.test(String(record.photoUrl || "")) ? String(record.photoUrl).slice(0, 1000) : "",
+            role: owner ? "Владелец" : admin ? "Администратор" : "Игрок",
+            lastSeenAt: Number(record.lastSeenAt || record.at || 0)
+          };
+        }));
+        rows.sort((a, b) => (a.role === "Владелец" ? -1 : b.role === "Владелец" ? 1 : a.role === "Администратор" ? -1 : b.role === "Администратор" ? 1 : b.lastSeenAt - a.lastSeenAt));
+        json(res, 200, { ok: true, total: rows.length, users: rows.slice(0, 100) });
+        return true;
+      }
       if (req.method === "GET" && url.pathname === "/roulette/api/status") {
+        await registerUser(user);
         const [state, catalog, queue] = await Promise.all([readState(user.id), getGiftCatalog(bot), readPendingQueue()]);
         const dailyQuests = ensureDailyQuests(state, user.id);
         await writeState(user.id, state);
@@ -839,6 +876,8 @@ function installRoulette(bot, { grantPrize, isAdmin, resolveUsername } = {}) {
           spinId: item.spinId, type: item.type || "gift",
           label: item.type === "telegram_premium" ? "⭐ Telegram Premium · 12 месяцев" : (item.label || "🎁 Подарок Telegram"),
           cost: Number(item.cost || 0), createdAt: item.createdAt || 0, claimedAt: Number(item.claimedAt || 0),
+          waitingForStars: !["telegram_premium", "nexus_plus", "nexus_ultra"].includes(item.type) && Number(item.cost || 0) > catalog.balance,
+          botStarsBalance: catalog.balance,
           canUpgrade: Boolean(item.giftId && !["telegram_premium", "nexus_plus", "nexus_ultra"].includes(item.type)),
           imageUrl: item.giftId ? "/roulette/api/gift-image/" + encodeURIComponent(item.giftId) : (item.type === "telegram_premium" ? "/assets/telegram-premium.svg" : item.type === "nexus_ultra" ? "/assets/nexus-ultra.svg" : item.type === "nexus_plus" ? "/assets/nexus-premium.svg" : "")
         }));
@@ -872,6 +911,7 @@ function installRoulette(bot, { grantPrize, isAdmin, resolveUsername } = {}) {
               claimed: state.questClaims.timedSpinCycle === cycle };
           })(),
           giftsAvailable: catalog.gifts.length, pendingGifts,
+          botStarsStatus: { balance: catalog.balance, pendingCount: queue.length, queuedGiftStars: queue.filter(item => !["telegram_premium", "nexus_plus", "nexus_ultra"].includes(item.type)).reduce((sum, item) => sum + Math.max(0, Number(item.cost) || 0), 0) },
           giftOptions: (() => {
             const randomCount = catalog.gifts.filter(g => g.cost >= 15 && g.cost <= 999).length;
             const randomPrize = catalog.prizes.find(p => p.type === "gift_random");
@@ -1403,6 +1443,6 @@ function installRoulette(bot, { grantPrize, isAdmin, resolveUsername } = {}) {
   const queuePoller = setInterval(() => { processPendingGiftQueue().catch(() => {}); }, 60 * 1000);
   if (typeof queuePoller.unref === "function") queuePoller.unref();
   processPendingGiftQueue().catch(() => {});
-  return { handleHttp, webAppUrl, registerReferral };
+  return { handleHttp, webAppUrl, registerReferral, registerUser };
 }
 module.exports = { installRoulette };
