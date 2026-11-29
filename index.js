@@ -6062,12 +6062,23 @@ bot.on("message", async (ctx, next) => {
 });
 
 
+function nexusCanonicalPlace(place) {
+  let value = String(place || "").trim().replace(/[?!.,]+$/g, "");
+  value = value.replace(/\\s+(?:в|на)\\s+(?:украине|україні|россии|беларуси|польше|германии|сша)$/iu, "").trim();
+  if (/гнилиц/iu.test(value)) return "Стара Гнилиця";
+  if (/^москв[аыеу]?(?:\\s|$)/iu.test(value)) return "Москва";
+  if (/^киев[аеу]?(?:\\s|$)/iu.test(value)) return "Киев";
+  if (/^харьков[аеу]?(?:\\s|$)/iu.test(value)) return "Харьков";
+  if (/^київ[іаеу]?(?:\\s|$)/iu.test(value)) return "Київ";
+  if (/^харків[іаеу]?(?:\\s|$)/iu.test(value)) return "Харків";
+  return value;
+}
+
 async function nexusGeocodePlace(place) {
-  const rawQuery = String(place || "").trim();
-  if (!rawQuery) return null;
-  const query = /гнилиц/iu.test(rawQuery) ? "Стара Гнилиця" : rawQuery;
+  const query = nexusCanonicalPlace(place);
+  if (!query) return null;
   const url = "https://geocoding-api.open-meteo.com/v1/search?" +
-    new URLSearchParams({ name: query, count: "5", language: "ru", format: "json" });
+    new URLSearchParams({ name: query, count: "10", language: "ru", format: "json" });
   const response = await fetch(url, { signal: AbortSignal.timeout(10000) });
   if (!response.ok) throw new Error("Geocoding HTTP " + response.status);
   const data = await response.json();
@@ -6080,6 +6091,37 @@ async function nexusGeocodePlace(place) {
     results[0];
 }
 
+async function nexusWeatherFallback(location, place) {
+  const query = [location?.name, location?.admin1, location?.country].filter(Boolean).join(", ") || nexusCanonicalPlace(place);
+  const url = "https://wttr.in/" + encodeURIComponent(query) + "?format=j1";
+  const response = await fetch(url, {
+    headers: { "User-Agent": "NEXUS-AI-weather/1.0" },
+    signal: AbortSignal.timeout(12000)
+  });
+  if (!response.ok) throw new Error("Weather fallback HTTP " + response.status);
+  const data = await response.json();
+  const current = data.current_condition?.[0];
+  if (!current) throw new Error("Weather fallback returned no current conditions");
+  const description = String(current.weatherDesc?.[0]?.value || "Погодные условия не уточнены");
+  const lower = description.toLocaleLowerCase("ru");
+  let emoji = "🌡️";
+  if (/thunder|гроз|storm|lightning/iu.test(lower)) emoji = "⛈️";
+  else if (/snow|снег|sleet|blizzard/iu.test(lower)) emoji = "🌨️";
+  else if (/rain|дожд|drizzle|морос/iu.test(lower)) emoji = "🌧️";
+  else if (/cloud|облач|overcast/iu.test(lower)) emoji = "☁️";
+  else if (/sun|clear|ясн|солнеч/iu.test(lower)) emoji = "☀️";
+  else if (/fog|mist|туман/iu.test(lower)) emoji = "🌫️";
+  return {
+    emoji, description,
+    temp: Number(current.temp_C),
+    feels: current.FeelsLikeC == null ? null : Number(current.FeelsLikeC),
+    humidity: current.humidity == null ? null : Number(current.humidity),
+    clouds: current.cloudcover == null ? null : Number(current.cloudcover),
+    wind: current.windspeedKmph == null ? null : Number(current.windspeedKmph),
+    precip: current.precipMM == null ? null : Number(current.precipMM),
+    time: current.observation_time || ""
+  };
+}
 function nexusPlaceFromWeather(question) {
   const match = String(question || "").match(/(?:погод\w*|температур\w*|прогноз\w*).{0,60}?(?:^|\s)(?:в|для|около|возле)\s+(.+?)\s*$/iu);
   if (!match) return "";
@@ -6156,37 +6198,51 @@ async function nexusHandleWeather(ctx, question) {
   try {
     const location = await nexusGeocodePlace(place);
     if (!location) {
-      await ctx.reply("Не удалось найти населённый пункт «" + place + "» для погоды. Попробуй написать его название вместе с областью.");
+      await ctx.reply("Не удалось найти населённый пункт «" + place + "» для погоды. Попробуй добавить область или страну.");
       return true;
     }
-    const params = new URLSearchParams({
-      latitude: String(location.latitude),
-      longitude: String(location.longitude),
-      current: "temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m,cloud_cover",
-      timezone: location.timezone || "auto"
-    });
-    const response = await fetch("https://api.open-meteo.com/v1/forecast?" + params, {
-      signal: AbortSignal.timeout(12000)
-    });
-    if (!response.ok) throw new Error("Weather HTTP " + response.status);
-    const data = await response.json();
-    const current = data.current;
-    if (!current || current.temperature_2m == null) throw new Error("Current weather missing");
-    const [emoji, description] = nexusWeatherDescription(current.weather_code);
     const name = [location.name, location.admin1, location.country].filter(Boolean).join(", ");
-    const temp = Math.round(Number(current.temperature_2m));
-    const feels = current.apparent_temperature == null ? "" : "\n🌡️ Ощущается как: " + Math.round(Number(current.apparent_temperature)) + "°C";
-    const wind = current.wind_speed_10m == null ? "" : "\n💨 Ветер: " + Math.round(Number(current.wind_speed_10m)) + " км/ч";
-    const humidity = current.relative_humidity_2m == null ? "" : "\n💧 Влажность: " + Math.round(Number(current.relative_humidity_2m)) + "%";
-    const clouds = current.cloud_cover == null ? "" : "\n☁️ Облачность: " + Math.round(Number(current.cloud_cover)) + "%";
-    const precip = current.precipitation == null ? "" : "\n🌧️ Осадки: " + Number(current.precipitation).toLocaleString("ru-RU") + " мм";
+    let weather = null;
+    try {
+      const params = new URLSearchParams({
+        latitude: String(location.latitude),
+        longitude: String(location.longitude),
+        current: "temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m,cloud_cover",
+        timezone: location.timezone || "auto"
+      });
+      const response = await fetch("https://api.open-meteo.com/v1/forecast?" + params, {
+        signal: AbortSignal.timeout(10000)
+      });
+      if (!response.ok) throw new Error("Weather HTTP " + response.status);
+      const data = await response.json();
+      const current = data.current;
+      if (!current || current.temperature_2m == null) throw new Error("Current weather missing");
+      const [emoji, description] = nexusWeatherDescription(current.weather_code);
+      weather = {
+        emoji, description, temp: Number(current.temperature_2m),
+        feels: current.apparent_temperature == null ? null : Number(current.apparent_temperature),
+        humidity: current.relative_humidity_2m == null ? null : Number(current.relative_humidity_2m),
+        clouds: current.cloud_cover == null ? null : Number(current.cloud_cover),
+        wind: current.wind_speed_10m == null ? null : Number(current.wind_speed_10m),
+        precip: current.precipitation == null ? null : Number(current.precipitation),
+        time: current.time || ""
+      };
+    } catch (primaryError) {
+      console.error("WEATHER PRIMARY:", primaryError.message);
+      weather = await nexusWeatherFallback(location, place);
+    }
+    const temp = Math.round(weather.temp);
+    const feels = weather.feels == null ? "" : "\n🌡️ Ощущается как: " + Math.round(weather.feels) + "°C";
+    const humidity = weather.humidity == null ? "" : "\n💧 Влажность: " + Math.round(weather.humidity) + "%";
+    const clouds = weather.clouds == null ? "" : "\n☁️ Облачность: " + Math.round(weather.clouds) + "%";
+    const wind = weather.wind == null ? "" : "\n💨 Ветер: " + Math.round(weather.wind) + " км/ч";
+    const precip = weather.precip == null ? "" : "\n🌧️ Осадки: " + weather.precip.toLocaleString("ru-RU") + " мм";
     const heat = temp >= 35 ? "\n🔥 Жаркая погода" : "";
-    const updated = current.time ? String(current.time).replace("T", " ") : "время не указано";
-    await ctx.reply(emoji + "\n" + description + "\n\nПогода — " + name + "\n\n🌡️ Температура: " + (temp > 0 ? "+" : "") + temp + "°C" + feels + humidity + clouds + wind + precip + heat + "\n\n🕒 Обновлено: " + updated);
+    await ctx.reply(weather.emoji + "\n" + weather.description + "\n\nПогода — " + name + "\n\n🌡️ Температура: " + (temp > 0 ? "+" : "") + temp + "°C" + feels + humidity + clouds + wind + precip + heat + (weather.time ? "\n\n🕒 Наблюдение: " + weather.time : ""));
     return true;
   } catch (error) {
     console.error("WEATHER DIRECT:", error.message);
-    await ctx.reply("Не удалось получить текущие погодные данные для «" + place + "» прямо сейчас. Попробуй ещё раз чуть позже.");
+    await ctx.reply("Сейчас не удалось получить погодные данные для «" + place + "». Попробуй ещё раз чуть позже.");
     return true;
   }
 }
