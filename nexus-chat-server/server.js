@@ -36,7 +36,7 @@ async function initDb() {
     CREATE TABLE IF NOT EXISTS users (
       id BIGSERIAL PRIMARY KEY, username VARCHAR(24) UNIQUE NOT NULL,
       display_name VARCHAR(48) NOT NULL, password_hash TEXT NOT NULL,
-      avatar_url TEXT, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), last_seen TIMESTAMPTZ
+      avatar_url TEXT, bio VARCHAR(160) NOT NULL DEFAULT '', phone VARCHAR(24), birthday DATE, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), last_seen TIMESTAMPTZ
     );
     CREATE TABLE IF NOT EXISTS conversations (
       id BIGSERIAL PRIMARY KEY, kind VARCHAR(8) NOT NULL DEFAULT 'direct',
@@ -54,6 +54,9 @@ async function initDb() {
     );
     CREATE INDEX IF NOT EXISTS messages_conversation_idx ON messages(conversation_id,id);
   `);
+  await pool.query("ALTER TABLE users ADD COLUMN IF NOT EXISTS bio VARCHAR(160) NOT NULL DEFAULT ''");
+  await pool.query("ALTER TABLE users ADD COLUMN IF NOT EXISTS phone VARCHAR(24)");
+  await pool.query("ALTER TABLE users ADD COLUMN IF NOT EXISTS birthday DATE");
 }
 
 app.get("/health", (req, res) => res.json({ ok: true, service: "NEXUS Chat API", time: new Date().toISOString() }));
@@ -83,10 +86,25 @@ app.post("/api/auth/login", asyncRoute(async (req, res) => {
   res.json({ token: tokenFor(u), user: { id: u.id, username: u.username, display_name: u.display_name } });
 }));
 app.get("/api/me", auth, asyncRoute(async (req, res) => {
-  const r = await pool.query("SELECT id,username,display_name,avatar_url,created_at,last_seen FROM users WHERE id=$1", [req.user.sub]);
+  const r = await pool.query("SELECT id,username,display_name,avatar_url,bio,phone,birthday,created_at,last_seen FROM users WHERE id=$1", [req.user.sub]);
   if (!r.rowCount) return res.status(404).json({ error: "Аккаунт не найден" });
   res.json({ user: r.rows[0] });
 }));
+app.put("/api/me", auth, asyncRoute(async (req, res) => {
+  const displayName = String(req.body.displayName ?? "").trim();
+  const bio = String(req.body.bio ?? "").trim();
+  const phoneRaw = String(req.body.phone ?? "").trim();
+  const birthdayRaw = String(req.body.birthday ?? "").trim();
+  if (displayName.length < 1 || displayName.length > 48) return res.status(400).json({ error: "Имя должно содержать от 1 до 48 символов" });
+  if (bio.length > 160) return res.status(400).json({ error: "Описание — максимум 160 символов" });
+  if (phoneRaw && !/^\+?[0-9 ()-]{7,24}$/.test(phoneRaw)) return res.status(400).json({ error: "Проверь номер телефона" });
+  const birthday = birthdayRaw || null;
+  if (birthday && (!/^\d{4}-\d{2}-\d{2}$/.test(birthday) || Number.isNaN(Date.parse(birthday)) || birthday > new Date().toISOString().slice(0,10))) return res.status(400).json({ error: "Проверь дату рождения" });
+  const r = await pool.query("UPDATE users SET display_name=$1,bio=$2,phone=$3,birthday=$4 WHERE id=$5 RETURNING id,username,display_name,avatar_url,bio,phone,birthday,created_at,last_seen", [displayName, bio, phoneRaw || null, birthday, req.user.sub]);
+  if (!r.rowCount) return res.status(404).json({ error: "Аккаунт не найден" });
+  res.json({ user: r.rows[0] });
+}));
+
 app.get("/api/users", auth, asyncRoute(async (req, res) => {
   const q = String(req.query.q || "").trim().toLowerCase();
   if (q.length < 2) return res.json({ users: [] });
