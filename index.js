@@ -6078,8 +6078,8 @@ async function nexusGeocodePlace(place) {
   const rawPlace = String(place || "").trim().toLocaleLowerCase("ru").replace(/ё/g, "е");
   // Stable alias for Stara Hnylytsia: Open-Meteo geocoding may miss inflected
   // Russian/Ukrainian forms, so resolve this village directly before geocoding.
-  if (/(?:старая|старой|старую|стара|старої|стару)?\\s*гнилиц/iu.test(rawPlace) ||
-      /stara\\s+hnylyts/i.test(rawPlace)) {
+  if (/(?:старая|старой|старую|стара|старої|стару)?\s*гнилиц/iu.test(rawPlace) ||
+      /stara\s+hnylyts/i.test(rawPlace)) {
     return {
       name: "Старая Гнилица",
       admin1: "Харьковская область",
