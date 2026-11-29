@@ -53,9 +53,9 @@ function readBody(req) {
   });
 }
 function publicEvent(e) {
-  return { id: String(e.id || ""), at: Number(e.at || 0), type: String(e.type || ""), name: clean(e.name || "Пользователь", 100), username: clean(e.username || "", 64), userId: String(e.userId || ""), text: clean(e.text || "", 1800) };
+  return { role: clean(e.role || "", 24), id: String(e.id || ""), at: Number(e.at || 0), type: String(e.type || ""), name: clean(e.name || "Пользователь", 100), username: clean(e.username || "", 64), userId: String(e.userId || ""), text: clean(e.text || "", 1800) };
 }
-function installAdminRoom(bot, isAdmin) {
+function installAdminRoom(bot, isAdmin, { answerDevMessage } = {}) {
   bot.use(async (ctx, next) => {
     const msg = ctx.message;
     const privateUser = ctx.chat?.type === "private" && ctx.from && !ctx.from.is_bot;
@@ -97,8 +97,29 @@ function installAdminRoom(bot, isAdmin) {
           admin: true,
           questions: events.filter(e => e.type === "question").slice(0, 100),
           errors: events.filter(e => e.type === "error").slice(0, 100),
-          chat: events.filter(e => e.type === "admin_chat").slice(0, 100)
+          chat: events.filter(e => e.type === "admin_chat").slice(0, 100),
+          devChat: events.filter(e => e.type === "dev_chat").slice(-80)
         });
+        return true;
+      }
+      if (req.method === "POST" && urlObject.pathname === "/roulette/api/admin/dev-chat") {
+        const body = await readBody(req);
+        const message = clean(body.text, 1800).trim();
+        if (!message) { json(res, 400, { ok: false, error: "Напиши задачу для NEXUS DEV." }); return true; }
+        if (typeof answerDevMessage !== "function") {
+          json(res, 503, { ok: false, error: "ИИ-консоль пока не подключена." });
+          return true;
+        }
+        const name = clean([user.firstName, user.lastName].filter(Boolean).join(" ") || user.username || "Администратор", 100);
+        await addEvent("dev_chat", { role: "user", userId: String(user.id), name, username: clean(user.username || "", 64), text: message });
+        try {
+          const answer = clean(await answerDevMessage(message, user), 3500);
+          await addEvent("dev_chat", { role: "assistant", userId: "nexus-dev", name: "NEXUS DEV", text: answer });
+          json(res, 200, { ok: true, answer });
+        } catch (error) {
+          console.error("NEXUS DEV assistant:", error.stack || error.message);
+          json(res, 502, { ok: false, error: "ИИ не смог ответить: " + clean(error.message || error, 240) });
+        }
         return true;
       }
       if (req.method === "POST" && urlObject.pathname === "/roulette/api/admin/chat") {
