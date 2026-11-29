@@ -10,7 +10,7 @@
     <application
         android:allowBackup="true"
         android:icon="@drawable/ic_nexus_phone"
-        android:label="NEXUS Phone"
+        android:label="NEXUS Chat"
         android:theme="@style/NexusTheme"
         android:usesCleartextTraffic="false">
         <activity
