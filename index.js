@@ -107,7 +107,26 @@ const { installOpsSuite } = require("./modules/ops-suite");
 installOpsSuite(bot, askAI, isNexusAdmin);
 
 const { installAdminRoom } = require("./modules/admin-room-suite");
-const adminRoomSuite = installAdminRoom(bot, isNexusAdmin);
+const adminRoomSuite = installAdminRoom(bot, isNexusAdmin, {
+  answerDevMessage: async (message, user) => {
+    const historyKey = "nexus-dev-console:" + String(user.id);
+    const prompt = [
+      "Ты NEXUS DEV — технический помощник и разработчик Telegram-бота NEXUS AI.",
+      "Разбирай просьбы владельца и администраторов, находи возможные причины ошибок, предлагай функции и объясняй план изменений простым русским языком.",
+      "Сейчас ты отвечаешь внутри закрытой консоли. У тебя НЕТ прямого доступа к GitHub и Render, ты не можешь самостоятельно менять файлы или запускать деплой. Никогда не утверждай, что уже внёс изменения или починил что-либо.",
+      "Если нужна правка кода, опиши конкретный план и вероятные файлы. Отделяй подтверждённые факты от предположений. Не выдумывай структуру файлов и причины ошибок.",
+      "Не проси пользователя присылать пароли, токены или секретные ключи в чат.",
+      "Функцию погоды не предлагай и не восстанавливай — её попросили удалить.",
+      "Отвечай кратко, по делу, без сложной терминологии. Если задача понятна, не задавай лишних вопросов.",
+      "Задача администратора: " + message
+    ].join("\n");
+    const result = await askAI(String(user.id), prompt, false, {
+      historyKey,
+      includePersonalMemory: false
+    });
+    return String(result?.answer || "Не удалось сформировать ответ.");
+  }
+});
 
 const { installCommunitySuite } = require("./modules/community-suite");
 installCommunitySuite(bot, isNexusAdmin);
