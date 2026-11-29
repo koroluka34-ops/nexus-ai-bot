@@ -6087,14 +6087,14 @@ function nexusPlaceFromWeather(question) {
 }
 
 function nexusPlaceFromClock(question) {
-  const match = String(question || "").match(/(?:сколько\s+(?:сейчас\s+)?времени|который\s+час|время(?:\s+сейчас)?).{0,30}?\b(?:в|по)\s+(.+?)\s*$/iu);
+  const match = String(question || "").match(/(?:какое\s+(?:сейчас\s+)?время|сколько\s+(?:сейчас\s+)?времени|который\s+час|время(?:\s+сейчас)?).{0,40}?\b(?:в|по)\s+(.+?)\s*$/iu);
   if (!match) return "";
-  return match[1].replace(/[?!.,]+$/g, "").trim();
+  return match[1].replace(/[?!.,]+$/g, "").replace(/\s+(?:сейчас|сегодня)$/iu, "").trim();
 }
 
 function nexusTimezoneForPlace(place) {
   const p = String(place || "").toLocaleLowerCase("ru").replace(/ё/g, "е");
-  if (/(?:питер|санкт[\s-]*петербург|ленинград|москв|росси)/iu.test(p)) return "Europe/Moscow";
+  if (/(?:питер|санкт[\s-]*петербург|ленинград|москв)/iu.test(p)) return "Europe/Moscow";
   if (/(?:украин|киев|київ|харьков|харків|старая\s+гнилиц|стара\s+гнилиц|гнилиц)/iu.test(p)) return "Europe/Kyiv";
   return "";
 }
@@ -6102,7 +6102,7 @@ function nexusTimezoneForPlace(place) {
 function nexusFormatLocalTime(timeZone) {
   const now = new Date();
   const time = new Intl.DateTimeFormat("ru-RU", {
-    timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23"
+    timeZone, hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23"
   }).format(now);
   const date = new Intl.DateTimeFormat("ru-RU", {
     timeZone, day: "2-digit", month: "long", year: "numeric"
@@ -6129,21 +6129,25 @@ async function nexusHandleClock(ctx, question) {
   }
   const local = nexusFormatLocalTime(timezone);
   const label = found ? [found.name, found.admin1, found.country].filter(Boolean).join(", ") : place;
-  await ctx.reply("⌚ **" + label + "**\n⌛ Сейчас: **" + local.time + "**\n📅 " + local.date, { parse_mode: "Markdown" });
+  await ctx.reply("🕒\nТочное время — " + label + "\n\n⏰ " + local.time + "\n📅 " + local.date);
   return true;
 }
 
 function nexusWeatherDescription(code) {
   const c = Number(code);
-  if (c === 0) return ["☀️", "Ясно"];
-  if ([1, 2].includes(c)) return ["🌤️", "Малооблачно"];
-  if (c === 3) return ["☁️", "Пасмурно"];
+  if (c === 0) return ["☀️", "Ясно, солнечно"];
+  if (c === 1) return ["🌤️", "Преимущественно ясно"];
+  if (c === 2) return ["⛅", "Небольшая облачность"];
+  if (c === 3) return ["☁️", "Облачно"];
   if ([45, 48].includes(c)) return ["🌫️", "Туман"];
   if ([51, 53, 55, 56, 57].includes(c)) return ["🌦️", "Морось"];
   if ([61, 63, 65, 66, 67, 80, 81, 82].includes(c)) return ["🌧️", "Дождь"];
-  if ([71, 73, 75, 77, 85, 86].includes(c)) return ["🌨️", "Снег"];
-  if ([95, 96, 99].includes(c)) return ["⛈️", "Гроза"];
-  return ["🌡️", "Условия не уточнены"];
+  if ([71, 85].includes(c)) return ["❄️", "Небольшой снег"];
+  if ([73, 77].includes(c)) return ["☃️", "Умеренный снег"];
+  if ([75, 86].includes(c)) return ["⛄", "Сильный снегопад"];
+  if (c === 95) return ["🌩️", "Гроза, возможны молнии"];
+  if ([96, 99].includes(c)) return ["⛈️", "Сильная гроза с молниями"];
+  return ["🌡️", "Погодные условия не уточнены"];
 }
 
 async function nexusHandleWeather(ctx, question) {
@@ -6158,7 +6162,7 @@ async function nexusHandleWeather(ctx, question) {
     const params = new URLSearchParams({
       latitude: String(location.latitude),
       longitude: String(location.longitude),
-      current: "temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m",
+      current: "temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m,cloud_cover",
       timezone: location.timezone || "auto"
     });
     const response = await fetch("https://api.open-meteo.com/v1/forecast?" + params, {
@@ -6173,9 +6177,12 @@ async function nexusHandleWeather(ctx, question) {
     const temp = Math.round(Number(current.temperature_2m));
     const feels = current.apparent_temperature == null ? "" : "\n🌡️ Ощущается как: " + Math.round(Number(current.apparent_temperature)) + "°C";
     const wind = current.wind_speed_10m == null ? "" : "\n💨 Ветер: " + Math.round(Number(current.wind_speed_10m)) + " км/ч";
+    const humidity = current.relative_humidity_2m == null ? "" : "\n💧 Влажность: " + Math.round(Number(current.relative_humidity_2m)) + "%";
+    const clouds = current.cloud_cover == null ? "" : "\n☁️ Облачность: " + Math.round(Number(current.cloud_cover)) + "%";
     const precip = current.precipitation == null ? "" : "\n🌧️ Осадки: " + Number(current.precipitation).toLocaleString("ru-RU") + " мм";
+    const heat = temp >= 35 ? "\n🔥 Жаркая погода" : "";
     const updated = current.time ? String(current.time).replace("T", " ") : "время не указано";
-    await ctx.reply(emoji + " **Погода в " + name + "**\n\n🌡️ **" + (temp > 0 ? "+" : "") + temp + "°C** · " + description + feels + wind + precip + "\n\n🕒 Текущая оценка Open-Meteo: " + updated, { parse_mode: "Markdown" });
+    await ctx.reply(emoji + "\n" + description + "\n\nПогода — " + name + "\n\n🌡️ Температура: " + (temp > 0 ? "+" : "") + temp + "°C" + feels + humidity + clouds + wind + precip + heat + "\n\n🕒 Обновлено: " + updated);
     return true;
   } catch (error) {
     console.error("WEATHER DIRECT:", error.message);
@@ -6232,7 +6239,7 @@ bot.on("message:text", async ctx => {
 
     // Resolve local weather and place-time requests directly, without relying on model behavior.
   if (/(?:погода|температур|прогноз)/iu.test(addressedQuestion) && await nexusHandleWeather(ctx, addressedQuestion)) return;
-  if (/(?:сколько\s+(?:сейчас\s+)?времени|который\s+час|время(?:\s+сейчас)?)/iu.test(addressedQuestion) && await nexusHandleClock(ctx, addressedQuestion)) return;
+  if (/(?:какое\s+(?:сейчас\s+)?время|сколько\s+(?:сейчас\s+)?времени|который\s+час|время(?:\s+сейчас)?)/iu.test(addressedQuestion) && await nexusHandleClock(ctx, addressedQuestion)) return;
 
   // A direct invitation to hear the user's joke deserves a natural, immediate reply.
   if (/^(?:а\s+)?хочешь\s+(?:одну\s+)?шутку[?!.,\s]*$/iu.test(addressedQuestion)) {
