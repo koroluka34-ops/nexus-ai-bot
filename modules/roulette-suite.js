@@ -584,7 +584,7 @@ function installRoulette(bot, { grantPrize, isAdmin, resolveUsername } = {}) {
         }
         return (index + 1) + ". " + label + (item.claimedAt ? " — отправка запрошена" : " — хранится в NEXUS") + (item.cost ? " (" + item.cost + " ⭐)" : "");
       });
-      return ctx.reply("🎁 <b>ТВОИ ОЖИДАЮЩИЕ ПОДАРКИ</b>\n\n" + lines.join("\n") + "\n\nПодарки не отправляются автоматически. Нажми «Забрать», когда будешь готов получить награду в Telegram.", { parse_mode: "HTML", reply_markup: keyboard });
+      return ctx.reply("🎁 <b>ТВОИ ОЖИДАЮЩИЕ ПОДАРКИ</b>\n\n" + lines.join("\n") + "\n\nПодарки отправляются автоматически, когда на балансе бота хватает Stars. Если баланса пока мало, награда остаётся в очереди и дождётся пополнения.", { parse_mode: "HTML", reply_markup: keyboard });
     } catch (error) { return ctx.reply("❌ Не удалось загрузить подарки: " + String(error.message || error).slice(0, 200)); }
   });
 
