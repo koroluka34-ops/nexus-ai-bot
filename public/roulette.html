@@ -842,7 +842,7 @@ button:not(:disabled):active{filter:brightness(1.12);transform:translateY(1px) s
     $("userDirectoryCount").textContent=(data?.total||users.length)+" пользователей";
     if(!users.length){const empty=document.createElement("div");empty.className="user-directory-empty";empty.textContent="Пока никто не запускал бота или список ещё загружается.";box.append(empty);return;}
     users.forEach(user=>{
-      const card=document.createElement("div");card.className="user-directory-card";
+      const card=document.createElement("a");card.className="user-directory-card";card.href="tg://user?id="+encodeURIComponent(String(user.id||""));card.style.textDecoration="none";card.style.color="inherit";card.setAttribute("aria-label","Открыть профиль "+(user.name||"пользователя"));
       const avatar=document.createElement("div");avatar.className="user-directory-avatar";
       const initial=String(user.name||"N").trim().charAt(0).toUpperCase()||"N";
       if(user.photoUrl){const img=document.createElement("img");img.src=user.photoUrl;img.alt="Аватар "+(user.name||"игрок");img.referrerPolicy="no-referrer";img.onerror=()=>{avatar.textContent=initial;};avatar.append(img);}else avatar.textContent=initial;
@@ -859,6 +859,7 @@ button:not(:disabled):active{filter:brightness(1.12);transform:translateY(1px) s
     try{renderUsers(await api("/roulette/api/users"));}
     catch(error){box.replaceChildren();const empty=document.createElement("div");empty.className="user-directory-empty";empty.textContent="Не удалось загрузить список: "+error.message;box.append(empty);$("userDirectoryCount").textContent="Ошибка";}
   }
+  setInterval(()=>{if(activePage===5&&document.visibilityState!=="hidden")refreshUsers();},15000);
   async function refresh(){
     if(!initData){spinStatus.textContent="Открой через Telegram";balanceNote.textContent="Запусти Mini App кнопкой /roulette в боте.";spinButton.disabled=true;return;}
     try{
