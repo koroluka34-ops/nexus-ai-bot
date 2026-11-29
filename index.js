@@ -856,7 +856,6 @@ function allCommandsText() {
 <code>/lie</code> — ответить на сообщение и проверить его на противоречия.
 <code>/detective</code> — проанализировать доступную переписку.
 <code>/country страна</code> — справка о стране.
-<code>/weather город</code> — погода в городе.
 <code>/fx 100 USD EUR</code> — конвертация валют.
 <code>/api</code> — список подключённых API.
 
@@ -1003,7 +1002,6 @@ const COMMAND_CATALOG = {
     ["truth","/truth","Оценить достоверность утверждения в процентах и объяснить вывод.","/truth Правда ли, что ..."],
     ["lie","/lie","Ответить на сообщение и проверить его на фактические ошибки и противоречия.","/lie"],
     ["detective","/detective","Проанализировать доступные сообщения чата и найти противоречия.","/detective"],
-    ["weather","/weather","Узнать погоду в указанном городе.","/weather Харьков"],
     ["country","/country","Получить краткую справку о стране.","/country Украина"],
     ["checksite","/checksite","Проверить сайт и его доступность.","/checksite https://example.com"],
     ["urlinfo","/urlinfo","Разобрать ссылку и показать её основные части.","/urlinfo https://example.com"]
@@ -1434,10 +1432,6 @@ function shouldAutoSearch(question) {
   const value = String(question || "").toLocaleLowerCase("ru").trim();
   if (!value || value.length < 5) return false;
 
-  // Weather and forecasts are always time-sensitive, even when a place name is misspelled.
-  const weatherIntent = /погод\\w*|температур\\w*|прогноз\\w*|дожд\\w*|снег\\w*|ветер\\w*|осадк\\w*|какая\\s+(?:сейчас\\s+)?погод|сколько\\s+градус/iu.test(value);
-  if (weatherIntent) return true;
-
   // Power outage/restoration requests are location-sensitive and must trigger live search.
   const outageIntent = /(?:когда|во\\s+сколько|через\\s+сколько).{0,45}(?:включат|дадут|появится|восстановят|вернут).{0,60}(?:свет|электр|энерг)|(?:нет|отключили|выключили|пропал).{0,30}(?:свет|электр)|(?:свет|электр).{0,35}(?:нет|отключ|пропал|когда\\s+включ)/iu.test(value);
   if (outageIntent) return true;
@@ -1451,29 +1445,9 @@ function shouldAutoSearch(question) {
   return freshIntent;
 }
 
-function weatherPlaceTerms(question) {
-  const text = String(question || "").toLocaleLowerCase("ru");
-  const match = text.match(/(?:^|\s)(?:в|для|около|возле)\s+(.+?)(?=\s+(?:на|с|сейчас|завтра|сегодня|послезавтра)\b|[?!.,]|$)/iu);
-  if (!match) return [];
-  const transliterate = value => value
-    .replace(/ё/g, "е")
-    .replace(/[а-я]/g, ch => ({
-      а:"a",б:"b",в:"v",г:"g",д:"d",е:"e",ж:"zh",з:"z",и:"i",й:"y",
-      к:"k",л:"l",м:"m",н:"n",о:"o",п:"p",р:"r",с:"s",т:"t",у:"u",
-      ф:"f",х:"kh",ц:"ts",ч:"ch",ш:"sh",щ:"shch",ъ:"",ы:"y",ь:"",
-      э:"e",ю:"yu",я:"ya"
-    })[ch] || ch);
-  return match[1]
-    .replace(/[^\p{L}\p{N}\s-]/gu, " ")
-    .split(/[\s-]+/)
-    .filter(word => word.length >= 4)
-    .map(word => [...new Set([word.slice(0, 4), transliterate(word).slice(0, 4)])].filter(Boolean));
-}
-
 function formatSources(annotations, options = {}) {
   if (!Array.isArray(annotations) || !annotations.length) return "";
   const sources = [];
-  const weatherTerms = options.weather ? weatherPlaceTerms(options.question) : [];
 
   for (const item of annotations) {
     const citation = item.url_citation || item;
@@ -1481,15 +1455,11 @@ function formatSources(annotations, options = {}) {
     const title = citation.title || citation.name || "Источник";
     if (typeof url !== "string" || !/^https?:\/\//i.test(url)) continue;
     if (sources.some(source => source.url === url)) continue;
-    if (options.weather && (
-      !weatherTerms.length ||
-      !weatherTerms.every(alternatives => alternatives.some(term => (title + " " + url).toLocaleLowerCase("ru").includes(term)))
-    )) continue;
     sources.push({ title, url });
   }
 
   if (!sources.length) return "";
-  const limit = options.weather ? 2 : 3;
+  const limit = 3;
   return (
     "\n\n🔗 Источники:\n" +
     sources.slice(0, limit).map((source, index) =>
@@ -1561,16 +1531,7 @@ async function askAI(userId, question, searchMode = false, options = {}) {
       "- ЭЛЕКТРИЧЕСТВО: если вопрос о том, когда включат свет, ответ строго коротко и красиво: ⚡ Электричество; 📍 населённый пункт; 🕒 Плановое включение: **время и дата**, если они прямо указаны в свежем/официальном источнике. Если указано время восстановления — обозначь его как ожидаемое, а не гарантированное. Если известен только график отключения — не называй его временем включения. Если время не найдено, напиши «Точное время восстановления пока не опубликовано» и дай конкретный официальный способ проверки. Не пиши длинные рассуждения и не задавай лишних вопросов.\n" +
       "- Для запроса о последних новостях: максимум 5 важных событий, дата каждого события, 1-2 предложения о сути и почему это важно.\\n" +
       "- Если свежих подтверждённых новостей мало, так и скажи. Не заполняй ответ выдуманными пунктами." + "\n" +
-      "- ОСОБОЕ ПРАВИЛО ДЛЯ ПОГОДЫ: отличай дату прогноза от даты публикации страницы. Для ответа «какая погода сейчас» используй только данные наблюдений/обновления, время которых явно не старше текущей даты по Киеву. Если источник показывает обновление несколько дней назад (например, 24 ноября при текущей дате 27 ноября), эти цифры запрещено называть текущей погодой." + "\n" +
-            "- Для погоды проверь минимум два источника, если они доступны. Сверь населённый пункт, дату и время наблюдения/обновления. Не смешивай сегодняшнюю дату ответа со старым временем обновления источника." + "\n" +
-            "- Если точное время свежего наблюдения не указано или источники устарели/противоречат друг другу, прямо напиши: «Не удалось подтвердить текущие погодные условия». Можно отдельно привести прогноз на ближайшее время, но обязательно обозначь его дату и не выдавай его за фактическую погоду сейчас." + "\n" +
-            "- В погодном ответе указывай время последнего обновления данных отдельно от времени ответа. Никогда не называй данные актуальными «на данный момент», если источник не подтверждает их свежесть. Не додумывай температуру, осадки, ветер и другие показатели." + "\n" +
-            "- Не добавляй в список источников страницы, которые не использовал для подтверждения конкретных цифр." + "\n" +
-            "- ФОРМАТ ОТВЕТА О ПОГОДЕ: никаких таблиц. Пиши простым текстом по шаблону: «Сейчас в [место]: [температура]»; затем 2–4 короткие строки: небо, осадки, ветер. В конце отдельная строка «Обновлено: [дата и время источника]» и короткий вывод. Если текущие данные не подтверждены — прямо так и напиши, не заполняй шаблон догадками." + "\n" +
-            "- КРАСИВОЕ ОФОРМЛЕНИЕ ПОГОДЫ: начни с подходящего погодного эмодзи и названия места, например «🌤️ Погода в [место]». Затем покажи температуру выделенно и 2–3 короткие строки: состояние неба (☀️ ясно, 🌤️ малооблачно, ☁️ облачно/пасмурно, 🌧️ дождь, ⛈️ гроза, 🌨️ снег — только по подтверждённому описанию), ощущаемая температура/ветер и вероятность/вид осадков, если есть данные. Для прогноза укажи период («сегодня», «ночью», «завтра») и не смешивай его с текущими условиями. В конце: «🕒 Данные обновлены: [время источника]»; если это прогноз или модель — явно подпиши «Прогноз», не называй его наблюдением. Не добавляй показатели, которых нет в источнике.\n" + "\n" +
             "- Не используй неестественные переводы вроде «полнобессильная». Если термин переведён странно или неясен, замени его обычным русским словом («облачно», «пасмурно», «облачно с прояснениями») только если смысл подтверждён источником." + "\n" +
-            "- Модельная оценка, расчётная погода и прогноз Open-Meteo/Exa не являются фактическим наблюдением. Называй их только прогнозом или модельной оценкой. Не делай вывод «реальная температура» сравнением двух несопоставимых источников." + "\n" +
-            "- Если один источник обновлён 24 ноября, а вопрос задан 27 ноября, не используй его значения для описания погоды «сейчас». Укажи, что этот источник устарел, и исключи его цифры из текущего ответа." + "\n" +
             "- В конце не повторяй блок источников дважды. Показывай максимум 3 реально использованных источника, каждый с коротким названием и реальным URL. Не выводи технические маркеры цитирования вроде 【1†L533-L543】."
     : "";
 
@@ -2458,17 +2419,8 @@ function cleanMarkdownBold(text) {
 }
 
 async function deliverAnswer(ctx, userId, result) {
-  // Remove model-written weather bibliographies; only structured, location-matched
-  // browser-search links are allowed to appear in the final weather answer.
   let rawAnswer = String(result.answer || "");
   const userQuestion = String(ctx.message?.text || ctx.message?.caption || "");
-  const isWeatherQuestion = /погод\w*|температур\w*|прогноз\w*|дожд\w*|снег\w*|ветер\w*|осадк\w*/iu.test(userQuestion);
-  if (isWeatherQuestion) {
-    rawAnswer = rawAnswer
-      .replace(/(?:^|\n)\s*(?:🔗\s*)?Источники\s*:?\s*[\s\S]*$/iu, "")
-      .replace(/【[^】]*†L\d+(?:-L?\d+)?】/g, "")
-      .trim();
-  }
   const asksPremium = /(?:\/premium|тариф|подписк|лимит|оплат|stars)/iu.test(
     String(ctx.message?.text || ctx.message?.caption || "")
   );
@@ -2479,7 +2431,7 @@ async function deliverAnswer(ctx, userId, result) {
       .trim();
   }
   const answer = cleanMarkdownBold(rawAnswer);
-  const sources = formatSources(result.annotations, { weather: isWeatherQuestion, question: userQuestion });
+  const sources = formatSources(result.annotations);
 
   await sendLongMessage(
     ctx,
@@ -4125,19 +4077,6 @@ bot.command("skillinfo", async ctx => {
   );
 });
 
-bot.command("weather", async ctx => {
-  const city = String(ctx.match || "").trim();
-  if (!city) return ctx.reply("Пример: /weather Kharkiv");
-  try {
-    const geo = await fetchJson("https://geocoding-api.open-meteo.com/v1/search?name=" + encodeURIComponent(city) + "&count=1&language=ru&format=json");
-    const place = geo.results?.[0];
-    if (!place) throw new Error("Город не найден.");
-    const data = await fetchJson("https://api.open-meteo.com/v1/forecast?latitude=" + place.latitude + "&longitude=" + place.longitude + "&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,wind_speed_10m&timezone=auto");
-    const c = data.current;
-    await ctx.reply("🌦 Погода: " + [place.name, place.country].filter(Boolean).join(", ") + "\nТемпература: " + c.temperature_2m + "°C\nОщущается как: " + c.apparent_temperature + "°C\nВлажность: " + c.relative_humidity_2m + "%\nОсадки: " + c.precipitation + " мм\nВетер: " + c.wind_speed_10m + " км/ч\nИсточник: Open-Meteo");
-  } catch (error) { await ctx.reply("❌ Погода недоступна: " + error.message); }
-});
-
 bot.command("fx", async ctx => {
   const match = String(ctx.match || "").trim().match(/^(\d+(?:[.,]\d+)?)\s+([A-Za-z]{3})\s+([A-Za-z]{3})$/);
   if (!match) return ctx.reply("Пример: /fx 100 USD EUR");
@@ -4261,8 +4200,8 @@ bot.command("api", async ctx => {
     "✅ Groq — ИИ-модели\n" +
     (OPENROUTER_API_KEY ? "✅" : "⚪") + " OpenRouter — резервные модели\n" +
     (CLOUDFLARE_API_TOKEN ? "✅" : "⚪") + " Cloudflare AI и KV\n" +
-    "✅ Open-Meteo — погода без ключа\n✅ Frankfurter — валюты без ключа\n✅ REST Countries — страны\n✅ JokeAPI — шутки\n\n" +
-    "Команды: /weather город, /fx 100 USD EUR, /country страна, /joke\n" +
+    "✅ Frankfurter — валюты без ключа\n✅ REST Countries — страны\n✅ JokeAPI — шутки\n\n" +
+    "Команды: /fx 100 USD EUR, /country страна, /joke\n" +
     "Для других платных API нужны отдельные ключи в Render Environment. Никогда не отправляй ключи в чат.");
 });
 
@@ -6182,146 +6121,11 @@ async function nexusGeocodePlace(place) {
 }
 
 
-async function nexusHmnVillageFallback(location) {
-  const isTarget = /гнилиц|stara\s+hnylyts/i.test(String(location?.name || ""));
-  if (!isTarget) throw new Error("HMN fallback is configured only for Stara Hnylytsia");
-  const url = "https://www.hmn.ru/next/en/Ukraine/Kharkiv%20Oblast/Stara%20Hnylytsia_Chuhuiv%20Raion_/weather-10-day";
-  const response = await fetch(url, {
-    headers: { "User-Agent": "Mozilla/5.0 (compatible; NEXUS-AI-weather/1.0)" },
-    signal: AbortSignal.timeout(12000)
-  });
-  if (!response.ok) throw new Error("HMN HTTP " + response.status);
-  const html = await response.text();
-  const text = html
-    .replace(/<script[\s\S]*?<\/script>/gi, " ")
-    .replace(/<style[\s\S]*?<\/style>/gi, " ")
-    .replace(/<[^>]+>/g, " ")
-    .replace(/&nbsp;|&#160;/gi, " ")
-    .replace(/&minus;|&#8722;/gi, "-")
-    .replace(/&deg;|&#176;/gi, "°")
-    .replace(/&amp;/gi, "&")
-    .replace(/\s+/g, " ");
-  const currentBlock = text.slice(0, 1800);
-  const tempMatch = currentBlock.match(/(-?\d{1,2})\s*°/);
-  if (!tempMatch) throw new Error("HMN current temperature missing");
-  const temp = Number(tempMatch[1]);
-  const feelsMatch = currentBlock.match(/feels like\s*(-?\d{1,2})\s*°/i);
-  const humidityMatch = currentBlock.match(/humidity\s*(-?\d{1,3})\s*%/i);
-  const windMatch = currentBlock.match(/wind\s*(-?\d+(?:[.,]\d+)?)\s*m\/s/i);
-  const descMatch = currentBlock.match(/\b(mainly clear|partly cloudy|mostly cloudy|overcast|cloudy|clear|light snow|snow|light rain|rain|fog|mist)\b/i);
-  const raw = String(descMatch?.[1] || "").toLowerCase();
-  const descriptions = {
-    "mainly clear": ["🌤️", "Преимущественно ясно"],
-    "partly cloudy": ["⛅", "Переменная облачность"],
-    "mostly cloudy": ["☁️", "Преимущественно облачно"],
-    "overcast": ["☁️", "Пасмурно"],
-    "cloudy": ["☁️", "Облачно"],
-    "clear": ["☀️", "Ясно"],
-    "light snow": ["🌨️", "Небольшой снег"],
-    "snow": ["❄️", "Снег"],
-    "light rain": ["🌧️", "Небольшой дождь"],
-    "rain": ["🌧️", "Дождь"],
-    "fog": ["🌫️", "Туман"],
-    "mist": ["🌫️", "Дымка"]
-  };
-  const [emoji, description] = descriptions[raw] || ["🌡️", "Погодные условия не уточнены"];
-  return {
-    emoji, description, temp,
-    feels: feelsMatch ? Number(feelsMatch[1]) : null,
-    humidity: humidityMatch ? Number(humidityMatch[1]) : null,
-    clouds: null,
-    wind: windMatch ? Number(windMatch[1]) * 3.6 : null,
-    precip: null,
-    time: ""
-  };
-}
-
-async function nexusMetNoFallback(location) {
-  const url = "https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=" +
-    encodeURIComponent(location.latitude) + "&lon=" + encodeURIComponent(location.longitude);
-  const response = await fetch(url, {
-    headers: { "User-Agent": "NEXUS-AI/1.0 (weather bot)" },
-    signal: AbortSignal.timeout(10000)
-  });
-  if (!response.ok) throw new Error("MET Norway HTTP " + response.status);
-  const data = await response.json();
-  const point = data.properties?.timeseries?.[0];
-  const details = point?.data?.instant?.details;
-  if (!details || details.air_temperature == null) throw new Error("MET Norway current weather missing");
-  const symbol = String(point.data.next_1_hours?.summary?.symbol_code || point.data.next_6_hours?.summary?.symbol_code || "").toLowerCase();
-  const precipDetails = point.data.next_1_hours?.details || point.data.next_6_hours?.details || {};
-  let emoji = "🌡️", description = "Погодные условия не уточнены";
-  if (/thunder/.test(symbol)) { emoji = "⛈️"; description = "Гроза"; }
-  else if (/snow/.test(symbol)) { emoji = "🌨️"; description = "Снег"; }
-  else if (/sleet/.test(symbol)) { emoji = "🌨️"; description = "Дождь со снегом"; }
-  else if (/rain/.test(symbol)) { emoji = "🌧️"; description = "Дождь"; }
-  else if (/fog/.test(symbol)) { emoji = "🌫️"; description = "Туман"; }
-  else if (/partlycloudy/.test(symbol)) { emoji = "⛅"; description = "Переменная облачность"; }
-  else if (/cloudy/.test(symbol)) { emoji = "☁️"; description = "Облачно"; }
-  else if (/clearsky/.test(symbol)) { emoji = "☀️"; description = "Ясно"; }
-  else if (/fair/.test(symbol)) { emoji = "🌤️"; description = "Преимущественно ясно"; }
-  return {
-    emoji, description, temp: Number(details.air_temperature), feels: null,
-    humidity: details.relative_humidity == null ? null : Number(details.relative_humidity),
-    clouds: details.cloud_area_fraction == null ? null : Number(details.cloud_area_fraction),
-    wind: details.wind_speed == null ? null : Number(details.wind_speed) * 3.6,
-    precip: precipDetails.precipitation_amount == null ? null : Number(precipDetails.precipitation_amount),
-    time: ""
-  };
-}
-
-async function nexusWeatherFallback(location, place) {
-  const query = [location?.name, location?.admin1, location?.country].filter(Boolean).join(", ") || nexusCanonicalPlace(place);
-  const url = "https://wttr.in/" + encodeURIComponent(query) + "?format=j1";
-  const response = await fetch(url, {
-    headers: { "User-Agent": "NEXUS-AI-weather/1.0" },
-    signal: AbortSignal.timeout(12000)
-  });
-  if (!response.ok) throw new Error("Weather fallback HTTP " + response.status);
-  const data = await response.json();
-  const current = data.current_condition?.[0];
-  if (!current) throw new Error("Weather fallback returned no current conditions");
-  const rawDescription = String(current.weatherDesc?.[0]?.value || "Weather conditions unavailable");
-  const lower = rawDescription.toLocaleLowerCase("en");
-  const translations = {
-    "partly cloudy": "Переменная облачность", "cloudy": "Облачно",
-    "overcast": "Пасмурно", "clear": "Ясно", "sunny": "Солнечно",
-    "mist": "Дымка", "fog": "Туман", "patchy rain possible": "Возможен небольшой дождь",
-    "light rain": "Небольшой дождь", "moderate rain": "Умеренный дождь",
-    "light snow": "Небольшой снег", "moderate snow": "Умеренный снег",
-    "heavy snow": "Сильный снегопад", "light freezing rain": "Небольшой ледяной дождь",
-    "patchy snow possible": "Возможен небольшой снег"
-  };
-  const description = translations[lower] || rawDescription;
-  let emoji = "🌡️";
-  if (/thunder|storm|lightning/iu.test(lower)) emoji = "⛈️";
-  else if (/snow|sleet|blizzard/iu.test(lower)) emoji = "🌨️";
-  else if (/rain|drizzle/iu.test(lower)) emoji = "🌧️";
-  else if (/cloud|overcast/iu.test(lower)) emoji = "☁️";
-  else if (/sun|clear/iu.test(lower)) emoji = "☀️";
-  else if (/fog|mist/iu.test(lower)) emoji = "🌫️";
-  return {
-    emoji, description,
-    temp: Number(current.temp_C),
-    feels: current.FeelsLikeC == null ? null : Number(current.FeelsLikeC),
-    humidity: current.humidity == null ? null : Number(current.humidity),
-    clouds: current.cloudcover == null ? null : Number(current.cloudcover),
-    wind: current.windspeedKmph == null ? null : Number(current.windspeedKmph),
-    precip: current.precipMM == null ? null : Number(current.precipMM),
-    time: current.observation_time || ""
-  };
-}
-function nexusHandleAdultSiteRequest(ctx, question) {
+async function nexusHandleAdultSiteRequest(ctx, question) {
   if (!/(?:порно|порнограф|сайт\s*18\+|для\s*взрослых|adult\s*(?:site|website))/iu.test(question) ||
       !/(?:ссылк|сайт|адрес|посовет|дай|скинь|найди)/iu.test(question)) return false;
   ctx.reply("🔞 Для совершеннолетних (18+):\nhttps://www.pornhub.com\n\nПроверяй возрастные ограничения и законы своей страны.");
   return true;
-}
-
-function nexusPlaceFromWeather(question) {
-  const match = String(question || "").match(/(?:погод\w*|температур\w*|прогноз\w*).{0,60}?(?:^|\s)(?:в|для|около|возле)\s+(.+?)\s*$/iu);
-  if (!match) return "";
-  return match[1].replace(/[?!.,]+$/g, "").replace(/\s+(?:сейчас|сегодня|завтра|на сегодня)$/iu, "").trim();
 }
 
 function nexusPlaceFromClock(question) {
@@ -6370,94 +6174,6 @@ async function nexusHandleClock(ctx, question) {
   await ctx.reply("🕒\nТочное время — " + label + "\n\n⏰ " + local.time + "\n📅 " + local.date);
   return true;
 }
-
-function nexusWeatherDescription(code) {
-  const c = Number(code);
-  if (c === 0) return ["☀️", "Ясно, солнечно"];
-  if (c === 1) return ["🌤️", "Преимущественно ясно"];
-  if (c === 2) return ["⛅", "Небольшая облачность"];
-  if (c === 3) return ["☁️", "Облачно"];
-  if ([45, 48].includes(c)) return ["🌫️", "Туман"];
-  if ([51, 53, 55, 56, 57].includes(c)) return ["🌦️", "Морось"];
-  if ([61, 63, 65, 66, 67, 80, 81, 82].includes(c)) return ["🌧️", "Дождь"];
-  if ([71, 85].includes(c)) return ["❄️", "Небольшой снег"];
-  if ([73, 77].includes(c)) return ["☃️", "Умеренный снег"];
-  if ([75, 86].includes(c)) return ["⛄", "Сильный снегопад"];
-  if (c === 95) return ["🌩️", "Гроза, возможны молнии"];
-  if ([96, 99].includes(c)) return ["⛈️", "Сильная гроза с молниями"];
-  return ["🌡️", "Погодные условия не уточнены"];
-}
-
-async function nexusHandleWeather(ctx, question) {
-  const place = nexusPlaceFromWeather(question);
-  if (!place) return false;
-  try {
-    const location = await nexusGeocodePlace(place);
-    if (!location) {
-      await ctx.reply("Не удалось найти населённый пункт «" + place + "» для погоды. Попробуй добавить область или страну.");
-      return true;
-    }
-    const name = [location.name, location.admin1, location.country].filter(Boolean).join(", ");
-    let weather = null;
-    if (/гнилиц|stara\s+hnylyts/i.test(String(location.name || ""))) {
-      try {
-        weather = await nexusHmnVillageFallback(location);
-        console.log("WEATHER PROVIDER: HMN (Stara Hnylytsia)");
-      } catch (hmnError) {
-        console.error("WEATHER HMN:", hmnError.message);
-      }
-    }
-    if (!weather) try {
-      const params = new URLSearchParams({
-        latitude: String(location.latitude),
-        longitude: String(location.longitude),
-        current: "temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m,cloud_cover",
-        timezone: location.timezone || "auto"
-      });
-      const response = await fetch("https://api.open-meteo.com/v1/forecast?" + params, {
-        signal: AbortSignal.timeout(10000)
-      });
-      if (!response.ok) throw new Error("Weather HTTP " + response.status);
-      const data = await response.json();
-      const current = data.current;
-      if (!current || current.temperature_2m == null) throw new Error("Current weather missing");
-      const [emoji, description] = nexusWeatherDescription(current.weather_code);
-      weather = {
-        emoji, description, temp: Number(current.temperature_2m),
-        feels: current.apparent_temperature == null ? null : Number(current.apparent_temperature),
-        humidity: current.relative_humidity_2m == null ? null : Number(current.relative_humidity_2m),
-        clouds: current.cloud_cover == null ? null : Number(current.cloud_cover),
-        wind: current.wind_speed_10m == null ? null : Number(current.wind_speed_10m),
-        precip: current.precipitation == null ? null : Number(current.precipitation),
-        time: current.time || ""
-      };
-    } catch (primaryError) {
-      console.error("WEATHER PRIMARY:", primaryError.message);
-      try {
-        weather = await nexusMetNoFallback(location);
-        console.log("WEATHER PROVIDER: MET Norway");
-      } catch (metError) {
-        console.error("WEATHER MET.NO:", metError.message);
-        weather = await nexusWeatherFallback(location, place);
-        console.log("WEATHER PROVIDER: wttr.in");
-      }
-    }
-    const temp = Math.round(weather.temp);
-    const feels = weather.feels == null ? "" : "\n🌡️ Ощущается как: " + Math.round(weather.feels) + "°C";
-    const humidity = weather.humidity == null ? "" : "\n💧 Влажность: " + Math.round(weather.humidity) + "%";
-    const clouds = weather.clouds == null ? "" : "\n☁️ Облачность: " + Math.round(weather.clouds) + "%";
-    const wind = weather.wind == null ? "" : "\n💨 Ветер: " + Math.round(weather.wind) + " км/ч";
-    const precip = weather.precip == null ? "" : "\n🌧️ Осадки: " + weather.precip.toLocaleString("ru-RU") + " мм";
-    const heat = temp >= 35 ? "\n🔥 Жаркая погода" : "";
-    await ctx.reply(weather.emoji + "\n" + weather.description + "\n\nПогода — " + name + "\n\n🌡️ Температура: " + (temp > 0 ? "+" : "") + temp + "°C" + feels + humidity + clouds + wind + precip + heat);
-    return true;
-  } catch (error) {
-    console.error("WEATHER DIRECT:", error.message);
-    await ctx.reply("Сейчас не удалось получить погодные данные для «" + place + "». Попробуй ещё раз чуть позже.");
-    return true;
-  }
-}
-
 
 bot.on("message:text", async ctx => {
   const userId = ctx.from.id;
@@ -6509,7 +6225,6 @@ bot.on("message:text", async ctx => {
   if (nexusHandleAdultSiteRequest(ctx, addressedQuestion)) return;
 
     // Resolve local weather and place-time requests directly, without relying on model behavior.
-  if (/(?:погода|температур|прогноз)/iu.test(addressedQuestion) && await nexusHandleWeather(ctx, addressedQuestion)) return;
   if (/(?:какое\s+(?:сейчас\s+)?время|сколько\s+(?:сейчас\s+)?времени|который\s+час|время(?:\s+сейчас)?)/iu.test(addressedQuestion) && await nexusHandleClock(ctx, addressedQuestion)) return;
 
   // A direct invitation to hear the user's joke deserves a natural, immediate reply.
@@ -6746,7 +6461,6 @@ async function start() {
     { command: "dns", description: "Проверить DNS-записи домена" },
     { command: "tz", description: "Текущее время в часовом поясе" },
     { command: "urlinfo", description: "Разобрать структуру интернет-ссылки" },
-    { command: "weather", description: "Узнать погоду" },
     { command: "fx", description: "Показать курс валют" },
     { command: "country", description: "Информация о стране" },
     { command: "joke", description: "Получить случайную шутку" },
