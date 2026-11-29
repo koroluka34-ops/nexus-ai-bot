@@ -47,7 +47,7 @@ function formatEvent(e) {
   if (e.type === "error") return "🚨 <b>ОШИБКА</b> · " + escape(e.name || "Пользователь") + " · <code>" + escape(e.userId || "") + "</code>\n" + escape(e.text) + "\n<small>" + escape(date) + "</small>";
   return "🛡 <b>" + escape(e.name) + "</b>: " + escape(e.text) + "\n<small>" + escape(date) + "</small>";
 }
-function installAdminRoom(bot, isAdmin) {
+function installAdminRoom(bot, isAdmin, getAdmins = async () => []) {
   bot.use(async (ctx, next) => {
     const msg = ctx.message;
     const privateUser = ctx.chat?.type === "private" && ctx.from && !ctx.from.is_bot;
@@ -95,13 +95,8 @@ function installAdminRoom(bot, isAdmin) {
     if (!text) return ctx.reply("Напиши сообщение: /adminchat Всем привет!");
     const name = clean([ctx.from.first_name, ctx.from.last_name].filter(Boolean).join(" ") || "Администратор", 100);
     await addEvent("admin", { userId: String(ctx.from.id), name, text });
-    const admins = (await bot.api.getMe().then(() => [] ).catch(() => []));
-    const ids = await bot.api.getChatAdministrators?.(ctx.chat.id).catch(() => []) || [];
-    const recipients = new Set([String(ctx.from.id)]);
-    // The injected admin predicate validates senders; the registered administrator list is supplied by env for broadcast.
-    const configured = String(process.env.ADMIN_ID || process.env.OWNER_ID || "");
-    if (/^\d{5,20}$/.test(configured)) recipients.add(configured);
-    for (const member of ids) if (member.user?.id && await isAdmin(member.user.id)) recipients.add(String(member.user.id));
+    const recipients = new Set((await getAdmins()).map(String));
+    recipients.add(String(ctx.from.id));
     const results = await Promise.allSettled([...recipients].filter(id => id !== String(ctx.from.id)).map(id =>
       bot.api.sendMessage(id, "🛡 <b>Чат администрации NEXUS</b>\n" + escape(name) + ": " + escape(text), { parse_mode: "HTML" })
     ));
