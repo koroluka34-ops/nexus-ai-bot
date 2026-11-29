@@ -6279,10 +6279,12 @@ async function nexusHandleWeather(ctx, question) {
     } catch (primaryError) {
       console.error("WEATHER PRIMARY:", primaryError.message);
       try {
-        weather = await nexusMetNoFallback(location);
-      } catch (metError) {
-        console.error("WEATHER MET.NO:", metError.message);
         weather = await nexusWeatherFallback(location, place);
+        console.log("WEATHER PROVIDER: wttr.in");
+      } catch (wttrError) {
+        console.error("WEATHER WTTR:", wttrError.message);
+        weather = await nexusMetNoFallback(location);
+        console.log("WEATHER PROVIDER: MET Norway");
       }
     }
     const temp = Math.round(weather.temp);
