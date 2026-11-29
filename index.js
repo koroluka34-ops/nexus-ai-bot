@@ -6106,6 +6106,60 @@ async function nexusGeocodePlace(place) {
 }
 
 
+async function nexusHmnVillageFallback(location) {
+  const isTarget = /гнилиц|stara\s+hnylyts/i.test(String(location?.name || ""));
+  if (!isTarget) throw new Error("HMN fallback is configured only for Stara Hnylytsia");
+  const url = "https://www.hmn.ru/next/en/Ukraine/Kharkiv%20Oblast/Stara%20Hnylytsia_Chuhuiv%20Raion_/weather-10-day";
+  const response = await fetch(url, {
+    headers: { "User-Agent": "Mozilla/5.0 (compatible; NEXUS-AI-weather/1.0)" },
+    signal: AbortSignal.timeout(12000)
+  });
+  if (!response.ok) throw new Error("HMN HTTP " + response.status);
+  const html = await response.text();
+  const text = html
+    .replace(/<script[\s\S]*?<\/script>/gi, " ")
+    .replace(/<style[\s\S]*?<\/style>/gi, " ")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;|&#160;/gi, " ")
+    .replace(/&minus;|&#8722;/gi, "-")
+    .replace(/&deg;|&#176;/gi, "°")
+    .replace(/&amp;/gi, "&")
+    .replace(/\s+/g, " ");
+  const currentBlock = text.slice(0, 1800);
+  const tempMatch = currentBlock.match(/(-?\d{1,2})\s*°/);
+  if (!tempMatch) throw new Error("HMN current temperature missing");
+  const temp = Number(tempMatch[1]);
+  const feelsMatch = currentBlock.match(/feels like\s*(-?\d{1,2})\s*°/i);
+  const humidityMatch = currentBlock.match(/humidity\s*(-?\d{1,3})\s*%/i);
+  const windMatch = currentBlock.match(/wind\s*(-?\d+(?:[.,]\d+)?)\s*m\/s/i);
+  const descMatch = currentBlock.match(/\b(mainly clear|partly cloudy|mostly cloudy|overcast|cloudy|clear|light snow|snow|light rain|rain|fog|mist)\b/i);
+  const raw = String(descMatch?.[1] || "").toLowerCase();
+  const descriptions = {
+    "mainly clear": ["🌤️", "Преимущественно ясно"],
+    "partly cloudy": ["⛅", "Переменная облачность"],
+    "mostly cloudy": ["☁️", "Преимущественно облачно"],
+    "overcast": ["☁️", "Пасмурно"],
+    "cloudy": ["☁️", "Облачно"],
+    "clear": ["☀️", "Ясно"],
+    "light snow": ["🌨️", "Небольшой снег"],
+    "snow": ["❄️", "Снег"],
+    "light rain": ["🌧️", "Небольшой дождь"],
+    "rain": ["🌧️", "Дождь"],
+    "fog": ["🌫️", "Туман"],
+    "mist": ["🌫️", "Дымка"]
+  };
+  const [emoji, description] = descriptions[raw] || ["🌡️", "Погодные условия не уточнены"];
+  return {
+    emoji, description, temp,
+    feels: feelsMatch ? Number(feelsMatch[1]) : null,
+    humidity: humidityMatch ? Number(humidityMatch[1]) : null,
+    clouds: null,
+    wind: windMatch ? Number(windMatch[1]) * 3.6 : null,
+    precip: null,
+    time: ""
+  };
+}
+
 async function nexusMetNoFallback(location) {
   const url = "https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=" +
     encodeURIComponent(location.latitude) + "&lon=" + encodeURIComponent(location.longitude);
@@ -6269,7 +6323,15 @@ async function nexusHandleWeather(ctx, question) {
     }
     const name = [location.name, location.admin1, location.country].filter(Boolean).join(", ");
     let weather = null;
-    try {
+    if (/гнилиц|stara\s+hnylyts/i.test(String(location.name || ""))) {
+      try {
+        weather = await nexusHmnVillageFallback(location);
+        console.log("WEATHER PROVIDER: HMN (Stara Hnylytsia)");
+      } catch (hmnError) {
+        console.error("WEATHER HMN:", hmnError.message);
+      }
+    }
+    if (!weather) try {
       const params = new URLSearchParams({
         latitude: String(location.latitude),
         longitude: String(location.longitude),
