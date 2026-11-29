@@ -311,7 +311,7 @@ function makeWebAppUrl() {
     return u.protocol === "https:" ? (u.pathname.replace(/\/$/, "") === "/roulette" ? u.toString() : u.toString().replace(/\/$/, "") + "/roulette") : "";
   } catch { return ""; }
 }
-function installRoulette(bot, { grantPrize, isAdmin, resolveUsername } = {}) {
+function installRoulette(bot, { grantPrize, isAdmin, resolveUsername, getProactiveRegistry, adminRoomApi } = {}) {
   const webAppUrl = makeWebAppUrl();
   const referralLocks = new Set();
   async function registerUser(from) {
@@ -319,10 +319,10 @@ function installRoulette(bot, { grantPrize, isAdmin, resolveUsername } = {}) {
     const id = String(from.id);
     const users = await readGlobal("startedUsers", {});
     const previous = users[id] && typeof users[id] === "object" ? users[id] : {};
-    let photoFileId = String(previous.photoFileId || "");
+    let photoFileId = String(previous.photoFileId || from.photo?.big_file_id || from.photo?.small_file_id || "");
     const webPhotoUrl = String(from.photoUrl || from.photo_url || previous.photoUrl || "").slice(0, 1000);
     // Telegram Bot API profile photos are the reliable fallback when Mini App photo_url is absent.
-    if (BOT_TOKEN && (!photoFileId || Date.now() - Number(previous.photoCheckedAt || 0) > 24 * 60 * 60 * 1000)) {
+    if (BOT_TOKEN && Date.now() - Number(previous.photoCheckedAt || 0) > 24 * 60 * 60 * 1000) {
       try {
         const response = await fetch("https://api.telegram.org/bot" + BOT_TOKEN + "/getUserProfilePhotos?user_id=" + encodeURIComponent(id) + "&limit=1", { signal: AbortSignal.timeout(7000) });
         const payload = await response.json();
@@ -858,6 +858,10 @@ function installRoulette(bot, { grantPrize, isAdmin, resolveUsername } = {}) {
     const user = verifyInitData(initData);
     if (!user) { json(res, 401, { ok: false, error: "Сессия Telegram недействительна. Закрой и заново открой Mini App из бота." }); return true; }
     if (!kvReady()) { json(res, 503, { ok: false, error: "Cloudflare KV не настроен — рулетка временно недоступна." }); return true; }
+    if (typeof adminRoomApi === "function" && url.pathname.startsWith("/roulette/api/admin/")) {
+      const handled = await adminRoomApi(req, res, user);
+      if (handled) return true;
+    }
     const blockedUsers = await readGlobal("blocked", []);
     if (Array.isArray(blockedUsers) && blockedUsers.map(String).includes(String(user.id))) {
       json(res, 403, { ok: false, error: "Доступ к NEXUS Gift Roulette ограничен администратором." });
@@ -867,6 +871,37 @@ function installRoulette(bot, { grantPrize, isAdmin, resolveUsername } = {}) {
     try {
       if (req.method === "GET" && url.pathname === "/roulette/api/users") {
         const users = await readGlobal("startedUsers", {});
+        // Merge the long-running private-chat registry so users who spoke to NEXUS
+        // before the People directory was introduced are not silently omitted.
+        if (typeof getProactiveRegistry === "function") {
+          try {
+            const activity = await getProactiveRegistry();
+            const candidates = Object.entries(activity || {})
+              .filter(([id, value]) => /^\\d{1,20}$/.test(id) && value && typeof value === "object" && !users[id])
+              .sort((a, b) => Number((b[1] || {}).lastSeenAt || 0) - Number((a[1] || {}).lastSeenAt || 0))
+              .slice(0, 150);
+            let changed = false;
+            for (const [id, activityRow] of candidates) {
+              const record = { at: Number(activityRow.lastSeenAt || Date.now()), lastSeenAt: Number(activityRow.lastSeenAt || Date.now()), firstName: "Пользователь", username: "", photoCheckedAt: 0 };
+              if (Date.now() - Number(activityRow.directoryCheckedAt || 0) > 7 * 24 * 60 * 60 * 1000) {
+                try {
+                  const chat = await bot.api.getChat(id);
+                  record.firstName = String(chat.first_name || chat.title || record.firstName).slice(0, 80);
+                  record.lastName = String(chat.last_name || "").slice(0, 80);
+                  record.username = String(chat.username || "").replace(/^@/, "").slice(0, 64);
+                  record.photoFileId = String(chat.photo?.big_file_id || chat.photo?.small_file_id || "");
+                } catch (error) {
+                  console.warn("NEXUS directory profile lookup:", id, String(error.message || error).slice(0, 140));
+                }
+              }
+              users[id] = record;
+              changed = true;
+            }
+            if (changed) await writeGlobal("startedUsers", users);
+          } catch (error) {
+            console.error("NEXUS directory backfill:", error.message);
+          }
+        }
         const ownerId = String(process.env.ADMIN_ID || process.env.OWNER_ID || "");
         const rows = await Promise.all(Object.entries(users).map(async ([id, item]) => {
           const record = item && typeof item === "object" ? item : {};
