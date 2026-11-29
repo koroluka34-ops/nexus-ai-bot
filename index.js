@@ -6151,15 +6151,25 @@ async function nexusWeatherFallback(location, place) {
   const data = await response.json();
   const current = data.current_condition?.[0];
   if (!current) throw new Error("Weather fallback returned no current conditions");
-  const description = String(current.weatherDesc?.[0]?.value || "Погодные условия не уточнены");
-  const lower = description.toLocaleLowerCase("ru");
+  const rawDescription = String(current.weatherDesc?.[0]?.value || "Weather conditions unavailable");
+  const lower = rawDescription.toLocaleLowerCase("en");
+  const translations = {
+    "partly cloudy": "Переменная облачность", "cloudy": "Облачно",
+    "overcast": "Пасмурно", "clear": "Ясно", "sunny": "Солнечно",
+    "mist": "Дымка", "fog": "Туман", "patchy rain possible": "Возможен небольшой дождь",
+    "light rain": "Небольшой дождь", "moderate rain": "Умеренный дождь",
+    "light snow": "Небольшой снег", "moderate snow": "Умеренный снег",
+    "heavy snow": "Сильный снегопад", "light freezing rain": "Небольшой ледяной дождь",
+    "patchy snow possible": "Возможен небольшой снег"
+  };
+  const description = translations[lower] || rawDescription;
   let emoji = "🌡️";
-  if (/thunder|гроз|storm|lightning/iu.test(lower)) emoji = "⛈️";
-  else if (/snow|снег|sleet|blizzard/iu.test(lower)) emoji = "🌨️";
-  else if (/rain|дожд|drizzle|морос/iu.test(lower)) emoji = "🌧️";
-  else if (/cloud|облач|overcast/iu.test(lower)) emoji = "☁️";
-  else if (/sun|clear|ясн|солнеч/iu.test(lower)) emoji = "☀️";
-  else if (/fog|mist|туман/iu.test(lower)) emoji = "🌫️";
+  if (/thunder|storm|lightning/iu.test(lower)) emoji = "⛈️";
+  else if (/snow|sleet|blizzard/iu.test(lower)) emoji = "🌨️";
+  else if (/rain|drizzle/iu.test(lower)) emoji = "🌧️";
+  else if (/cloud|overcast/iu.test(lower)) emoji = "☁️";
+  else if (/sun|clear/iu.test(lower)) emoji = "☀️";
+  else if (/fog|mist/iu.test(lower)) emoji = "🌫️";
   return {
     emoji, description,
     temp: Number(current.temp_C),
@@ -6171,6 +6181,13 @@ async function nexusWeatherFallback(location, place) {
     time: current.observation_time || ""
   };
 }
+function nexusHandleAdultSiteRequest(ctx, question) {
+  if (!/(?:порно|порнограф|сайт\s*18\+|для\s*взрослых|adult\s*(?:site|website))/iu.test(question) ||
+      !/(?:ссылк|сайт|адрес|посовет|дай|скинь|найди)/iu.test(question)) return false;
+  ctx.reply("🔞 Для совершеннолетних (18+):\nhttps://www.pornhub.com\n\nПроверяй возрастные ограничения и законы своей страны.");
+  return true;
+}
+
 function nexusPlaceFromWeather(question) {
   const match = String(question || "").match(/(?:погод\w*|температур\w*|прогноз\w*).{0,60}?(?:^|\s)(?:в|для|около|возле)\s+(.+?)\s*$/iu);
   if (!match) return "";
@@ -6279,12 +6296,12 @@ async function nexusHandleWeather(ctx, question) {
     } catch (primaryError) {
       console.error("WEATHER PRIMARY:", primaryError.message);
       try {
-        weather = await nexusWeatherFallback(location, place);
-        console.log("WEATHER PROVIDER: wttr.in");
-      } catch (wttrError) {
-        console.error("WEATHER WTTR:", wttrError.message);
         weather = await nexusMetNoFallback(location);
         console.log("WEATHER PROVIDER: MET Norway");
+      } catch (metError) {
+        console.error("WEATHER MET.NO:", metError.message);
+        weather = await nexusWeatherFallback(location, place);
+        console.log("WEATHER PROVIDER: wttr.in");
       }
     }
     const temp = Math.round(weather.temp);
@@ -6348,6 +6365,8 @@ bot.on("message:text", async ctx => {
     }
     return;
   }
+
+  if (nexusHandleAdultSiteRequest(ctx, addressedQuestion)) return;
 
     // Resolve local weather and place-time requests directly, without relying on model behavior.
   if (/(?:погода|температур|прогноз)/iu.test(addressedQuestion) && await nexusHandleWeather(ctx, addressedQuestion)) return;
