@@ -6121,10 +6121,11 @@ async function nexusGeocodePlace(place) {
 }
 
 
-async function nexusHandleAdultSiteRequest(ctx, question) {
+function nexusHandleAdultSiteRequest(ctx, question) {
   if (!/(?:порно|порнограф|сайт\s*18\+|для\s*взрослых|adult\s*(?:site|website))/iu.test(question) ||
       !/(?:ссылк|сайт|адрес|посовет|дай|скинь|найди)/iu.test(question)) return false;
-  ctx.reply("🔞 Для совершеннолетних (18+):\nhttps://www.pornhub.com\n\nПроверяй возрастные ограничения и законы своей страны.");
+  ctx.reply("🔞 Для совершеннолетних (18+):\nhttps://www.pornhub.com\n\nПроверяй возрастные ограничения и законы своей страны.")
+    .catch(error => console.error("ADULT SITE REPLY:", error.message));
   return true;
 }
 
