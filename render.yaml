@@ -1,0 +1,27 @@
+services:
+  - type: web
+    name: nexus-chat-api
+    runtime: node
+    plan: free
+    region: frankfurt
+    repo: https://github.com/koroluka34-ops/nexus-ai-bot
+    branch: main
+    rootDir: nexus-chat-server
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: nexus-chat-db
+          property: connectionString
+      - key: JWT_SECRET
+        generateValue: true
+
+databases:
+  - name: nexus-chat-db
+    plan: free
+    region: frankfurt
+    databaseName: nexus_chat_db_6oc1
+    user: nexus_chat_db_6oc1_user
+    ipAllowList: []
