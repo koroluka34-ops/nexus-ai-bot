@@ -838,6 +838,7 @@ function installRoulette(bot, { grantPrize, isAdmin, resolveUsername } = {}) {
           const owner = Boolean(ownerId && id === ownerId);
           const admin = !owner && typeof isAdmin === "function" ? await isAdmin(id).catch(() => false) : false;
           return {
+            id: String(id),
             name: String(record.firstName || "Игрок").slice(0, 80) + (record.lastName ? " " + String(record.lastName).slice(0, 80) : ""),
             username: String(record.username || "").replace(/^@/, "").slice(0, 64),
             photoUrl: /^https:\/\//i.test(String(record.photoUrl || "")) ? String(record.photoUrl).slice(0, 1000) : "",
