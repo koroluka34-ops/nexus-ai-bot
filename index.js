@@ -104,7 +104,7 @@ const { installOpsSuite } = require("./modules/ops-suite");
 installOpsSuite(bot, askAI, isNexusAdmin);
 
 const { installAdminRoom } = require("./modules/admin-room-suite");
-installAdminRoom(bot, isNexusAdmin, getNexusAdmins);
+const adminRoomSuite = installAdminRoom(bot, isNexusAdmin);
 
 const { installCommunitySuite } = require("./modules/community-suite");
 installCommunitySuite(bot, isNexusAdmin);
@@ -711,6 +711,8 @@ function premiumStatusText(memory) {
 
 const rouletteSuite = installRoulette(bot, {
   isAdmin: isNexusAdmin,
+  getProactiveRegistry,
+  adminRoomApi: adminRoomSuite.handleHttp,
   resolveUsername,
   grantPrize: async (userId, tier) => {
     if (tier !== "plus" && tier !== "ultra") throw new Error("Неизвестный тариф приза.");
