@@ -319,6 +319,18 @@ function installRoulette(bot, { grantPrize, isAdmin, resolveUsername } = {}) {
     const id = String(from.id);
     const users = await readGlobal("startedUsers", {});
     const previous = users[id] && typeof users[id] === "object" ? users[id] : {};
+    let photoFileId = String(previous.photoFileId || "");
+    const webPhotoUrl = String(from.photoUrl || from.photo_url || previous.photoUrl || "").slice(0, 1000);
+    // Telegram Bot API profile photos are the reliable fallback when Mini App photo_url is absent.
+    if (BOT_TOKEN && (!photoFileId || Date.now() - Number(previous.photoCheckedAt || 0) > 24 * 60 * 60 * 1000)) {
+      try {
+        const response = await fetch("https://api.telegram.org/bot" + BOT_TOKEN + "/getUserProfilePhotos?user_id=" + encodeURIComponent(id) + "&limit=1", { signal: AbortSignal.timeout(7000) });
+        const payload = await response.json();
+        const sizes = payload?.ok && Array.isArray(payload.result?.photos?.[0]) ? payload.result.photos[0] : [];
+        if (sizes.length) photoFileId = String(sizes[sizes.length - 1].file_id || photoFileId);
+        previous.photoCheckedAt = Date.now();
+      } catch (error) { console.error("NEXUS profile photo lookup:", error.message); }
+    }
     users[id] = {
       ...previous,
       at: Number(previous.at) || Date.now(),
@@ -326,7 +338,8 @@ function installRoulette(bot, { grantPrize, isAdmin, resolveUsername } = {}) {
       firstName: String(from.firstName || from.first_name || previous.firstName || "Игрок").slice(0, 80),
       lastName: String(from.lastName || from.last_name || previous.lastName || "").slice(0, 80),
       username: String(from.username || previous.username || "").replace(/^@/, "").slice(0, 64),
-      photoUrl: String(from.photoUrl || from.photo_url || previous.photoUrl || "").slice(0, 1000)
+      photoUrl: webPhotoUrl,
+      photoFileId
     };
     await writeGlobal("startedUsers", users);
     return true;
@@ -818,6 +831,28 @@ function installRoulette(bot, { grantPrize, isAdmin, resolveUsername } = {}) {
       }
       return true;
     }
+    const avatarMatch = /^\/roulette\/avatar\/(\d{1,20})$/.exec(url.pathname);
+    if (req.method === "GET" && avatarMatch) {
+      const avatarId = avatarMatch[1];
+      const signature = crypto.createHmac("sha256", BOT_TOKEN || "nexus-avatar").update(avatarId).digest("hex");
+      const supplied = String(url.searchParams.get("sig") || "");
+      const a = Buffer.from(signature), b = Buffer.from(supplied);
+      if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) { res.writeHead(403); res.end(); return true; }
+      try {
+        const users = await readGlobal("startedUsers", {});
+        const photoFileId = String(users[avatarId]?.photoFileId || "");
+        if (!photoFileId || !BOT_TOKEN) { res.writeHead(404); res.end(); return true; }
+        const fileInfoResponse = await fetch("https://api.telegram.org/bot" + BOT_TOKEN + "/getFile?file_id=" + encodeURIComponent(photoFileId), { signal: AbortSignal.timeout(7000) });
+        const fileInfo = await fileInfoResponse.json();
+        if (!fileInfo?.ok || !fileInfo.result?.file_path) { res.writeHead(404); res.end(); return true; }
+        const imageResponse = await fetch("https://api.telegram.org/file/bot" + BOT_TOKEN + "/" + fileInfo.result.file_path, { signal: AbortSignal.timeout(9000) });
+        if (!imageResponse.ok) { res.writeHead(502); res.end(); return true; }
+        const imageBytes = Buffer.from(await imageResponse.arrayBuffer());
+        res.writeHead(200, { "Content-Type": imageResponse.headers.get("content-type") || "image/jpeg", "Cache-Control": "public, max-age=3600", "Content-Length": imageBytes.length, "X-Content-Type-Options": "nosniff" });
+        res.end(imageBytes);
+      } catch (error) { console.error("NEXUS avatar proxy:", error.message); res.writeHead(502); res.end(); }
+      return true;
+    }
     if (!url.pathname.startsWith("/roulette/api/")) return false;
     const initData = String(req.headers["x-telegram-init-data"] || "");
     const user = verifyInitData(initData);
@@ -841,7 +876,7 @@ function installRoulette(bot, { grantPrize, isAdmin, resolveUsername } = {}) {
             id: String(id),
             name: String(record.firstName || "Игрок").slice(0, 80) + (record.lastName ? " " + String(record.lastName).slice(0, 80) : ""),
             username: String(record.username || "").replace(/^@/, "").slice(0, 64),
-            photoUrl: /^https:\/\//i.test(String(record.photoUrl || "")) ? String(record.photoUrl).slice(0, 1000) : "",
+            photoUrl: record.photoFileId ? "/roulette/avatar/" + encodeURIComponent(String(id)) + "?sig=" + crypto.createHmac("sha256", BOT_TOKEN || "nexus-avatar").update(String(id)).digest("hex") : (/^https:\/\//i.test(String(record.photoUrl || "")) ? String(record.photoUrl).slice(0, 1000) : ""),
             role: owner ? "Владелец" : admin ? "Администратор" : "Игрок",
             lastSeenAt: Number(record.lastSeenAt || record.at || 0)
           };
