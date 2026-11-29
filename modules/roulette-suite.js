@@ -848,7 +848,8 @@ function installRoulette(bot, { grantPrize, isAdmin, resolveUsername, getProacti
         const imageResponse = await fetch("https://api.telegram.org/file/bot" + BOT_TOKEN + "/" + fileInfo.result.file_path, { signal: AbortSignal.timeout(9000) });
         if (!imageResponse.ok) { res.writeHead(502); res.end(); return true; }
         const imageBytes = Buffer.from(await imageResponse.arrayBuffer());
-        res.writeHead(200, { "Content-Type": imageResponse.headers.get("content-type") || "image/jpeg", "Cache-Control": "public, max-age=3600", "Content-Length": imageBytes.length, "X-Content-Type-Options": "nosniff" });
+        const imageType = String(imageResponse.headers.get("content-type") || "").toLowerCase();
+        res.writeHead(200, { "Content-Type": imageType.startsWith("image/") ? imageType : "image/jpeg", "Cache-Control": "public, max-age=3600", "Content-Length": imageBytes.length, "X-Content-Type-Options": "nosniff" });
         res.end(imageBytes);
       } catch (error) { console.error("NEXUS avatar proxy:", error.message); res.writeHead(502); res.end(); }
       return true;
@@ -901,6 +902,27 @@ function installRoulette(bot, { grantPrize, isAdmin, resolveUsername, getProacti
           } catch (error) {
             console.error("NEXUS directory backfill:", error.message);
           }
+        }
+        // Fetch profile photos for older directory entries in small batches.
+        if (BOT_TOKEN) {
+          let photosChanged = false;
+          const photoCandidates = Object.entries(users)
+            .filter(([id, record]) => /^\\d{1,20}$/.test(id) && record && !record.photoFileId && Date.now() - Number(record.photoCheckedAt || 0) > 24 * 60 * 60 * 1000)
+            .sort((a, b) => Number((b[1] || {}).lastSeenAt || 0) - Number((a[1] || {}).lastSeenAt || 0))
+            .slice(0, 35);
+          for (const [id, record] of photoCandidates) {
+            try {
+              const response = await fetch("https://api.telegram.org/bot" + BOT_TOKEN + "/getUserProfilePhotos?user_id=" + encodeURIComponent(id) + "&limit=1", { signal: AbortSignal.timeout(7000) });
+              const payload = await response.json();
+              const sizes = payload?.ok && Array.isArray(payload.result?.photos?.[0]) ? payload.result.photos[0] : [];
+              if (sizes.length) record.photoFileId = String(sizes[sizes.length - 1].file_id || "");
+              record.photoCheckedAt = Date.now();
+              photosChanged = true;
+            } catch (error) {
+              console.warn("NEXUS directory photo lookup:", id, String(error.message || error).slice(0, 120));
+            }
+          }
+          if (photosChanged) await writeGlobal("startedUsers", users);
         }
         const ownerId = String(process.env.ADMIN_ID || process.env.OWNER_ID || "");
         const rows = await Promise.all(Object.entries(users).map(async ([id, item]) => {
