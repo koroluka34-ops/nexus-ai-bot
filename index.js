@@ -5088,6 +5088,7 @@ bot.command("proactive", async ctx => {
 
   await loadMemory(ctx.from.id);
   const referralResult = await rouletteSuite.registerReferral(ctx.from.id, String(ctx.match || ""));
+  await rouletteSuite.registerUser(ctx.from).catch(error => console.error("NEXUS roulette user registry:", error.message));
   if (referralResult?.ok) await ctx.reply("🎁 Добро пожаловать! За переход по приглашению начислена +1 бонусная прокрутка NEXUS.");
 
   await ctx.reply(
