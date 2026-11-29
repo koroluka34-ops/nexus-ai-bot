@@ -298,12 +298,45 @@ class MainActivity : Activity() {
         scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
     }
 
+
+    private fun showEditProfile() {
+        val form = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(8), dp(18), dp(4)) }
+        val name = field("Имя").apply { setText(me.optString("display_name")) }
+        val phone = field("Номер телефона").apply { setText(me.optString("phone")) }
+        val birthday = field("Дата рождения YYYY-MM-DD").apply { setText(me.optString("birthday")) }
+        val bio = EditText(this).apply {
+            hint = "О себе (до 160 символов)"; setText(me.optString("bio")); setTextColor(Color.WHITE); setHintTextColor(muted)
+            textSize = 14f; minLines = 3; maxLines = 4; gravity = Gravity.TOP
+            background = box(panel, 14); setPadding(dp(14), dp(12), dp(14), dp(12))
+        }
+        listOf(name, phone, birthday, bio).forEach { form.addView(it, LinearLayout.LayoutParams(-1, if (it === bio) dp(92) else dp(50)).apply { bottomMargin = dp(9) }) }
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Редактировать профиль")
+            .setView(form)
+            .setNegativeButton("Отмена", null)
+            .setPositiveButton("Сохранить") { _, _ ->
+                val payload = JSONObject()
+                    .put("displayName", name.text.toString().trim())
+                    .put("phone", phone.text.toString().trim())
+                    .put("birthday", birthday.text.toString().trim())
+                    .put("bio", bio.text.toString().trim())
+                onIo {
+                    val result = request("PUT", "/api/me", payload)
+                    me = result.optJSONObject("user") ?: me
+                    runOnUiThread { showProfile(); toast("Профиль сохранён") }
+                }
+            }.show()
+    }
+
     private fun showProfile() {
         shell("Профиль", "Твой аккаунт NEXUS")
         content.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
         content.addView(txt(me.optString("display_name", "Пользователь").take(1).uppercase(), 42f, Color.WHITE, true).apply { gravity = Gravity.CENTER; background = box(accent, 60) }, LinearLayout.LayoutParams(dp(100), dp(100)))
         content.addView(txt(me.optString("display_name", "Пользователь"), 19f, Color.WHITE, true).apply { setPadding(0, dp(15), 0, dp(5)) })
         content.addView(txt("@${me.optString("username")}", 13f, muted))
+        content.addView(txt(me.optString("bio", "Добавь информацию о себе"), 13f, muted).apply { setPadding(0, dp(12), 0, dp(4)) })
+        content.addView(txt("Телефон: " + me.optString("phone", "не указан") + "\\nДень рождения: " + me.optString("birthday", "не указан"), 12f, muted).apply { setPadding(0, dp(4), 0, dp(12)) })
+        content.addView(button("Редактировать профиль") { showEditProfile() }, LinearLayout.LayoutParams(-1, dp(50)).apply { topMargin = dp(10) })
         content.addView(button("Выйти из аккаунта") {
             socket?.disconnect(); token = null; me = JSONObject(); prefs.edit().remove("token").apply(); showAuth()
         }, LinearLayout.LayoutParams(-1, dp(50)).apply { topMargin = dp(28) })
