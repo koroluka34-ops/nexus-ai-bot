@@ -114,7 +114,7 @@ function connect() {
     const movements = new Movements(bot);
     movements.canDig = false;
     bot.pathfinder.setMovements(movements);
-    ownerEntity = bot.players[OWNER]?.entity || null;
+    ownerEntity = Object.values(bot.players).find((player) => player.username.toLowerCase() === OWNER)?.entity || null;
   });
 
   bot.on("playerJoined", (player) => {
