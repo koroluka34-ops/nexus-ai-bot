@@ -2281,7 +2281,7 @@ bot.on("message:sticker", async ctx => {
     ].filter(Boolean).join("\n");
 
     const answer = await analyzeImageWithGroq(userId, stickerHint, png, "image/png");
-    addHistory(userId, "user", "[Стикер" + (sticker.emoji ? " " + sticker.emoji : "") + "] " + answer);
+    addHistory(userId, "user", stickerHint);
     addHistory(userId, "assistant", answer);
 
     await ctx.api.deleteMessage(ctx.chat.id, status.message_id).catch(() => {});
