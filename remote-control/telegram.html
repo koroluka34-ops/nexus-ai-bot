@@ -18,8 +18,9 @@ footer{text-align:center;color:#71809e;font-size:11px;margin-top:22px}
 </style></head>
 <body><main>
 <div class="top"><div class="logo">N</div><div><div class="brand">NEXUS REMOTE</div><div class="sub">Защищённое подключение через Telegram</div></div></div>
-<h1>Подключение устройств</h1>
-<p class="muted">Открой NEXUS REMOTE на обоих устройствах. На первом разреши показ экрана, на втором введи код подключения.</p>
+<h1>Твои устройства</h1>
+<p class="muted">Устройства появятся здесь, когда NEXUS REMOTE открыт на них в Telegram.</p>
+<section class="card"><div style="font-weight:800">Устройства онлайн</div><div id="deviceList" class="status">Подключаемся к NEXUS…</div></section>
 <section class="card" id="startCard">
 <div class="tag">УСТРОЙСТВО, КОТОРОЕ ПОКАЗЫВАЕТ ЭКРАН</div>
 <button id="shareBtn">🖥 Показать экран этого устройства</button>
@@ -50,7 +51,24 @@ const tg=window.Telegram?.WebApp;if(tg){tg.ready();tg.expand();tg.setHeaderColor
 const $=id=>document.getElementById(id);
 const status=$('status'),sessionStatus=$('sessionStatus'),startCard=$('startCard'),sessionCard=$('sessionCard');
 let ws=null,pc=null,localStream=null,role=null,sessionCode='',pendingAction=null,authenticated=false,pendingIce=[];
+const deviceId=(()=>{try{let id=localStorage.getItem('nexusRemoteDeviceId');if(!id){id=crypto.randomUUID();localStorage.setItem('nexusRemoteDeviceId',id)}return id}catch{return crypto.randomUUID()}})();
+const deviceName=(()=>{const ua=navigator.userAgent;if(/SmartTV|Tizen|Web0S|NetCast|HbbTV/i.test(ua))return 'Smart TV';if(/Windows/i.test(ua))return 'Windows ПК';if(/Android/i.test(ua))return 'Android';if(/iPhone|iPad/i.test(ua))return 'iPhone / iPad';if(/Macintosh|Mac OS/i.test(ua))return 'Mac';return 'Устройство';})();
 const rtcConfig={iceServers:[{urls:'stun:stun.l.google.com:19302'},{urls:'stun:stun.cloudflare.com:3478'}]};
+function renderDevices(devices){
+ const root=$('deviceList');root.replaceChildren();
+ const others=devices.filter(d=>d.deviceId!==deviceId);
+ if(!others.length){root.textContent='Пока других устройств нет. Открой NEXUS REMOTE на своём ПК, телефоне или ТВ.';return}
+ for(const d of others){
+  const row=document.createElement('div');row.className='device-row';
+  const icon=document.createElement('div');icon.textContent=/Windows|ПК/.test(d.name)?'💻':/Android|iPhone|iPad/.test(d.name)?'📱':/TV/.test(d.name)?'📺':'🖥';icon.style.fontSize='23px';
+  const meta=document.createElement('div');meta.className='device-meta';
+  const title=document.createElement('div');title.className='device-title';title.textContent=d.name||'Устройство';
+  const sub=document.createElement('div');sub.className='device-sub';sub.textContent=d.sharing?'Готово показать экран':'В сети · показ экрана выключен';
+  meta.append(title,sub);row.append(icon,meta);
+  if(d.sharing){const btn=document.createElement('button');btn.textContent='Подключить';btn.addEventListener('click',()=>{role='view';showSession();$('roleTag').textContent='ПРОСМОТР ЭКРАНА';$('sessionTitle').textContent='Запрос доступа отправлен';$('sessionCode').classList.add('hidden');$('copyBtn').classList.add('hidden');makePeer();setSessionStatus('Ожидаем разрешения на втором устройстве…');send({type:'request-device',deviceId:d.deviceId})});row.append(btn)}
+  root.append(row);
+ }
+}
 function setStatus(t){status.textContent=t}
 function setSessionStatus(t){sessionStatus.textContent=t}
 function showSession(){startCard.classList.add('hidden');sessionCard.classList.remove('hidden')}
@@ -67,16 +85,19 @@ function makePeer(){
 }
 function connectSignal(action){
  if(!tg?.initData){setStatus('Не найдена авторизация Telegram. Закрой страницу и открой Mini App из личного чата с ботом.');return}
- pendingAction=action;authenticated=false;
+ if(ws&&ws.readyState===WebSocket.OPEN&&authenticated){if(action)send(action);return}
+ if(ws&&(ws.readyState===WebSocket.CONNECTING||ws.readyState===WebSocket.OPEN)){if(action)pendingAction=action;return}
+ pendingAction=action||null;authenticated=false;
  const protocol=location.protocol==='https:'?'wss:':'ws:';
- ws=new WebSocket(protocol+'//'+location.host+'/remote-signal');
- ws.onopen=()=>ws.send(JSON.stringify({type:'auth',initData:tg.initData}));
- ws.onmessage=async ev=>{
+ const socket=new WebSocket(protocol+'//'+location.host+'/remote-signal');ws=socket;
+ socket.onopen=()=>socket.send(JSON.stringify({type:'auth',initData:tg.initData,deviceId,deviceName}));
+ socket.onmessage=async ev=>{
   let m;try{m=JSON.parse(ev.data)}catch{return}
-  if(m.type==='authenticated'){authenticated=true;send(pendingAction);pendingAction=null;return}
+  if(m.type==='authenticated'){authenticated=true;if(pendingAction)send(pendingAction);pendingAction=null;return}
+  if(m.type==='devices'){renderDevices(m.devices||[]);return}
   if(m.type==='created'){sessionCode=m.code;$('sessionCode').textContent=m.code;$('sessionCode').classList.remove('hidden');$('copyBtn').classList.remove('hidden');$('sessionTitle').textContent='Экран доступен для подключения';setSessionStatus('Ожидаем второе устройство. Передай ему код выше.');return}
   if(m.type==='waiting-approval'){setSessionStatus('Запрос отправлен. Подтверди подключение на устройстве, которое показывает экран.');return}
-  if(m.type==='join-request'&&role==='share'){$('approvalBox').classList.remove('hidden');setSessionStatus('Ожидает твоего разрешения на этом устройстве.');return}
+  if(m.type==='join-request'&&role==='share'){$('approvalBox').classList.remove('hidden');$('approvalBox').querySelector('.muted').textContent=(m.deviceName||'Другое устройство')+' хочет просматривать экран. Разрешай только своему устройству.';setSessionStatus('Ожидает твоего разрешения на этом устройстве.');return}
   if(m.type==='request-rejected'){setSessionStatus('Запрос на просмотр отклонён.');return}
   if(m.type==='request-cancelled'){setSessionStatus('Запрос на подключение отменён.');return}
   if(m.type==='joined'){$('sessionTitle').textContent='Подключаемся к экрану';setSessionStatus('Подключение подтверждено. Ожидаем видеопоток…');return}
@@ -94,8 +115,8 @@ function connectSignal(action){
   if(m.type==='expired'){setSessionStatus('Срок действия кода истёк.');return}
   if(m.type==='error'){setStatus(m.message);setSessionStatus(m.message);return}
  };
- ws.onerror=()=>{setStatus('Не удалось подключиться к серверу NEXUS. Попробуй ещё раз.');setSessionStatus('Ошибка сигнального соединения.')};
- ws.onclose=()=>{if(sessionCard.classList.contains('hidden'))return;if(!sessionStatus.textContent.includes('Завершено'))setSessionStatus('Связь с сервером закрыта.')};
+ socket.onerror=()=>{setStatus('Не удалось подключиться к серверу NEXUS. Попробуй ещё раз.');setSessionStatus('Ошибка сигнального соединения.')};
+ socket.onclose=()=>{if(ws===socket){ws=null;authenticated=false}if(sessionCard.classList.contains('hidden'))return;if(!sessionStatus.textContent.includes('Завершено'))setSessionStatus('Связь с сервером закрыта.')};
 }
 $('shareBtn').addEventListener('click',async()=>{
  if(!navigator.mediaDevices?.getDisplayMedia){setStatus('Этот Telegram WebView не поддерживает захват экрана. Попробуй Telegram Desktop или Chrome/Edge на Windows.');return}
@@ -115,9 +136,10 @@ $('joinBtn').addEventListener('click',()=>{
 $('copyBtn').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(sessionCode);$('copyBtn').textContent='Скопировано'}catch{$('copyBtn').textContent='Выдели код и скопируй'}});
 function stopSession(){
  send({type:'leave'});if(pc){pc.close();pc=null}if(localStream){localStream.getTracks().forEach(t=>t.stop());localStream=null}
- if(ws){ws.close();ws=null}role=null;sessionCode='';$('localVideo').srcObject=null;$('remoteVideo').srcObject=null;$('localVideo').classList.add('hidden');$('remoteVideo').classList.add('hidden');$('sessionCode').classList.add('hidden');$('copyBtn').classList.add('hidden');sessionCard.classList.add('hidden');$('approvalBox').classList.add('hidden');startCard.classList.remove('hidden');setStatus('Сеанс завершён.');
+ role=null;sessionCode='';$('localVideo').srcObject=null;$('remoteVideo').srcObject=null;$('localVideo').classList.add('hidden');$('remoteVideo').classList.add('hidden');$('sessionCode').classList.add('hidden');$('copyBtn').classList.add('hidden');sessionCard.classList.add('hidden');$('approvalBox').classList.add('hidden');startCard.classList.remove('hidden');setStatus('Сеанс завершён.');
 }
 $('approveBtn').addEventListener('click',()=>{$('approvalBox').classList.add('hidden');send({type:'approve'});setSessionStatus('Подключение разрешено. Устанавливаем видеосвязь…')});
 $('rejectBtn').addEventListener('click',()=>{$('approvalBox').classList.add('hidden');send({type:'reject'});setSessionStatus('Запрос отклонён.')});
 $('stopBtn').addEventListener('click',stopSession);
+connectSignal({type:'presence'});
 </script></body></html>
