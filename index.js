@@ -6851,7 +6851,7 @@ async function start() {
         ws.remoteAuthed = true;
         ws.remoteUserId = userId;
         ws.remoteDeviceId = String(msg.deviceId || crypto.randomUUID()).replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 80) || crypto.randomUUID();
-        ws.remoteDeviceName = String(msg.deviceName || "Устройство").replace(/[<>\\r\\n]/g, "").slice(0, 48) || "Устройство";
+        ws.remoteDeviceName = String(msg.deviceName || "Устройство").replace(/[<>\r\n]/g, "").slice(0, 48) || "Устройство";
         clearTimeout(authTimer);
         if (!remotePresence.has(userId)) remotePresence.set(userId, new Map());
         const userDevices = remotePresence.get(userId);
@@ -6931,13 +6931,24 @@ async function start() {
       if (msg.type === "leave") {
         const room = remoteRooms.get(ws.remoteRoom);
         if (room) {
-          for (const peer of room.peers) if (peer !== ws) remoteSend(peer, { type: "peer-left" });
-          if (room.pendingTimer) clearTimeout(room.pendingTimer);
-          if (room.pending) { remoteSend(room.pending, { type: "error", message: "Владелец завершил сеанс." }); room.pending.close(1000, "session ended"); }
-          remoteRooms.delete(room.code);
-          for (const peer of room.peers) { peer.remoteRoom = null; peer.remoteRole = null; if (peer !== ws) peer.close(1000, "session ended"); }
+          if (room.pending === ws) {
+            room.pending = null;
+            if (room.pendingTimer) clearTimeout(room.pendingTimer);
+            room.pendingTimer = null;
+            remoteSend(room.owner, { type: "request-cancelled" });
+          } else if (room.owner === ws) {
+            for (const peer of room.peers) if (peer !== ws) { remoteSend(peer, { type: "peer-left" }); peer.close(1000, "owner ended session"); }
+            if (room.pendingTimer) clearTimeout(room.pendingTimer);
+            if (room.pending) { remoteSend(room.pending, { type: "error", message: "Владелец завершил сеанс." }); room.pending.close(1000, "session ended"); }
+            remoteRooms.delete(room.code);
+            for (const peer of room.peers) { peer.remoteRoom = null; peer.remoteRole = null; }
+          } else {
+            room.peers.delete(ws);
+            remoteSend(room.owner, { type: "peer-left" });
+          }
         }
         ws.remoteRoom = null;
+        ws.remoteRole = null;
         remoteSend(ws, { type: "left" });
         broadcastRemoteDevices(ws.remoteUserId);
       }
