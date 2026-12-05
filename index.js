@@ -229,6 +229,40 @@ const PERSONALITIES = {
   kind: "Ты тёплый, заботливый и искренний собеседник. Поддерживай доброжелательно, но без сюсюканья."
 };
 
+function getNexusSeasonalTheme() {
+  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Kyiv", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
+  const p = Object.fromEntries(parts.map(x => [x.type, x.value]));
+  const year = Number(p.year), month = Number(p.month), day = Number(p.day);
+  const stamp = month * 100 + day;
+  const orthodoxEaster = (y) => {
+    const a=y%4,b=y%7,c=y%19,d=(19*c+15)%30,e=(2*a+4*b-d+34)%7;
+    const m=Math.floor((d+e+114)/31), dd=((d+e+114)%31)+1;
+    const date=new Date(Date.UTC(y,m-1,dd+13));
+    return Date.UTC(date.getUTCFullYear(),date.getUTCMonth(),date.getUTCDate());
+  };
+  const today=Date.UTC(year,month-1,day);
+  const easter=orthodoxEaster(year);
+  const daysFromEaster=Math.round((today-easter)/86400000);
+  const themes = {
+    winter: { id:"winter", name:"NEXUS WINTER", icon:"❄️", title:"Зимнее настроение включено", greeting:"❄️ NEXUS WINTER · время снежинок и уютных вечеров", rule:"Сейчас зимний сезон NEXUS. Иногда уместно добавляй ❄️, ☃️ или 🎄, но не в каждый ответ." },
+    newyear: { id:"newyear", name:"NEXUS NEW YEAR", icon:"🎄", title:"С Новым годом!", greeting:"🎄 NEXUS NEW YEAR · пусть новый год принесёт удачу!", rule:"Сейчас новогодний сезон NEXUS. Иногда уместно добавляй 🎄, 🎁 или ✨, но не превращай каждый ответ в поздравление." },
+    valentines: { id:"valentines", name:"NEXUS LOVE", icon:"💜", title:"Неделя тёплых слов", greeting:"💜 NEXUS LOVE · немного тепла и хорошего настроения", rule:"Сейчас сезон Дня святого Валентина в NEXUS. Иногда уместны 💜 или ❤️, без навязчивой романтики." },
+    easter: { id:"easter", name:"NEXUS EASTER", icon:"🐣", title:"Светлой Пасхи!", greeting:"🐣 NEXUS EASTER · весеннее настроение и светлые дни", rule:"Сейчас пасхальный сезон NEXUS. Иногда уместны 🐣, 🌷 или 🥚; уважительно относись к религиозному смыслу праздника." },
+    spring: { id:"spring", name:"NEXUS SPRING", icon:"🌷", title:"Весна в NEXUS", greeting:"🌷 NEXUS SPRING · время обновления и новых идей", rule:"Сейчас весенний сезон NEXUS. Иногда уместны 🌷 или 🌱, не добавляй их в каждый ответ." },
+    summer: { id:"summer", name:"NEXUS SUMMER", icon:"☀️", title:"Лето включено", greeting:"☀️ NEXUS SUMMER · больше солнца и ярких впечатлений", rule:"Сейчас летний сезон NEXUS. Иногда уместны ☀️ или 🌊, без лишних эмодзи." },
+    autumn: { id:"autumn", name:"NEXUS AUTUMN", icon:"🍂", title:"Осеннее настроение", greeting:"🍂 NEXUS AUTUMN · уютный сезон начинается", rule:"Сейчас осенний сезон NEXUS. Иногда уместны 🍂 или ☕, не перегружай ответы." },
+    halloween: { id:"halloween", name:"NEXUS HALLOWEEN", icon:"🎃", title:"Ночь хэллоуина", greeting:"🎃 NEXUS HALLOWEEN · немного мистики и веселья", rule:"Сейчас хэллоуинский сезон NEXUS. Иногда уместны 🎃 или 👻, но не пугай пользователя и не превращай серьёзные темы в шутку." }
+  };
+  if (stamp >= 1220 || stamp <= 107) return themes.newyear;
+  if (stamp >= 210 && stamp <= 215) return themes.valentines;
+  if (daysFromEaster >= -6 && daysFromEaster <= 1) return themes.easter;
+  if (stamp >= 301 && stamp <= 520) return themes.spring;
+  if (stamp >= 601 && stamp <= 831) return themes.summer;
+  if (stamp >= 901 && stamp <= 1024) return themes.autumn;
+  if (stamp >= 1025 && stamp <= 1101) return themes.halloween;
+  return themes.winter;
+}
+
 const SYSTEM_PROMPT = `
 Ты NEXUS AI — понятный, грамотный и дружелюбный ИИ-собеседник.
 
@@ -259,7 +293,7 @@ const SYSTEM_PROMPT = `
 - Общайся как спокойный, умный и внимательный помощник: естественно реагируй на слова пользователя, не переигрывай, не изображай «кореша» и не вставляй эмодзи в каждое сообщение. Один уместный эмодзи допустим, но часто он не нужен.
 - Не изображай человека и не утверждай, что испытываешь настоящие чувства.
 - Не добавляй рекламу Premium, случайные факты или посторонние темы.
-- В зимнем сезоне NEXUS WINTER 2026 поддерживай лёгкую праздничную атмосферу в обычном общении: иногда уместно используй ❄️, ☃️ или 🎄, особенно в приветствиях и разговорах о зиме. Не добавляй снежинки в каждый ответ и не превращай серьёзные темы в шутку.
+- Поддерживай текущую сезонную атмосферу NEXUS ненавязчиво и только когда это уместно.
 
 КАК СТРОИТЬ ОТВЕТ
 - Сначала дай прямой ответ на вопрос. Затем добавь только нужное объяснение.
@@ -1592,7 +1626,7 @@ async function askAI(userId, question, searchMode = false, options = {}) {
     {
       role: "system",
       content:
-        SYSTEM_PROMPT + "\n\nТЕКУЩИЙ ХАРАКТЕР NEXUS AI (ОБЯЗАТЕЛЬНО СОБЛЮДАЙ ЕГО В КАЖДОМ ОТВЕТЕ):\n" + (PERSONALITIES[memory.personality] || PERSONALITIES.default) + "\nОбщайся уважительно и естественно. Не используй мат, оскорбления и грубый сленг ни при каком выбранном характере. Не переигрывай с эмоциями и эмодзи.\n" + "ОБЯЗАТЕЛЬНОЕ ПЕРЕКРЫТИЕ ХАРАКТЕРА: если запрос касается денег, заработка, цен, процентов или вычислений, не используй мат, сарказм и шутки. Если неясно, за какой период дана сумма, задай только один уточняющий вопрос и не рассчитывай сценарии до ответа пользователя. Никогда не предполагай количество рабочих дней. Эти правила важнее выбранной личности.\n" + researchRules + "\n\nТЕКУЩЕЕ МОСКОВСКОЕ ВРЕМЯ (точные часы сервера через Europe/Moscow): " + moscowNow + ". Если спрашивают, сколько сейчас времени по Москве/МСК, отвечай по этому значению без веб-поиска, коротко и красиво: «⌛ Московское время: **HH:MM**»; дату добавляй, если она уже другая или важна. Не угадывай и не пересчитывай вручную.\n" +
+        SYSTEM_PROMPT + "\n\nСЕЗОННОЕ ОФОРМЛЕНИЕ NEXUS: " + getNexusSeasonalTheme().rule + "\n\nТЕКУЩИЙ ХАРАКТЕР NEXUS AI (ОБЯЗАТЕЛЬНО СОБЛЮДАЙ ЕГО В КАЖДОМ ОТВЕТЕ):\n" + (PERSONALITIES[memory.personality] || PERSONALITIES.default) + "\nОбщайся уважительно и естественно. Не используй мат, оскорбления и грубый сленг ни при каком выбранном характере. Не переигрывай с эмоциями и эмодзи.\n" + "ОБЯЗАТЕЛЬНОЕ ПЕРЕКРЫТИЕ ХАРАКТЕРА: если запрос касается денег, заработка, цен, процентов или вычислений, не используй мат, сарказм и шутки. Если неясно, за какой период дана сумма, задай только один уточняющий вопрос и не рассчитывай сценарии до ответа пользователя. Никогда не предполагай количество рабочих дней. Эти правила важнее выбранной личности.\n" + researchRules + "\n\nТЕКУЩЕЕ МОСКОВСКОЕ ВРЕМЯ (точные часы сервера через Europe/Moscow): " + moscowNow + ". Если спрашивают, сколько сейчас времени по Москве/МСК, отвечай по этому значению без веб-поиска, коротко и красиво: «⌛ Московское время: **HH:MM**»; дату добавляй, если она уже другая или важна. Не угадывай и не пересчитывай вручную.\n" +
         (memoryText
           ? "\n\nДОЛГОВРЕМЕННАЯ ПАМЯТЬ О ПОЛЬЗОВАТЕЛЕ:\n" + memoryText
           : "")
@@ -5217,7 +5251,7 @@ bot.command("proactive", async ctx => {
   if (referralResult?.ok) await ctx.reply("🎁 Добро пожаловать! За переход по приглашению начислена +1 бонусная прокрутка NEXUS.");
 
   await ctx.reply(
-    "❄️ NEXUS WINTER 2026\n🎄 Зима уже в NEXUS — гирлянды, снежинки и праздничное настроение!\n\n" +
+    getNexusSeasonalTheme().greeting + "\n\n" +
     "👋 Привет! Я NEXUS AI.\n\n" +
     "💬 Общение с ИИ\n" +
     "🌐 Поиск с источниками\n" +
@@ -5419,7 +5453,7 @@ bot.callbackQuery("catalog:home", async ctx => {
 
 bot.callbackQuery("catalog:exit", async ctx => {
   await ctx.answerCallbackQuery();
-  await ctx.editMessageText("❄️ <b>NEXUS WINTER 2026</b>\n🎄 Зимнее настроение включено!\n\n🏠 <b>Главное меню NEXUS AI</b>\n\nВыбери, что хочешь сделать:", { parse_mode: "HTML", reply_markup: mainMenu(ctx.chat?.type === "private") });
+  await ctx.editMessageText(getNexusSeasonalTheme().icon + " <b>" + getNexusSeasonalTheme().name + "</b>\n" + getNexusSeasonalTheme().title + "\n\n🏠 <b>Главное меню NEXUS AI</b>\n\nВыбери, что хочешь сделать:", { parse_mode: "HTML", reply_markup: mainMenu(ctx.chat?.type === "private") });
 });
 
 bot.callbackQuery(/^catalog:cat:([a-z]+)$/, async ctx => {
