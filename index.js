@@ -6768,7 +6768,7 @@ async function start() {
     if (authDate > now + 60 || now - authDate > 86400) return null;
     params.delete("hash");
     params.delete("signature");
-    const checkString = [...params.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => k + "=" + v).join("\\n");
+    const checkString = [...params.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => k + "=" + v).join("\n");
     const secretKey = crypto.createHmac("sha256", "WebAppData").update(BOT_TOKEN).digest();
     const expectedHash = crypto.createHmac("sha256", secretKey).update(checkString).digest("hex");
     const a = Buffer.from(receivedHash, "hex");
