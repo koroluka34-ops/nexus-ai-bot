@@ -16,7 +16,8 @@ function chooseSticker(stickers, sourceText) {
   const cue = CUES.find(item => item.re.test(sourceText));
   if (cue) {
     const matched = stickers.filter(sticker => cue.emoji.includes(sticker.emoji));
-    if (matched.length) return matched[Math.floor(Math.random() * matched.length)];
+    const candidates = matched.length ? matched : stickers;
+    return candidates[Math.floor(Math.random() * candidates.length)];
   }
   // Не засоряем чат: случайный стикер только иногда.
   if (Math.random() > 0.10) return null;
