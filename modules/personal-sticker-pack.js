@@ -2,7 +2,7 @@ const STICKER_SET_NAME = "Nevssky";
 
 // Отправляет стикеры из личного набора владельца. Реакции-эмодзи не затрагиваются.
 const CUES = [
-  { re: /\b(ахах|хаха|смешно|ржу|лол|😂|🤣)\b/iu, emoji: ["😂", "🤣", "😹"] },
+  { re: /(ахах|хаха|смешно|ржу|лол|😂|🤣)/iu, emoji: ["😂", "🤣", "😹"] },
   { re: /(груст|печал|жалко|сочувств|😢|😭)/iu, emoji: ["😢", "😭", "🥺"] },
   { re: /(спасибо|благодар|красава|молодец|❤️|❤|🥰)/iu, emoji: ["❤️", "❤", "🥰", "👍"] },
   { re: /(привет|здравствуй|доброе утро|добрый вечер|👋)/iu, emoji: ["👋", "😊"] },
@@ -19,8 +19,8 @@ function chooseSticker(stickers, sourceText) {
     const candidates = matched.length ? matched : stickers;
     return candidates[Math.floor(Math.random() * candidates.length)];
   }
-  // Не засоряем чат: случайный стикер только иногда.
-  if (Math.random() > 0.10) return null;
+  // Чаще добавляем стикер и к обычным ответам, но не к каждому сообщению.
+  if (Math.random() > 0.35) return null;
   return stickers[Math.floor(Math.random() * stickers.length)];
 }
 
