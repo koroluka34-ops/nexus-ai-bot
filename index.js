@@ -1276,9 +1276,11 @@ function catalogCategoryKeyboard(key) {
   keyboard.text("⬅️ Все разделы", "catalog:home").text("🏠 Главное меню", "catalog:exit");
   return keyboard;
 }
-function mainMenu() {
-  return new InlineKeyboard()
-    .webApp("🖥 NEXUS REMOTE", "https://nexus-ai-bot-kt4w.onrender.com/remote").row()
+function mainMenu(includeRemote = true) {
+  const keyboard = new InlineKeyboard();
+  // Telegram Web App buttons are supported only in private chats.
+  if (includeRemote) keyboard.webApp("🖥 NEXUS REMOTE", "https://nexus-ai-bot-kt4w.onrender.com/remote").row();
+  return keyboard
     .text("💬 Общение", "menu_chat").text("🌐 Поиск", "menu_search").row()
     .text("🖼 Картинки", "menu_image").text("🎙 Голос", "menu_voice").row()
     .text("📄 Создать документ", "menu_create").text("🤖 ИИ-агент", "menu_agent").row()
@@ -5236,7 +5238,7 @@ bot.command("proactive", async ctx => {
     "🎁 Открой /roulette, чтобы испытать удачу и получить подарки.\n\n" +
     "🔐 Для поддержки и исправления ошибок сообщения боту могут просматриваться администрацией NEXUS. Подробнее: /privacy\n\n" +
     "Нажми «📚 Все команды», чтобы увидеть полный список команд.",
-    { reply_markup: mainMenu() }
+    { reply_markup: mainMenu(ctx.chat?.type === "private") }
   );
 });
 
@@ -5246,7 +5248,7 @@ bot.command("privacy", async ctx => {
 
 bot.command("menu", async ctx => {
   await ctx.reply("Меню NEXUS AI:", {
-    reply_markup: mainMenu()
+    reply_markup: mainMenu(ctx.chat?.type === "private")
   });
 });
 
@@ -5417,7 +5419,7 @@ bot.callbackQuery("catalog:home", async ctx => {
 
 bot.callbackQuery("catalog:exit", async ctx => {
   await ctx.answerCallbackQuery();
-  await ctx.editMessageText("🏠 <b>Главное меню NEXUS AI</b>\n\nВыбери, что хочешь сделать:", { parse_mode: "HTML", reply_markup: mainMenu() });
+  await ctx.editMessageText("🏠 <b>Главное меню NEXUS AI</b>\n\nВыбери, что хочешь сделать:", { parse_mode: "HTML", reply_markup: mainMenu(ctx.chat?.type === "private") });
 });
 
 bot.callbackQuery(/^catalog:cat:([a-z]+)$/, async ctx => {
