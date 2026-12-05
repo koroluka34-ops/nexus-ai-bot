@@ -16,6 +16,7 @@ const ExcelJS = require("exceljs");
 const pptxgen = require("pptxgenjs");
 
 const http = require("http");
+const { WebSocketServer } = require("ws");
 const fs = require("fs/promises");
 const os = require("os");
 const path = require("path");
@@ -6683,7 +6684,7 @@ async function start() {
         res.writeHead(200, {
           "Content-Type": "text/html; charset=utf-8",
           "Cache-Control": "no-store",
-          "Content-Security-Policy": "default-src 'self' https://telegram.org; script-src 'self' 'unsafe-inline' https://telegram.org; style-src 'self' 'unsafe-inline'; media-src 'self' blob:; connect-src 'self' https://telegram.org"
+          "Content-Security-Policy": "default-src 'self' https://telegram.org; script-src 'self' 'unsafe-inline' https://telegram.org; style-src 'self' 'unsafe-inline'; media-src 'self' blob:; connect-src 'self' wss: https://telegram.org"
         });
         res.end(data);
       }).catch(error => {
@@ -6751,6 +6752,143 @@ async function start() {
     res.writeHead(404);
     res.end("Not found");
   });
+
+
+  // NEXUS REMOTE: authenticated WebRTC signaling. Media stays peer-to-peer.
+  const remoteWss = new WebSocketServer({ noServer: true, maxPayload: 256 * 1024 });
+  const remoteRooms = new Map();
+
+  function verifyRemoteInitData(initData) {
+    if (typeof initData !== "string" || !initData || initData.length > 8192) return null;
+    const params = new URLSearchParams(initData);
+    const receivedHash = params.get("hash");
+    const authDate = Number(params.get("auth_date"));
+    if (!receivedHash || !Number.isFinite(authDate)) return null;
+    const now = Math.floor(Date.now() / 1000);
+    if (authDate > now + 60 || now - authDate > 86400) return null;
+    params.delete("hash");
+    params.delete("signature");
+    const checkString = [...params.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => k + "=" + v).join("\\n");
+    const secretKey = crypto.createHmac("sha256", "WebAppData").update(BOT_TOKEN).digest();
+    const expectedHash = crypto.createHmac("sha256", secretKey).update(checkString).digest("hex");
+    const a = Buffer.from(receivedHash, "hex");
+    const b = Buffer.from(expectedHash, "hex");
+    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+    try {
+      const user = JSON.parse(params.get("user") || "null");
+      return user && user.id ? String(user.id) : null;
+    } catch { return null; }
+  }
+
+  function remoteSend(ws, payload) {
+    if (ws.readyState === 1) ws.send(JSON.stringify(payload));
+  }
+
+  server.on("upgrade", (req, socket, head) => {
+    let pathname = "";
+    try { pathname = new URL(req.url, "http://localhost").pathname; } catch {}
+    if (pathname !== "/remote-signal") { socket.destroy(); return; }
+    remoteWss.handleUpgrade(req, socket, head, ws => remoteWss.emit("connection", ws, req));
+  });
+
+  remoteWss.on("connection", ws => {
+    ws.remoteUserId = null;
+    ws.remoteRoom = null;
+    ws.remoteRole = null;
+    ws.remoteAuthed = false;
+    ws.remoteMessageTimes = [];
+    const authTimer = setTimeout(() => {
+      if (!ws.remoteAuthed) { remoteSend(ws, { type: "error", message: "Истекло время авторизации Telegram." }); ws.close(4401, "auth timeout"); }
+    }, 8000);
+
+    ws.on("message", raw => {
+      if (raw.length > 64 * 1024) { ws.close(1009, "message too large"); return; }
+      let msg;
+      try { msg = JSON.parse(raw.toString()); } catch { remoteSend(ws, { type: "error", message: "Некорректное сообщение." }); return; }
+      if (!ws.remoteAuthed) {
+        if (msg.type !== "auth") { ws.close(4401, "auth required"); return; }
+        const userId = verifyRemoteInitData(msg.initData);
+        if (!userId) { remoteSend(ws, { type: "error", message: "Не удалось проверить авторизацию Telegram. Закрой Mini App и открой снова." }); ws.close(4401, "invalid telegram auth"); return; }
+        ws.remoteAuthed = true;
+        ws.remoteUserId = userId;
+        clearTimeout(authTimer);
+        remoteSend(ws, { type: "authenticated" });
+        return;
+      }
+
+      const now = Date.now();
+      ws.remoteMessageTimes = ws.remoteMessageTimes.filter(t => now - t < 60000);
+      if (ws.remoteMessageTimes.length > 120) { ws.close(4429, "rate limit"); return; }
+      ws.remoteMessageTimes.push(now);
+
+      if (msg.type === "create") {
+        if (ws.remoteRoom) { remoteSend(ws, { type: "error", message: "Это соединение уже занято." }); return; }
+        let code;
+        do { code = crypto.randomBytes(5).toString("hex").toUpperCase(); } while (remoteRooms.has(code));
+        const room = { code, owner: ws, peers: new Set([ws]), createdAt: now };
+        remoteRooms.set(code, room);
+        ws.remoteRoom = code;
+        ws.remoteRole = "share";
+        remoteSend(ws, { type: "created", code });
+        return;
+      }
+
+      if (msg.type === "join") {
+        const code = String(msg.code || "").toUpperCase().replace(/[^A-F0-9]/g, "").slice(0, 10);
+        const room = remoteRooms.get(code);
+        if (!room || now - room.createdAt > 10 * 60 * 1000) { remoteSend(ws, { type: "error", message: "Код не найден или срок подключения истёк." }); return; }
+        if (room.peers.size >= 2) { remoteSend(ws, { type: "error", message: "К этому экрану уже подключено устройство." }); return; }
+        if (room.owner === ws) { remoteSend(ws, { type: "error", message: "Нельзя подключиться к своему экрану." }); return; }
+        room.peers.add(ws);
+        ws.remoteRoom = code;
+        ws.remoteRole = "view";
+        remoteSend(ws, { type: "joined", code });
+        remoteSend(room.owner, { type: "peer-joined" });
+        return;
+      }
+
+      if (["offer", "answer", "ice"].includes(msg.type)) {
+        const room = remoteRooms.get(ws.remoteRoom);
+        if (!room || !room.peers.has(ws)) { remoteSend(ws, { type: "error", message: "Сеанс уже закрыт." }); return; }
+        for (const peer of room.peers) if (peer !== ws) remoteSend(peer, { type: msg.type, data: msg.data });
+        return;
+      }
+
+      if (msg.type === "leave") {
+        const room = remoteRooms.get(ws.remoteRoom);
+        if (room) {
+          for (const peer of room.peers) if (peer !== ws) remoteSend(peer, { type: "peer-left" });
+          remoteRooms.delete(room.code);
+          for (const peer of room.peers) { peer.remoteRoom = null; peer.remoteRole = null; if (peer !== ws) peer.close(1000, "session ended"); }
+        }
+        ws.remoteRoom = null;
+        remoteSend(ws, { type: "left" });
+      }
+    });
+
+    ws.on("close", () => {
+      clearTimeout(authTimer);
+      const room = remoteRooms.get(ws.remoteRoom);
+      if (!room) return;
+      room.peers.delete(ws);
+      for (const peer of room.peers) remoteSend(peer, { type: "peer-left" });
+      if (!room.peers.size || room.owner === ws) {
+        for (const peer of room.peers) peer.close(1000, "owner disconnected");
+        remoteRooms.delete(room.code);
+      }
+    });
+  });
+
+  const remoteExpiry = setInterval(() => {
+    const now = Date.now();
+    for (const [code, room] of remoteRooms) {
+      if (now - room.createdAt > 10 * 60 * 1000) {
+        for (const peer of room.peers) { remoteSend(peer, { type: "expired" }); peer.close(1000, "session expired"); }
+        remoteRooms.delete(code);
+      }
+    }
+  }, 30000);
+  remoteExpiry.unref();
 
   server.listen(PORT, async () => {
     console.log("================================");
