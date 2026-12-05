@@ -74,7 +74,16 @@ function connectSignal(action){
   let m;try{m=JSON.parse(ev.data)}catch{return}
   if(m.type==='authenticated'){authenticated=true;send(pendingAction);pendingAction=null;return}
   if(m.type==='created'){sessionCode=m.code;$('sessionCode').textContent=m.code;$('sessionCode').classList.remove('hidden');$('copyBtn').classList.remove('hidden');$('sessionTitle').textContent='Экран доступен для подключения';setSessionStatus('Ожидаем второе устройство. Передай ему код выше.');return}
-  if(m.type==='joined'){$('sessionTitle').textContent='Подключаемся к экрану';setSessionStatus('Код принят. Ожидаем видеопоток…');return}
+  if(m.type==='waiting-approval'){setSessionStatus('Запрос отправлен. Подтверди подключение на устройстве, которое показывает экран.');return}
+  if(m.type==='join-request'&&role==='share'){
+   const accepted=window.confirm('Новое устройство хочет подключиться к твоему экрану. Разрешить просмотр?');
+   send({type:accepted?'approve':'reject'});
+   setSessionStatus(accepted?'Подключение разрешено. Устанавливаем видеосвязь…':'Запрос отклонён.');
+   return;
+  }
+  if(m.type==='request-rejected'){setSessionStatus('Запрос на просмотр отклонён.');return}
+  if(m.type==='request-cancelled'){setSessionStatus('Запрос на подключение отменён.');return}
+  if(m.type==='joined'){$('sessionTitle').textContent='Подключаемся к экрану';setSessionStatus('Подключение подтверждено. Ожидаем видеопоток…');return}
   if(m.type==='peer-joined'&&role==='share'){
    try{const p=makePeer();for(const track of localStream.getTracks())p.addTrack(track,localStream);const offer=await p.createOffer();await p.setLocalDescription(offer);send({type:'offer',data:p.localDescription});setSessionStatus('Второе устройство подключилось. Устанавливаем видеосвязь…')}catch(e){setSessionStatus('Не удалось создать видеосвязь: '+e.message)}
    return;
