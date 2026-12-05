@@ -2265,7 +2265,7 @@ bot.on("message:sticker", async ctx => {
 
     const png = await fs.readFile(outputPath);
     const stickerHint = [
-      "Пользователь прислал стикер в разговоре.",
+      "Пользователь прислал Telegram-стикер в разговоре.",
       sticker.emoji ? "Эмодзи стикера: " + sticker.emoji + "." : "",
       String(ctx.message.caption || "").trim()
         ? "Текст к стикеру: " + String(ctx.message.caption).trim()
