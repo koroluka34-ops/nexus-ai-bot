@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#0b1020"><title>NEXUS REMOTE</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{color-scheme:dark;font-family:Inter,system-ui,-apple-system,Segoe UI,sans-serif;background:#0b1020;color:#f4f6ff}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% -10%,#263d70 0,transparent 55%),#0b1020;min-height:100vh}
+main{max-width:680px;margin:auto;padding:22px 16px 40px}.top{display:flex;align-items:center;gap:12px}.logo{width:44px;height:44px;border-radius:15px;background:linear-gradient(135deg,#7295ff,#9a62ee);display:grid;place-items:center;font-size:23px;font-weight:900;color:white}.brand{font-weight:850;letter-spacing:.12em}.sub{font-size:12px;color:#9eabc7;margin-top:3px}
+h1{font-size:29px;line-height:1.1;margin:28px 0 8px}.muted{color:#aab6d0;line-height:1.5;font-size:14px}.card{margin-top:17px;padding:18px;border:1px solid #283858;border-radius:20px;background:#121b2d}
+.row{display:flex;align-items:center;justify-content:space-between;gap:12px}.pill{font-size:11px;color:#f5c77a;background:#45351e;padding:6px 9px;border-radius:30px;white-space:nowrap}
+.device{display:flex;align-items:center;gap:13px;padding:14px 0;border-bottom:1px solid #27334b}.device:last-child{border:0;padding-bottom:0}.device-icon{width:42px;height:42px;border-radius:13px;background:#202d48;display:grid;place-items:center;font-size:21px}.device-name{font-weight:700}.device-desc{font-size:12px;color:#91a0bd;margin-top:4px}
+button{border:0;border-radius:13px;padding:14px 16px;width:100%;font-size:15px;font-weight:750;background:#7896ff;color:#091225;margin-top:14px}button.secondary{background:#263550;color:#eef2ff}button:disabled{opacity:.5}
+.status{font-size:13px;color:#aab6d0;margin-top:12px}.notice{margin-top:14px;padding:12px 13px;border-radius:13px;background:#2b251a;color:#e9c98e;font-size:12px;line-height:1.5}
+video{width:100%;border-radius:13px;background:#05070c;margin-top:14px;max-height:300px}.hidden{display:none}
+footer{text-align:center;color:#71809e;font-size:11px;margin-top:24px}
+</style></head>
+<body><main>
+<div class="top"><div class="logo">N</div><div><div class="brand">NEXUS REMOTE</div><div class="sub">Управление устройствами · Telegram Mini App</div></div></div>
+<h1>Твои устройства</h1><p class="muted">Единый пульт NEXUS для ПК, телефона и Smart TV.</p>
+<section class="card">
+<div class="row"><b>Моя сеть</b><span class="pill">ПРОТОТИП</span></div>
+<div class="device"><div class="device-icon">💻</div><div><div class="device-name">Windows ПК / ноутбук</div><div class="device-desc">Ожидает локальный модуль подключения</div></div></div>
+<div class="device"><div class="device-icon">📱</div><div><div class="device-name">Android</div><div class="device-desc">Ожидает локальный модуль подключения</div></div></div>
+<div class="device"><div class="device-icon">📺</div><div><div class="device-name">Smart TV</div><div class="device-desc">Ожидает совместимый способ подключения</div></div></div>
+<div class="status" id="networkState">Поиск устройств пока не выполняется.</div>
+<button id="discover" class="secondary">Проверить возможности браузера</button>
+</section>
+<section class="card">
+<b>Показ экрана этого устройства</b>
+<p class="muted">Если браузер Telegram поддерживает захват экрана, можно запросить системное разрешение. Это пока локальный предпросмотр, он не передаётся на другие устройства.</p>
+<button id="share">Разрешить показ экрана</button><button id="stop" class="secondary" disabled>Остановить показ</button>
+<video id="preview" class="hidden" autoplay muted playsinline></video><div class="status" id="shareState">Ожидает разрешения.</div>
+</section>
+<div class="notice">Важно: Telegram Mini App уже открывается внутри бота, но облачный бот не может самостоятельно обнаруживать устройства в домашнем Wi‑Fi. Для реального поиска, трансляции экрана и управления нужен разрешённый локальный компонент на каждом устройстве. Скрытый доступ не используется.</div>
+<footer>NEXUS REMOTE · Без скрытого доступа · Подключение только с подтверждением</footer>
+</main>
+<script>
+const tg=window.Telegram?.WebApp;if(tg){tg.ready();tg.expand();tg.setHeaderColor?.('#0b1020');tg.setBackgroundColor?.('#0b1020')}
+const networkState=document.querySelector('#networkState');
+document.querySelector('#discover').addEventListener('click',()=>{
+ const secure=window.isSecureContext;const media=!!navigator.mediaDevices?.getDisplayMedia;
+ networkState.textContent='Браузер: '+(secure?'защищённое соединение':'нет HTTPS')+' · Захват экрана: '+(media?'поддерживается API':'недоступен')+'. Сканирование локальной сети из облачного Mini App не выполняется.';
+});
+const share=document.querySelector('#share'),stop=document.querySelector('#stop'),video=document.querySelector('#preview'),shareState=document.querySelector('#shareState');let stream=null;
+function cleanup(){if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;video.srcObject=null;video.classList.add('hidden');share.disabled=false;stop.disabled=true;shareState.textContent='Показ остановлен.'}
+share.addEventListener('click',async()=>{if(!navigator.mediaDevices?.getDisplayMedia){shareState.textContent='Этот Telegram WebView не поддерживает захват экрана. Попробуй браузер на ПК.';return}try{stream=await navigator.mediaDevices.getDisplayMedia({video:true,audio:false});video.srcObject=stream;video.classList.remove('hidden');share.disabled=true;stop.disabled=false;shareState.textContent='Экран разрешён. Только локальный предпросмотр.';stream.getVideoTracks()[0].addEventListener('ended',cleanup)}catch(e){shareState.textContent=e.name==='NotAllowedError'?'Разрешение не выдано.':'Не удалось начать показ экрана.'}});
+stop.addEventListener('click',cleanup);
+</script></body></html>
