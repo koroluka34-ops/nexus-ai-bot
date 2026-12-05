@@ -2228,6 +2228,83 @@ bot.on("message:photo", async ctx => {
 });
 
 // ======================================================
+// INCOMING STICKERS — VISUAL UNDERSTANDING
+// ======================================================
+
+bot.on("message:sticker", async ctx => {
+  const userId = ctx.from.id;
+  const sticker = ctx.message.sticker;
+
+  // В группах не отвечаем на каждый стикер подряд — только если NEXUS позвали.
+  if (isGroupChat(ctx) && !isAddressedToBot(ctx, "")) return;
+
+  if (busyUsers.has(userId)) {
+    await ctx.reply("⏳ Подожди, я ещё разбираю предыдущее сообщение.");
+    return;
+  }
+
+  busyUsers.add(userId);
+  const status = await ctx.reply("👀 Смотрю на твой стикер...");
+  let inputPath;
+  let outputPath;
+
+  try {
+    // Для TGS-анимаций используем статичную миниатюру, если Telegram её предоставил.
+    let fileId = sticker.file_id;
+    let isVideo = Boolean(sticker.is_video);
+    const isTgs = Boolean(sticker.is_animated) && !isVideo;
+    if (isTgs && sticker.thumbnail?.file_id) {
+      fileId = sticker.thumbnail.file_id;
+      isVideo = false;
+    } else if (isTgs) {
+      throw new Error("Это анимированный TGS-стикер без миниатюры, которую можно передать модели.");
+    }
+
+    const buffer = await downloadTelegramFile(ctx, fileId, MAX_IMAGE_BYTES);
+    inputPath = await mediaTempPath(isVideo ? "webm" : "webp");
+    outputPath = await mediaTempPath("png");
+    await fs.writeFile(inputPath, buffer);
+
+    const ffmpegArgs = isVideo
+      ? ["-y", "-ss", "0.3", "-i", inputPath, "-frames:v", "1", "-vf", "scale=512:512:force_original_aspect_ratio=decrease", outputPath]
+      : ["-y", "-i", inputPath, "-frames:v", "1", outputPath];
+    await runFfmpeg(ffmpegArgs);
+
+    const png = await fs.readFile(outputPath);
+    const stickerHint = [
+      "Пользователь отправил тебе Telegram-стикер.",
+      sticker.emoji ? "Связанный эмодзи: " + sticker.emoji + "." : "",
+      sticker.set_name ? "Набор: " + sticker.set_name + "." : "",
+      String(ctx.message.caption || "").trim()
+        ? "Подпись пользователя: " + String(ctx.message.caption).trim()
+        : "Определи, что изображено, какую эмоцию или мысль выражает стикер, и естественно отреагируй в контексте переписки. Если смысл неоднозначен, не выдумывай."
+    ].filter(Boolean).join("\n");
+
+    const answer = await analyzeImageWithGroq(userId, stickerHint, png, "image/png");
+    addHistory(userId, "user", "[Стикер" + (sticker.emoji ? " " + sticker.emoji : "") + "] " + answer);
+    addHistory(userId, "assistant", answer);
+
+    await ctx.api.deleteMessage(ctx.chat.id, status.message_id).catch(() => {});
+    await deliverAnswer(ctx, userId, {
+      answer,
+      annotations: [],
+      provider: "Groq Vision (стикер)"
+    });
+  } catch (error) {
+    console.error("NEXUS STICKER ANALYSIS:", error.message);
+    await ctx.api.editMessageText(
+      ctx.chat.id,
+      status.message_id,
+      "Не получилось разобрать этот стикер. Статичные стикеры и видеостикеры поддерживаются; некоторые анимированные форматы Telegram нельзя прочитать."
+    ).catch(() => {});
+  } finally {
+    if (inputPath) await fs.unlink(inputPath).catch(() => {});
+    if (outputPath) await fs.unlink(outputPath).catch(() => {});
+    busyUsers.delete(userId);
+  }
+});
+
+// ======================================================
 // DOCUMENT READING
 // ======================================================
 
