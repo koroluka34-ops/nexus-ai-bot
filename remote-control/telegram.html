@@ -7,44 +7,108 @@
 <style>
 :root{color-scheme:dark;font-family:Inter,system-ui,-apple-system,Segoe UI,sans-serif;background:#0b1020;color:#f4f6ff}
 *{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% -10%,#263d70 0,transparent 55%),#0b1020;min-height:100vh}
-main{max-width:680px;margin:auto;padding:22px 16px 40px}.top{display:flex;align-items:center;gap:12px}.logo{width:44px;height:44px;border-radius:15px;background:linear-gradient(135deg,#7295ff,#9a62ee);display:grid;place-items:center;font-size:23px;font-weight:900;color:white}.brand{font-weight:850;letter-spacing:.12em}.sub{font-size:12px;color:#9eabc7;margin-top:3px}
-h1{font-size:29px;line-height:1.1;margin:28px 0 8px}.muted{color:#aab6d0;line-height:1.5;font-size:14px}.card{margin-top:17px;padding:18px;border:1px solid #283858;border-radius:20px;background:#121b2d}
-.row{display:flex;align-items:center;justify-content:space-between;gap:12px}.pill{font-size:11px;color:#f5c77a;background:#45351e;padding:6px 9px;border-radius:30px;white-space:nowrap}
-.device{display:flex;align-items:center;gap:13px;padding:14px 0;border-bottom:1px solid #27334b}.device:last-child{border:0;padding-bottom:0}.device-icon{width:42px;height:42px;border-radius:13px;background:#202d48;display:grid;place-items:center;font-size:21px}.device-name{font-weight:700}.device-desc{font-size:12px;color:#91a0bd;margin-top:4px}
-button{border:0;border-radius:13px;padding:14px 16px;width:100%;font-size:15px;font-weight:750;background:#7896ff;color:#091225;margin-top:14px}button.secondary{background:#263550;color:#eef2ff}button:disabled{opacity:.5}
-.status{font-size:13px;color:#aab6d0;margin-top:12px}.notice{margin-top:14px;padding:12px 13px;border-radius:13px;background:#2b251a;color:#e9c98e;font-size:12px;line-height:1.5}
-video{width:100%;border-radius:13px;background:#05070c;margin-top:14px;max-height:300px}.hidden{display:none}
-footer{text-align:center;color:#71809e;font-size:11px;margin-top:24px}
+main{max-width:680px;margin:auto;padding:20px 15px 38px}.top{display:flex;align-items:center;gap:12px}.logo{width:44px;height:44px;border-radius:15px;background:linear-gradient(135deg,#7295ff,#9a62ee);display:grid;place-items:center;font-size:23px;font-weight:900}.brand{font-weight:850;letter-spacing:.12em}.sub{font-size:12px;color:#9eabc7;margin-top:3px}
+h1{font-size:27px;line-height:1.12;margin:25px 0 7px}.muted{color:#aab6d0;line-height:1.5;font-size:13px}.card{margin-top:15px;padding:17px;border:1px solid #283858;border-radius:19px;background:#121b2d}
+button{border:0;border-radius:13px;padding:14px 15px;width:100%;font-size:14px;font-weight:750;background:#7896ff;color:#091225;margin-top:11px}button.secondary{background:#263550;color:#eef2ff}button.danger{background:#542a38;color:#ffe8ee}button:disabled{opacity:.45}
+input{width:100%;border:1px solid #354563;background:#0b1425;color:#fff;border-radius:12px;padding:14px;font-size:17px;letter-spacing:.12em;text-transform:uppercase;outline:none;margin-top:10px}
+.status{font-size:13px;color:#b4c2df;margin-top:12px;line-height:1.45}.notice{margin-top:14px;padding:12px 13px;border-radius:13px;background:#2b251a;color:#e9c98e;font-size:12px;line-height:1.5}
+.code{font-size:25px;letter-spacing:.18em;font-weight:850;text-align:center;padding:13px;background:#0a1425;border-radius:12px;margin-top:12px;user-select:all}
+video{width:100%;border-radius:13px;background:#05070c;margin-top:13px;max-height:55vh;object-fit:contain}.hidden{display:none!important}.tag{display:inline-block;border-radius:30px;padding:5px 9px;background:#233653;color:#bcd0ff;font-size:11px}
+footer{text-align:center;color:#71809e;font-size:11px;margin-top:22px}
 </style></head>
 <body><main>
-<div class="top"><div class="logo">N</div><div><div class="brand">NEXUS REMOTE</div><div class="sub">Управление устройствами · Telegram Mini App</div></div></div>
-<h1>Твои устройства</h1><p class="muted">Единый пульт NEXUS для ПК, телефона и Smart TV.</p>
-<section class="card">
-<div class="row"><b>Моя сеть</b><span class="pill">ПРОТОТИП</span></div>
-<div class="device"><div class="device-icon">💻</div><div><div class="device-name">Windows ПК / ноутбук</div><div class="device-desc">Ожидает локальный модуль подключения</div></div></div>
-<div class="device"><div class="device-icon">📱</div><div><div class="device-name">Android</div><div class="device-desc">Ожидает локальный модуль подключения</div></div></div>
-<div class="device"><div class="device-icon">📺</div><div><div class="device-name">Smart TV</div><div class="device-desc">Ожидает совместимый способ подключения</div></div></div>
-<div class="status" id="networkState">Поиск устройств пока не выполняется.</div>
-<button id="discover" class="secondary">Проверить возможности браузера</button>
+<div class="top"><div class="logo">N</div><div><div class="brand">NEXUS REMOTE</div><div class="sub">Защищённое подключение через Telegram</div></div></div>
+<h1>Подключение устройств</h1>
+<p class="muted">Открой NEXUS REMOTE на обоих устройствах. На первом разреши показ экрана, на втором введи код подключения.</p>
+<section class="card" id="startCard">
+<div class="tag">УСТРОЙСТВО, КОТОРОЕ ПОКАЗЫВАЕТ ЭКРАН</div>
+<button id="shareBtn">🖥 Показать экран этого устройства</button>
+<div class="status">Браузер спросит разрешение и предложит выбрать экран или окно. Трансляция пойдёт напрямую между устройствами, если сеть позволяет установить P2P-связь.</div>
+<hr style="border:0;border-top:1px solid #293750;margin:17px 0">
+<div class="tag">УСТРОЙСТВО, КОТОРОЕ СМОТРИТ</div>
+<input id="joinCode" maxlength="10" placeholder="ВВЕДИ КОД С ЭКРАНА" autocomplete="off" autocapitalize="characters">
+<button id="joinBtn" class="secondary">📺 Подключиться к экрану</button>
+<div id="status" class="status">Ожидает действия.</div>
 </section>
-<section class="card">
-<b>Показ экрана этого устройства</b>
-<p class="muted">Если браузер Telegram поддерживает захват экрана, можно запросить системное разрешение. Это пока локальный предпросмотр, он не передаётся на другие устройства.</p>
-<button id="share">Разрешить показ экрана</button><button id="stop" class="secondary" disabled>Остановить показ</button>
-<video id="preview" class="hidden" autoplay muted playsinline></video><div class="status" id="shareState">Ожидает разрешения.</div>
+<section class="card hidden" id="sessionCard">
+<div class="tag" id="roleTag">СЕАНС</div>
+<div id="sessionTitle" style="font-size:18px;font-weight:800;margin-top:10px">Подключение</div>
+<div class="muted" id="sessionHint">Код можно передать второму своему устройству.</div>
+<div class="code hidden" id="sessionCode"></div>
+<button id="copyBtn" class="secondary hidden">Копировать код</button>
+<video id="localVideo" class="hidden" autoplay muted playsinline></video>
+<video id="remoteVideo" class="hidden" autoplay playsinline controls></video>
+<div id="sessionStatus" class="status">Соединение устанавливается…</div>
+<button id="stopBtn" class="danger">Завершить подключение</button>
 </section>
-<div class="notice">Важно: Telegram Mini App уже открывается внутри бота, но облачный бот не может самостоятельно обнаруживать устройства в домашнем Wi‑Fi. Для реального поиска, трансляции экрана и управления нужен разрешённый локальный компонент на каждом устройстве. Скрытый доступ не используется.</div>
-<footer>NEXUS REMOTE · Без скрытого доступа · Подключение только с подтверждением</footer>
+<div class="notice"><b>Важно о возможностях устройств.</b> Это реальная передача экрана через WebRTC там, где браузер разрешает захват экрана. Telegram WebView на телефонах и Smart TV может не поддерживать показ экрана. Эта версия передаёт видео, но не управляет всей операционной системой, мышью или Android. Для полного управления Windows/Android нужен отдельный разрешённый системный компонент.</div>
+<footer>NEXUS REMOTE · Сеансы закрываются по кнопке или через 10 минут</footer>
 </main>
 <script>
 const tg=window.Telegram?.WebApp;if(tg){tg.ready();tg.expand();tg.setHeaderColor?.('#0b1020');tg.setBackgroundColor?.('#0b1020')}
-const networkState=document.querySelector('#networkState');
-document.querySelector('#discover').addEventListener('click',()=>{
- const secure=window.isSecureContext;const media=!!navigator.mediaDevices?.getDisplayMedia;
- networkState.textContent='Браузер: '+(secure?'защищённое соединение':'нет HTTPS')+' · Захват экрана: '+(media?'поддерживается API':'недоступен')+'. Сканирование локальной сети из облачного Mini App не выполняется.';
+const $=id=>document.getElementById(id);
+const status=$('status'),sessionStatus=$('sessionStatus'),startCard=$('startCard'),sessionCard=$('sessionCard');
+let ws=null,pc=null,localStream=null,role=null,sessionCode='',pendingAction=null,authenticated=false;
+const rtcConfig={iceServers:[{urls:'stun:stun.l.google.com:19302'},{urls:'stun:stun.cloudflare.com:3478'}]};
+function setStatus(t){status.textContent=t}
+function setSessionStatus(t){sessionStatus.textContent=t}
+function showSession(){startCard.classList.add('hidden');sessionCard.classList.remove('hidden')}
+function send(obj){if(ws&&ws.readyState===WebSocket.OPEN)ws.send(JSON.stringify(obj))}
+function makePeer(){
+ if(pc)pc.close();
+ pc=new RTCPeerConnection(rtcConfig);
+ pc.onicecandidate=e=>{if(e.candidate)send({type:'ice',data:e.candidate})};
+ pc.onconnectionstatechange=()=>{if(pc)setSessionStatus('Состояние связи: '+pc.connectionState)};
+ pc.ontrack=e=>{$('remoteVideo').srcObject=e.streams[0];$('remoteVideo').classList.remove('hidden');setSessionStatus('Экран подключён. Видео передаётся напрямую между устройствами.')};
+ return pc;
+}
+function connectSignal(action){
+ if(!tg?.initData){setStatus('Не найдена авторизация Telegram. Закрой страницу и открой Mini App из личного чата с ботом.');return}
+ pendingAction=action;authenticated=false;
+ const protocol=location.protocol==='https:'?'wss:':'ws:';
+ ws=new WebSocket(protocol+'//'+location.host+'/remote-signal');
+ ws.onopen=()=>ws.send(JSON.stringify({type:'auth',initData:tg.initData}));
+ ws.onmessage=async ev=>{
+  let m;try{m=JSON.parse(ev.data)}catch{return}
+  if(m.type==='authenticated'){authenticated=true;send(pendingAction);pendingAction=null;return}
+  if(m.type==='created'){sessionCode=m.code;$('sessionCode').textContent=m.code;$('sessionCode').classList.remove('hidden');$('copyBtn').classList.remove('hidden');$('sessionTitle').textContent='Экран доступен для подключения';setSessionStatus('Ожидаем второе устройство. Передай ему код выше.');return}
+  if(m.type==='joined'){$('sessionTitle').textContent='Подключаемся к экрану';setSessionStatus('Код принят. Ожидаем видеопоток…');return}
+  if(m.type==='peer-joined'&&role==='share'){
+   try{const p=makePeer();for(const track of localStream.getTracks())p.addTrack(track,localStream);const offer=await p.createOffer();await p.setLocalDescription(offer);send({type:'offer',data:p.localDescription});setSessionStatus('Второе устройство подключилось. Устанавливаем видеосвязь…')}catch(e){setSessionStatus('Не удалось создать видеосвязь: '+e.message)}
+   return;
+  }
+  if(m.type==='offer'&&role==='view'){
+   try{const p=makePeer();await p.setRemoteDescription(m.data);const answer=await p.createAnswer();await p.setLocalDescription(answer);send({type:'answer',data:p.localDescription});setSessionStatus('Ответ отправлен. Подключаем видео…')}catch(e){setSessionStatus('Ошибка приёма экрана: '+e.message)}
+   return;
+  }
+  if(m.type==='answer'&&role==='share'&&pc){try{await pc.setRemoteDescription(m.data);setSessionStatus('Видеосвязь установлена.')}catch(e){setSessionStatus('Ошибка ответа: '+e.message)}return}
+  if(m.type==='ice'&&pc){try{await pc.addIceCandidate(m.data)}catch(e){}return}
+  if(m.type==='peer-left'){setSessionStatus('Второе устройство отключилось.');if(pc){pc.close();pc=null}return}
+  if(m.type==='expired'){setSessionStatus('Срок действия кода истёк.');return}
+  if(m.type==='error'){setStatus(m.message);setSessionStatus(m.message);return}
+ };
+ ws.onerror=()=>{setStatus('Не удалось подключиться к серверу NEXUS. Попробуй ещё раз.');setSessionStatus('Ошибка сигнального соединения.')};
+ ws.onclose=()=>{if(sessionCard.classList.contains('hidden'))return;if(!sessionStatus.textContent.includes('Завершено'))setSessionStatus('Связь с сервером закрыта.')};
+}
+$('shareBtn').addEventListener('click',async()=>{
+ if(!navigator.mediaDevices?.getDisplayMedia){setStatus('Этот Telegram WebView не поддерживает захват экрана. Попробуй Telegram Desktop или Chrome/Edge на Windows.');return}
+ try{
+  localStream=await navigator.mediaDevices.getDisplayMedia({video:{frameRate:{ideal:30,max:30},width:{ideal:1280},height:{ideal:720}},audio:false});
+  role='share';showSession();$('roleTag').textContent='ПОКАЗ ЭКРАНА';$('localVideo').srcObject=localStream;$('localVideo').classList.remove('hidden');
+  localStream.getVideoTracks()[0].addEventListener('ended',stopSession);
+  setSessionStatus('Экран выбран. Создаём защищённый код…');connectSignal({type:'create'});
+ }catch(e){setStatus(e.name==='NotAllowedError'?'Ты отменил разрешение на показ экрана.':'Не удалось начать показ: '+e.message)}
 });
-const share=document.querySelector('#share'),stop=document.querySelector('#stop'),video=document.querySelector('#preview'),shareState=document.querySelector('#shareState');let stream=null;
-function cleanup(){if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;video.srcObject=null;video.classList.add('hidden');share.disabled=false;stop.disabled=true;shareState.textContent='Показ остановлен.'}
-share.addEventListener('click',async()=>{if(!navigator.mediaDevices?.getDisplayMedia){shareState.textContent='Этот Telegram WebView не поддерживает захват экрана. Попробуй браузер на ПК.';return}try{stream=await navigator.mediaDevices.getDisplayMedia({video:true,audio:false});video.srcObject=stream;video.classList.remove('hidden');share.disabled=true;stop.disabled=false;shareState.textContent='Экран разрешён. Только локальный предпросмотр.';stream.getVideoTracks()[0].addEventListener('ended',cleanup)}catch(e){shareState.textContent=e.name==='NotAllowedError'?'Разрешение не выдано.':'Не удалось начать показ экрана.'}});
-stop.addEventListener('click',cleanup);
+$('joinBtn').addEventListener('click',()=>{
+ const code=$('joinCode').value.toUpperCase().replace(/[^A-F0-9]/g,'');
+ if(code.length!==10){setStatus('Введи полный 10-значный код с устройства, которое показывает экран.');return}
+ role='view';showSession();$('roleTag').textContent='ПРОСМОТР ЭКРАНА';$('sessionTitle').textContent='Подключаемся к устройству';$('sessionCode').classList.add('hidden');$('copyBtn').classList.add('hidden');
+ makePeer();setSessionStatus('Проверяем подключение…');connectSignal({type:'join',code});
+});
+$('copyBtn').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(sessionCode);$('copyBtn').textContent='Скопировано'}catch{$('copyBtn').textContent='Выдели код и скопируй'}});
+function stopSession(){
+ send({type:'leave'});if(pc){pc.close();pc=null}if(localStream){localStream.getTracks().forEach(t=>t.stop());localStream=null}
+ if(ws){ws.close();ws=null}role=null;sessionCode='';$('localVideo').srcObject=null;$('remoteVideo').srcObject=null;$('localVideo').classList.add('hidden');$('remoteVideo').classList.add('hidden');$('sessionCode').classList.add('hidden');$('copyBtn').classList.add('hidden');sessionCard.classList.add('hidden');startCard.classList.remove('hidden');setStatus('Сеанс завершён.');
+}
+$('stopBtn').addEventListener('click',stopSession);
 </script></body></html>
