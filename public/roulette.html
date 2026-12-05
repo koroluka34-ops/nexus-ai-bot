@@ -1268,48 +1268,72 @@ button:not(:disabled):active{filter:brightness(1.12);transform:translateY(1px) s
 
 <style>
 
-/* NEXUS WINTER 2026 — seasonal ambience */
-:root{--winter-ice:#bdeeff;--winter-blue:#7dc8ff}
-body.nexus-winter{background:radial-gradient(ellipse at 50% -8%,#426b9b 0,#172d50 32%,#071321 76%)}
-body.nexus-winter .panel{border-color:#426887;background:linear-gradient(155deg,#17334bed,#0b1d32f5);box-shadow:0 18px 48px #0007,inset 0 1px #e6f8ff12}
-body.nexus-winter .page-nav{border-color:#47718f;background:#091a2beF}
-body.nexus-winter .page-intro{border-color:#5484a5;background:radial-gradient(ellipse at 95% 0,#6bb9e555,transparent 55%),linear-gradient(125deg,#183b5a,#0d2035 75%)}
-body.nexus-winter .live{color:#c7f1ff;border-color:#397b9a;background:#0a354788}
-#nexusWinterCanvas{position:fixed;inset:0;width:100%;height:100%;z-index:80;pointer-events:none}
-.nx-garland{position:fixed;z-index:81;top:0;left:0;width:100%;height:35px;pointer-events:none;display:flex;justify-content:space-around;align-items:flex-start;padding:0 5px;overflow:hidden}
-.nx-garland:before{content:"";position:absolute;left:-2%;right:-2%;top:-14px;height:32px;border-bottom:2px solid #91a9a0;border-radius:0 0 50% 50%;filter:drop-shadow(0 2px 2px #0008)}
-.nx-bulb{position:relative;z-index:1;margin-top:9px;width:7px;height:10px;border-radius:50% 50% 45% 45%;background:var(--bulb);box-shadow:0 0 7px var(--bulb),0 0 15px var(--bulb);animation:nxTwinkle var(--twinkle) ease-in-out infinite alternate;animation-delay:var(--delay)}
-@keyframes nxTwinkle{from{opacity:.42;filter:brightness(.8)}to{opacity:1;filter:brightness(1.6)}}
-.nx-winter-banner{position:relative;overflow:hidden;border:1px solid #477da0;border-radius:18px;padding:12px 14px;background:linear-gradient(110deg,#163d5c,#102842 58%,#1a3653);box-shadow:inset 0 1px #ffffff16,0 10px 28px #0004;display:flex;align-items:center;gap:11px}
-.nx-winter-banner .nx-tree{font-size:27px;filter:drop-shadow(0 0 9px #8be0ff66)}
-.nx-winter-banner strong{display:block;font-size:12px;letter-spacing:.08em;color:#e2f7ff}
-.nx-winter-banner small{display:block;margin-top:3px;font-size:10px;color:#a9cde3}
-.nx-winter-banner .nx-snowflake{margin-left:auto;font-size:25px;color:#c9f2ff;animation:nxSpin 12s linear infinite}
-@keyframes nxSpin{to{transform:rotate(360deg)}}
-@media(prefers-reduced-motion:reduce){.nx-bulb,.nx-winter-banner .nx-snowflake{animation:none!important}#nexusWinterCanvas{display:none}}
-
+/* NEXUS seasonal themes — automatically switch by calendar */
+:root{--season-a:#8dcfff;--season-b:#132b49;--season-c:#e4f5ff}
+body.nexus-season{background:radial-gradient(ellipse at 50% -8%,var(--season-a),transparent 48%),linear-gradient(160deg,#101b31,#070d19 78%)}
+body.nexus-season .panel{border-color:color-mix(in srgb,var(--season-a) 45%,#26354c);background:linear-gradient(155deg,color-mix(in srgb,var(--season-b) 85%,#172033),#0b1322f5);box-shadow:0 18px 48px #0007,inset 0 1px #ffffff12}
+body.nexus-season .page-nav{border-color:color-mix(in srgb,var(--season-a) 45%,#26354c);background:#091321ef}
+body.nexus-season .page-intro{border-color:color-mix(in srgb,var(--season-a) 55%,#26354c);background:radial-gradient(ellipse at 95% 0,color-mix(in srgb,var(--season-a) 30%,transparent),transparent 55%),linear-gradient(125deg,var(--season-b),#0d1727 75%)}
+body.nexus-season .live{color:var(--season-c);border-color:var(--season-a);background:color-mix(in srgb,var(--season-b) 60%,transparent)}
+.nx-season-banner{position:relative;overflow:hidden;border:1px solid color-mix(in srgb,var(--season-a) 60%,#26354c);border-radius:18px;padding:12px 14px;margin:0 0 12px;background:linear-gradient(110deg,var(--season-b),#101d31 58%,color-mix(in srgb,var(--season-b) 72%,#26354c));box-shadow:inset 0 1px #ffffff16,0 10px 28px #0004;display:flex;align-items:center;gap:11px}
+.nx-season-banner .nx-season-icon{font-size:27px;filter:drop-shadow(0 0 9px color-mix(in srgb,var(--season-a) 55%,transparent))}
+.nx-season-banner strong{display:block;font-size:12px;letter-spacing:.08em;color:var(--season-c)}
+.nx-season-banner small{display:block;margin-top:3px;font-size:10px;color:color-mix(in srgb,var(--season-c) 75%,#8998ac)}
+.nx-season-banner .nx-season-spark{margin-left:auto;font-size:25px;animation:nxSeasonFloat 3s ease-in-out infinite}
+@keyframes nxSeasonFloat{50%{transform:translateY(-5px) rotate(12deg)}}
+#nexusSeasonCanvas{position:fixed;inset:0;width:100%;height:100%;z-index:80;pointer-events:none}
+.nx-season-lights{position:fixed;z-index:81;top:0;left:0;width:100%;height:35px;pointer-events:none;display:flex;justify-content:space-around;align-items:flex-start;padding:0 5px;overflow:hidden}
+.nx-season-lights:before{content:"";position:absolute;left:-2%;right:-2%;top:-14px;height:32px;border-bottom:2px solid #91a9a0;border-radius:0 0 50% 50%}
+.nx-season-bulb{position:relative;z-index:1;margin-top:9px;width:7px;height:10px;border-radius:50%;background:var(--bulb);box-shadow:0 0 7px var(--bulb),0 0 15px var(--bulb);animation:nxSeasonTwinkle var(--twinkle) ease-in-out infinite alternate;animation-delay:var(--delay)}
+@keyframes nxSeasonTwinkle{from{opacity:.42;filter:brightness(.8)}to{opacity:1;filter:brightness(1.6)}}
+@media(prefers-reduced-motion:reduce){.nx-season-bulb,.nx-season-banner .nx-season-spark{animation:none!important}#nexusSeasonCanvas{display:none}}
 </style>
 <script>
 
-/* NEXUS WINTER 2026 seasonal effects */
-(function nexusWinter2026(){
- document.body.classList.add("nexus-winter");
- const canvas=document.createElement("canvas");canvas.id="nexusWinterCanvas";canvas.setAttribute("aria-hidden","true");document.body.appendChild(canvas);
- const garland=document.createElement("div");garland.className="nx-garland";garland.setAttribute("aria-hidden","true");
- const colors=["#ff647c","#ffd76b","#8de5ff","#b69cff","#8ff0bd"];
- for(let i=0;i<24;i++){const bulb=document.createElement("i");bulb.className="nx-bulb";bulb.style.setProperty("--bulb",colors[i%colors.length]);bulb.style.setProperty("--twinkle",(1.1+(i%7)*.23)+"s");bulb.style.setProperty("--delay",(-i*.17)+"s");garland.appendChild(bulb)}
- document.body.appendChild(garland);
- const banner=document.createElement("div");banner.className="nx-winter-banner";banner.innerHTML='<span class="nx-tree" aria-hidden="true">🎄</span><div><strong>NEXUS WINTER · 2026</strong><small>Зимнее настроение включено · пусть повезёт с подарками!</small></div><span class="nx-snowflake" aria-hidden="true">❄</span>';
- const main=document.querySelector("main");const header=main?.querySelector(".header");if(header)header.insertAdjacentElement("afterend",banner);else main?.prepend(banner);
- const ctx=canvas.getContext("2d");if(!ctx)return;
- let w=0,h=0,dpr=1,flakes=[],raf=0,last=0;
- const reduced=window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
- function resize(){dpr=Math.min(window.devicePixelRatio||1,1.5);w=window.innerWidth;h=window.innerHeight;canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);canvas.style.width=w+"px";canvas.style.height=h+"px";ctx.setTransform(dpr,0,0,dpr,0,0);const count=Math.min(85,Math.max(28,Math.round(w/5)));flakes=Array.from({length:count},()=>({x:Math.random()*w,y:Math.random()*h,r:1+Math.random()*2.5,s:.45+Math.random()*1.15,d:Math.random()*1.2,a:.25+Math.random()*.55}))}
- function draw(t){if(document.hidden){raf=0;return}if(t-last<28){raf=requestAnimationFrame(draw);return}last=t;ctx.clearRect(0,0,w,h);for(const f of flakes){f.y+=f.s;f.x+=Math.sin((f.y+f.d*100)*.009)*.45+f.d*.12;if(f.y>h+5){f.y=-5;f.x=Math.random()*w}if(f.x>w+5)f.x=-5;ctx.beginPath();ctx.arc(f.x,f.y,f.r,0,Math.PI*2);ctx.fillStyle="rgba(226,246,255,"+f.a+")";ctx.fill()}raf=requestAnimationFrame(draw)}
- function start(){if(reduced||raf)return;raf=requestAnimationFrame(draw)}
- function stop(){if(raf){cancelAnimationFrame(raf);raf=0}}
- resize();start();window.addEventListener("resize",resize,{passive:true});document.addEventListener("visibilitychange",()=>document.hidden?stop():start());
-})();
+/* NEXUS seasonal theme engine — switches automatically by date */
+(function nexusSeasonalTheme(){
+ const parts=new Intl.DateTimeFormat("en-CA",{timeZone:"Europe/Kyiv",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());
+ const p=Object.fromEntries(parts.map(x=>[x.type,x.value]));
+ const year=+p.year,month=+p.month,day=+p.day,stamp=month*100+day;
+ const orthodoxEaster=y=>{const a=y%4,b=y%7,c=y%19,d=(19*c+15)%30,e=(2*a+4*b-d+34)%7,m=Math.floor((d+e+114)/31),dd=((d+e+114)%31)+1;const dt=new Date(Date.UTC(y,m-1,dd+13));return Date.UTC(dt.getUTCFullYear(),dt.getUTCMonth(),dt.getUTCDate())};
+ const delta=Math.round((Date.UTC(year,month-1,day)-orthodoxEaster(year))/86400000);
+ const themes=[
+  {id:"newyear",from:1220,to:107,name:"NEXUS NEW YEAR",icon:"🎄",spark:"✨",title:"С Новым годом!",sub:"Пусть новый год принесёт удачу!",a:"#d9b76c",b:"#493719",c:"#fff1c9",effect:"lights"},
+  {id:"valentines",from:210,to:215,name:"NEXUS LOVE",icon:"💜",spark:"💗",title:"Неделя тёплых слов",sub:"Добавили немного тепла и цвета",a:"#ed91c1",b:"#4a203e",c:"#ffe3f2"},
+  {id:"easter",name:"NEXUS EASTER",icon:"🐣",spark:"🌷",title:"Светлой Пасхи!",sub:"Весеннее настроение и светлые дни",a:"#b9d98a",b:"#30452a",c:"#f1ffd9",effect:"petals"},
+  {id:"spring",from:301,to:520,name:"NEXUS SPRING",icon:"🌷",spark:"🌱",title:"Весна в NEXUS",sub:"Время обновления и новых идей",a:"#9bd9ad",b:"#234333",c:"#e5ffed",effect:"petals"},
+  {id:"summer",from:601,to:831,name:"NEXUS SUMMER",icon:"☀️",spark:"🌊",title:"Лето включено",sub:"Больше солнца и ярких впечатлений",a:"#f3c66e",b:"#493719",c:"#fff3d5"},
+  {id:"autumn",from:901,to:1024,name:"NEXUS AUTUMN",icon:"🍂",spark:"🍁",title:"Осеннее настроение",sub:"Уютный сезон начинается",a:"#d99a61",b:"#4a2d1c",c:"#ffead7",effect:"leaves"},
+  {id:"halloween",from:1025,to:1101,name:"NEXUS HALLOWEEN",icon:"🎃",spark:"👻",title:"Ночь хэллоуина",sub:"Немного мистики и веселья",a:"#d77b36",b:"#432313",c:"#ffe0c2",effect:"spooky"},
+  {id:"winter",from:1201,to:1219,name:"NEXUS WINTER",icon:"❄️",spark:"❄",title:"Зимнее настроение включено",sub:"Снежинки, огоньки и уютные вечера",a:"#7dc8ff",b:"#17334b",c:"#e2f7ff",effect:"snow"}
+ ];
+ let theme=themes.find(t=>t.id==="easter"&&delta>=-6&&delta<=1);
+ if(!theme)theme=themes.find(t=>t.from&& (t.from>t.to?(stamp>=t.from||stamp<=t.to):(stamp>=t.from&&stamp<=t.to)));
+ if(!theme)theme=stamp>=1201||stamp<=219?themes.find(t=>t.id==="winter"):themes.find(t=>t.id==="spring");
+ document.body.classList.add("nexus-season","nexus-season-"+theme.id);
+ document.documentElement.style.setProperty("--season-a",theme.a);
+ document.documentElement.style.setProperty("--season-b",theme.b);
+ document.documentElement.style.setProperty("--season-c",theme.c);
+ const banner=document.createElement("div");banner.className="nx-season-banner";
+ banner.innerHTML='<span class="nx-season-icon" aria-hidden="true">'+theme.icon+'</span><div><strong>'+theme.name+'</strong><small>'+theme.sub+'</small></div><span class="nx-season-spark" aria-hidden="true">'+theme.spark+'</span>';
+ const main=document.querySelector("main"),header=main?.querySelector(".header");if(header)header.insertAdjacentElement("afterend",banner);else main?.prepend(banner);
+ if(theme.effect==="lights"){
+  const lights=document.createElement("div");lights.className="nx-season-lights";lights.setAttribute("aria-hidden","true");
+  const colors=["#ff647c","#ffd76b","#8de5ff","#b69cff","#8ff0bd"];
+  for(let i=0;i<24;i++){const bulb=document.createElement("i");bulb.className="nx-season-bulb";bulb.style.setProperty("--bulb",colors[i%colors.length]);bulb.style.setProperty("--twinkle",(1.1+(i%7)*.23)+"s");bulb.style.setProperty("--delay",(-i*.17)+"s");lights.appendChild(bulb)}document.body.appendChild(lights);
+ }
+ if(theme.effect==="snow"||theme.effect==="leaves"||theme.effect==="petals"||theme.effect==="spooky"){
+  const canvas=document.createElement("canvas");canvas.id="nexusSeasonCanvas";canvas.setAttribute("aria-hidden","true");document.body.appendChild(canvas);
+  const ctx=canvas.getContext("2d");if(!ctx)return;
+  let w=0,h=0,dpr=1,items=[],raf=0,last=0;
+  const reduced=window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+  const palette=theme.effect==="leaves"?["🍂","🍁"]:theme.effect==="petals"?["🌸","🌼"]:theme.effect==="spooky"?["✦","·"]:null;
+  function resize(){dpr=Math.min(window.devicePixelRatio||1,1.5);w=innerWidth;h=innerHeight;canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);canvas.style.width=w+"px";canvas.style.height=h+"px";ctx.setTransform(dpr,0,0,dpr,0,0);const count=Math.min(55,Math.max(22,Math.round(w/8)));items=Array.from({length:count},()=>({x:Math.random()*w,y:Math.random()*h,r:theme.effect==="snow"?1+Math.random()*2.5:10+Math.random()*8,s:.35+Math.random()*.9,d:Math.random()*1.2,a:.35+Math.random()*.6,icon:palette?.[Math.floor(Math.random()*palette.length)]}))}
+  function draw(t){if(document.hidden){raf=0;return}if(t-last<32){raf=requestAnimationFrame(draw);return}last=t;ctx.clearRect(0,0,w,h);for(const f of items){f.y+=f.s;f.x+=Math.sin((f.y+f.d*100)*.009)*.45+f.d*.12;if(f.y>h+18){f.y=-18;f.x=Math.random()*w}if(f.x>w+18)f.x=-18;if(theme.effect==="snow"){ctx.beginPath();ctx.arc(f.x,f.y,f.r,0,Math.PI*2);ctx.fillStyle="rgba(226,246,255,"+f.a+")";ctx.fill()}else if(theme.effect==="spooky"){ctx.fillStyle="rgba(255,145,65,"+f.a+")";ctx.font=f.r+"px sans-serif";ctx.fillText(f.icon,f.x,f.y)}else{ctx.globalAlpha=f.a;ctx.font=f.r+"px sans-serif";ctx.fillText(f.icon,f.x,f.y);ctx.globalAlpha=1}}raf=requestAnimationFrame(draw)}
+  function start(){if(reduced||raf)return;raf=requestAnimationFrame(draw)}function stop(){if(raf){cancelAnimationFrame(raf);raf=0}}
+  resize();start();window.addEventListener("resize",resize,{passive:true});document.addEventListener("visibilitychange",()=>document.hidden?stop():start());
+ }
+})();;
 
 </script>
 </body>
