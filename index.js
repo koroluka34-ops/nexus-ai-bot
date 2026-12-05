@@ -59,6 +59,9 @@ installTruthCheckSuite(bot, askAI, isAddressedToBot);
 const { installReactionSuite } = require("./modules/reaction-suite");
 installReactionSuite(bot, { getProactiveRegistry, writeKvJson });
 
+const { installPersonalStickerPack } = require("./modules/personal-sticker-pack");
+const personalStickerPack = installPersonalStickerPack(bot);
+
 // Track private-chat activity. Proactive messages are on by default; users can opt out.
 bot.use(async (ctx, next) => {
   // Keep the roulette directory current for every private-chat user, not only /start.
@@ -2485,6 +2488,9 @@ async function deliverAnswer(ctx, userId, result) {
     ctx,
     answer + sources
   );
+
+  // Дополняем ответ стикером из набора владельца; реакции сообщений остаются независимыми.
+  await personalStickerPack.maybeSend(ctx, userQuestion, answer);
 
   if (voiceUsers.has(userId)) {
     try {
