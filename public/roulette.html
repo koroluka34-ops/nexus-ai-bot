@@ -1265,5 +1265,52 @@ button:not(:disabled):active{filter:brightness(1.12);transform:translateY(1px) s
   drawWheel([]);refresh();
 })();
 </script>
+
+<style>
+
+/* NEXUS WINTER 2026 — seasonal ambience */
+:root{--winter-ice:#bdeeff;--winter-blue:#7dc8ff}
+body.nexus-winter{background:radial-gradient(ellipse at 50% -8%,#426b9b 0,#172d50 32%,#071321 76%)}
+body.nexus-winter .panel{border-color:#426887;background:linear-gradient(155deg,#17334bed,#0b1d32f5);box-shadow:0 18px 48px #0007,inset 0 1px #e6f8ff12}
+body.nexus-winter .page-nav{border-color:#47718f;background:#091a2beF}
+body.nexus-winter .page-intro{border-color:#5484a5;background:radial-gradient(ellipse at 95% 0,#6bb9e555,transparent 55%),linear-gradient(125deg,#183b5a,#0d2035 75%)}
+body.nexus-winter .live{color:#c7f1ff;border-color:#397b9a;background:#0a354788}
+#nexusWinterCanvas{position:fixed;inset:0;width:100%;height:100%;z-index:80;pointer-events:none}
+.nx-garland{position:fixed;z-index:81;top:0;left:0;width:100%;height:35px;pointer-events:none;display:flex;justify-content:space-around;align-items:flex-start;padding:0 5px;overflow:hidden}
+.nx-garland:before{content:"";position:absolute;left:-2%;right:-2%;top:-14px;height:32px;border-bottom:2px solid #91a9a0;border-radius:0 0 50% 50%;filter:drop-shadow(0 2px 2px #0008)}
+.nx-bulb{position:relative;z-index:1;margin-top:9px;width:7px;height:10px;border-radius:50% 50% 45% 45%;background:var(--bulb);box-shadow:0 0 7px var(--bulb),0 0 15px var(--bulb);animation:nxTwinkle var(--twinkle) ease-in-out infinite alternate;animation-delay:var(--delay)}
+@keyframes nxTwinkle{from{opacity:.42;filter:brightness(.8)}to{opacity:1;filter:brightness(1.6)}}
+.nx-winter-banner{position:relative;overflow:hidden;border:1px solid #477da0;border-radius:18px;padding:12px 14px;background:linear-gradient(110deg,#163d5c,#102842 58%,#1a3653);box-shadow:inset 0 1px #ffffff16,0 10px 28px #0004;display:flex;align-items:center;gap:11px}
+.nx-winter-banner .nx-tree{font-size:27px;filter:drop-shadow(0 0 9px #8be0ff66)}
+.nx-winter-banner strong{display:block;font-size:12px;letter-spacing:.08em;color:#e2f7ff}
+.nx-winter-banner small{display:block;margin-top:3px;font-size:10px;color:#a9cde3}
+.nx-winter-banner .nx-snowflake{margin-left:auto;font-size:25px;color:#c9f2ff;animation:nxSpin 12s linear infinite}
+@keyframes nxSpin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.nx-bulb,.nx-winter-banner .nx-snowflake{animation:none!important}#nexusWinterCanvas{display:none}}
+
+</style>
+<script>
+
+/* NEXUS WINTER 2026 seasonal effects */
+(function nexusWinter2026(){
+ document.body.classList.add("nexus-winter");
+ const canvas=document.createElement("canvas");canvas.id="nexusWinterCanvas";canvas.setAttribute("aria-hidden","true");document.body.appendChild(canvas);
+ const garland=document.createElement("div");garland.className="nx-garland";garland.setAttribute("aria-hidden","true");
+ const colors=["#ff647c","#ffd76b","#8de5ff","#b69cff","#8ff0bd"];
+ for(let i=0;i<24;i++){const bulb=document.createElement("i");bulb.className="nx-bulb";bulb.style.setProperty("--bulb",colors[i%colors.length]);bulb.style.setProperty("--twinkle",(1.1+(i%7)*.23)+"s");bulb.style.setProperty("--delay",(-i*.17)+"s");garland.appendChild(bulb)}
+ document.body.appendChild(garland);
+ const banner=document.createElement("div");banner.className="nx-winter-banner";banner.innerHTML='<span class="nx-tree" aria-hidden="true">🎄</span><div><strong>NEXUS WINTER · 2026</strong><small>Зимнее настроение включено · пусть повезёт с подарками!</small></div><span class="nx-snowflake" aria-hidden="true">❄</span>';
+ const main=document.querySelector("main");const header=main?.querySelector(".header");if(header)header.insertAdjacentElement("afterend",banner);else main?.prepend(banner);
+ const ctx=canvas.getContext("2d");if(!ctx)return;
+ let w=0,h=0,dpr=1,flakes=[],raf=0,last=0;
+ const reduced=window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+ function resize(){dpr=Math.min(window.devicePixelRatio||1,1.5);w=window.innerWidth;h=window.innerHeight;canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);canvas.style.width=w+"px";canvas.style.height=h+"px";ctx.setTransform(dpr,0,0,dpr,0,0);const count=Math.min(85,Math.max(28,Math.round(w/5)));flakes=Array.from({length:count},()=>({x:Math.random()*w,y:Math.random()*h,r:1+Math.random()*2.5,s:.45+Math.random()*1.15,d:Math.random()*1.2,a:.25+Math.random()*.55}))}
+ function draw(t){if(document.hidden){raf=0;return}if(t-last<28){raf=requestAnimationFrame(draw);return}last=t;ctx.clearRect(0,0,w,h);for(const f of flakes){f.y+=f.s;f.x+=Math.sin((f.y+f.d*100)*.009)*.45+f.d*.12;if(f.y>h+5){f.y=-5;f.x=Math.random()*w}if(f.x>w+5)f.x=-5;ctx.beginPath();ctx.arc(f.x,f.y,f.r,0,Math.PI*2);ctx.fillStyle="rgba(226,246,255,"+f.a+")";ctx.fill()}raf=requestAnimationFrame(draw)}
+ function start(){if(reduced||raf)return;raf=requestAnimationFrame(draw)}
+ function stop(){if(raf){cancelAnimationFrame(raf);raf=0}}
+ resize();start();window.addEventListener("resize",resize,{passive:true});document.addEventListener("visibilitychange",()=>document.hidden?stop():start());
+})();
+
+</script>
 </body>
 </html>
