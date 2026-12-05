@@ -52,26 +52,58 @@ function addedReactions(oldList, newList) {
 }
 
 function installReactionSuite(bot) {
-  // Track messages sent by NEXUS so reactions to its own messages can get a contextual response.
-  const originalSendMessage = bot.api.sendMessage.bind(bot.api);
-  bot.api.sendMessage = async (...args) => {
-    const result = await originalSendMessage(...args);
-    const chatId = args[0];
-    if (result?.message_id != null) {
-      const key = reactionKey(chatId, result.message_id);
-      sentMessages.set(key, { sentAt: Date.now(), respondedAt: 0 });
-      if (sentMessages.size > MAX_TRACKED) {
-        const oldest = sentMessages.keys().next().value;
-        if (oldest) sentMessages.delete(oldest);
+  // Track text and media messages sent by NEXUS, including its own stickers.
+  const trackMessageMethods = [
+    "sendMessage", "sendSticker", "sendPhoto", "sendVideo",
+    "sendAnimation", "sendVoice", "sendVideoNote"
+  ];
+  for (const method of trackMessageMethods) {
+    if (typeof bot.api[method] !== "function") continue;
+    const original = bot.api[method].bind(bot.api);
+    bot.api[method] = async (...args) => {
+      const result = await original(...args);
+      const chatId = args[0];
+      if (result?.message_id != null) {
+        const key = reactionKey(chatId, result.message_id);
+        sentMessages.set(key, { sentAt: Date.now(), respondedAt: 0 });
+        if (sentMessages.size > MAX_TRACKED) {
+          const oldest = sentMessages.keys().next().value;
+          if (oldest) sentMessages.delete(oldest);
+        }
       }
-    }
-    return result;
-  };
+      return result;
+    };
+  }
 
   // Always enabled. React selectively, with a per-user cooldown; there is no off switch.
   bot.use(async (ctx, next) => {
     const message = ctx.message;
-    if (message?.text && ctx.from && ctx.chat?.type === "private" &&
+    if (message?.sticker && ctx.from && ctx.chat?.type === "private") {
+      // React to the sticker in Telegram; the main handler will answer conversationally.
+      try {
+        const desiredEmoji = pickReaction(message.sticker.emoji || "");
+        if (desiredEmoji) {
+          const chatInfo = await ctx.api.getChat(ctx.chat.id);
+          const allowed = Array.isArray(chatInfo.available_reactions)
+            ? chatInfo.available_reactions.filter(item => item.type === "emoji").map(item => item.emoji)
+            : null;
+          const candidates = allowed
+            ? [...new Set([desiredEmoji, ...allowed])]
+            : [...new Set([desiredEmoji, "👍", "❤️", "🔥", "🤔", "😂"])];
+          for (const emoji of candidates) {
+            try {
+              await ctx.api.setMessageReaction(ctx.chat.id, message.message_id, [{ type: "emoji", emoji }]);
+              break;
+            } catch (error) {
+              console.warn("STICKER AUTO REACTION candidate " + emoji + ":", error.message);
+              if (!String(error.message || "").includes("REACTION_INVALID")) break;
+            }
+          }
+        }
+      } catch (error) {
+        console.warn("STICKER AUTO REACTION:", error.message);
+      }
+    } else if (message?.text && ctx.from && ctx.chat?.type === "private" &&
         !message.text.startsWith("/") && !message.text.startsWith("!")) {
       try {
         const explicitRequest = /(?:поставь|поставить|кинь|добавь)\s+(?:мне\s+)?реакц(?:ию|июшку)|реакц(?:ию|июшку)\s+на\s+(?:моё|мое)\s+сообщение/iu.test(message.text);
