@@ -1,0 +1,14 @@
+{
+  "name": "nexus-minecraft-companion",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Local Minecraft Java 26.3 companion for NEXUS AI",
+  "main": "companion.js",
+  "scripts": {
+    "start": "node companion.js"
+  },
+  "dependencies": {
+    "mineflayer": "npm:@wp2508/mineflayer@4.42.10",
+    "mineflayer-pathfinder": "^2.4.5"
+  }
+}
