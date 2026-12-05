@@ -6825,7 +6825,7 @@ async function start() {
         if (ws.remoteRoom) { remoteSend(ws, { type: "error", message: "Это соединение уже занято." }); return; }
         let code;
         do { code = crypto.randomBytes(5).toString("hex").toUpperCase(); } while (remoteRooms.has(code));
-        const room = { code, owner: ws, peers: new Set([ws]), createdAt: now };
+        const room = { code, owner: ws, peers: new Set([ws]), pending: null, pendingTimer: null, createdAt: now };
         remoteRooms.set(code, room);
         ws.remoteRoom = code;
         ws.remoteRole = "share";
@@ -6837,13 +6837,43 @@ async function start() {
         const code = String(msg.code || "").toUpperCase().replace(/[^A-F0-9]/g, "").slice(0, 10);
         const room = remoteRooms.get(code);
         if (!room || now - room.createdAt > 10 * 60 * 1000) { remoteSend(ws, { type: "error", message: "Код не найден или срок подключения истёк." }); return; }
-        if (room.peers.size >= 2) { remoteSend(ws, { type: "error", message: "К этому экрану уже подключено устройство." }); return; }
+        if (room.peers.size >= 2 || room.pending) { remoteSend(ws, { type: "error", message: "К этому экрану уже подключено или ожидает подтверждения другое устройство." }); return; }
         if (room.owner === ws) { remoteSend(ws, { type: "error", message: "Нельзя подключиться к своему экрану." }); return; }
-        room.peers.add(ws);
+        room.pending = ws;
         ws.remoteRoom = code;
         ws.remoteRole = "view";
-        remoteSend(ws, { type: "joined", code });
-        remoteSend(room.owner, { type: "peer-joined" });
+        room.pendingTimer = setTimeout(() => {
+          if (room.pending === ws) {
+            room.pending = null;
+            room.pendingTimer = null;
+            ws.remoteRoom = null;
+            ws.remoteRole = null;
+            remoteSend(ws, { type: "error", message: "Время ожидания подтверждения истекло." });
+          }
+        }, 30000);
+        room.pendingTimer.unref?.();
+        remoteSend(ws, { type: "waiting-approval" });
+        remoteSend(room.owner, { type: "join-request" });
+        return;
+      }
+
+      if (msg.type === "approve" || msg.type === "reject") {
+        const room = remoteRooms.get(ws.remoteRoom);
+        if (!room || room.owner !== ws || !room.pending) { remoteSend(ws, { type: "error", message: "Нет ожидающего запроса." }); return; }
+        const pending = room.pending;
+        room.pending = null;
+        if (room.pendingTimer) clearTimeout(room.pendingTimer);
+        room.pendingTimer = null;
+        if (msg.type === "approve") {
+          room.peers.add(pending);
+          remoteSend(pending, { type: "joined", code: room.code });
+          remoteSend(ws, { type: "peer-joined" });
+        } else {
+          pending.remoteRoom = null;
+          pending.remoteRole = null;
+          remoteSend(pending, { type: "error", message: "Владелец устройства отклонил запрос." });
+          remoteSend(ws, { type: "request-rejected" });
+        }
         return;
       }
 
@@ -6858,6 +6888,8 @@ async function start() {
         const room = remoteRooms.get(ws.remoteRoom);
         if (room) {
           for (const peer of room.peers) if (peer !== ws) remoteSend(peer, { type: "peer-left" });
+          if (room.pendingTimer) clearTimeout(room.pendingTimer);
+          if (room.pending) { remoteSend(room.pending, { type: "error", message: "Владелец завершил сеанс." }); room.pending.close(1000, "session ended"); }
           remoteRooms.delete(room.code);
           for (const peer of room.peers) { peer.remoteRoom = null; peer.remoteRole = null; if (peer !== ws) peer.close(1000, "session ended"); }
         }
@@ -6870,9 +6902,18 @@ async function start() {
       clearTimeout(authTimer);
       const room = remoteRooms.get(ws.remoteRoom);
       if (!room) return;
+      if (room.pending === ws) {
+        room.pending = null;
+        if (room.pendingTimer) clearTimeout(room.pendingTimer);
+        room.pendingTimer = null;
+        remoteSend(room.owner, { type: "request-cancelled" });
+        return;
+      }
       room.peers.delete(ws);
       for (const peer of room.peers) remoteSend(peer, { type: "peer-left" });
       if (!room.peers.size || room.owner === ws) {
+        if (room.pending) { remoteSend(room.pending, { type: "error", message: "Владелец завершил сеанс." }); room.pending.close(1000, "owner disconnected"); }
+        if (room.pendingTimer) clearTimeout(room.pendingTimer);
         for (const peer of room.peers) peer.close(1000, "owner disconnected");
         remoteRooms.delete(room.code);
       }
@@ -6884,6 +6925,8 @@ async function start() {
     for (const [code, room] of remoteRooms) {
       if (now - room.createdAt > 10 * 60 * 1000) {
         for (const peer of room.peers) { remoteSend(peer, { type: "expired" }); peer.close(1000, "session expired"); }
+        if (room.pending) { remoteSend(room.pending, { type: "expired" }); room.pending.close(1000, "session expired"); }
+        if (room.pendingTimer) clearTimeout(room.pendingTimer);
         remoteRooms.delete(code);
       }
     }
