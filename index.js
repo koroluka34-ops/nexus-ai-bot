@@ -6757,6 +6757,45 @@ async function start() {
   // NEXUS REMOTE: authenticated WebRTC signaling. Media stays peer-to-peer.
   const remoteWss = new WebSocketServer({ noServer: true, maxPayload: 256 * 1024 });
   const remoteRooms = new Map();
+  const remotePresence = new Map();
+
+  function remoteDeviceList(userId) {
+    const devices = remotePresence.get(userId);
+    if (!devices) return [];
+    return [...devices.values()].filter(client => client.readyState === 1).map(client => {
+      const room = remoteRooms.get(client.remoteRoom);
+      return { deviceId: client.remoteDeviceId, name: client.remoteDeviceName, sharing: Boolean(room && room.owner === client) };
+    });
+  }
+
+  function broadcastRemoteDevices(userId) {
+    const devices = remoteDeviceList(userId);
+    for (const client of remotePresence.get(userId)?.values() || []) remoteSend(client, { type: "devices", devices });
+  }
+
+  function requestRemoteJoin(room, viewer) {
+    if (!room || room.peers.size >= 2 || room.pending || room.createdAt + 10 * 60 * 1000 < Date.now()) {
+      remoteSend(viewer, { type: "error", message: "Устройство сейчас недоступно для подключения." });
+      return false;
+    }
+    if (room.owner === viewer) { remoteSend(viewer, { type: "error", message: "Нельзя подключиться к самому себе." }); return false; }
+    room.pending = viewer;
+    viewer.remoteRoom = room.code;
+    viewer.remoteRole = "view";
+    room.pendingTimer = setTimeout(() => {
+      if (room.pending === viewer) {
+        room.pending = null;
+        room.pendingTimer = null;
+        viewer.remoteRoom = null;
+        viewer.remoteRole = null;
+        remoteSend(viewer, { type: "error", message: "Время ожидания подтверждения истекло." });
+      }
+    }, 30000);
+    room.pendingTimer.unref?.();
+    remoteSend(viewer, { type: "waiting-approval" });
+    remoteSend(room.owner, { type: "join-request", deviceName: viewer.remoteDeviceName || "Другое устройство" });
+    return true;
+  }
 
   function verifyRemoteInitData(initData) {
     if (typeof initData !== "string" || !initData || initData.length > 8192) return null;
@@ -6811,8 +6850,16 @@ async function start() {
         if (!userId) { remoteSend(ws, { type: "error", message: "Не удалось проверить авторизацию Telegram. Закрой Mini App и открой снова." }); ws.close(4401, "invalid telegram auth"); return; }
         ws.remoteAuthed = true;
         ws.remoteUserId = userId;
+        ws.remoteDeviceId = String(msg.deviceId || crypto.randomUUID()).replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 80) || crypto.randomUUID();
+        ws.remoteDeviceName = String(msg.deviceName || "Устройство").replace(/[<>\\r\\n]/g, "").slice(0, 48) || "Устройство";
         clearTimeout(authTimer);
+        if (!remotePresence.has(userId)) remotePresence.set(userId, new Map());
+        const userDevices = remotePresence.get(userId);
+        const previousClient = userDevices.get(ws.remoteDeviceId);
+        if (previousClient && previousClient !== ws) previousClient.close(4001, "device session replaced");
+        userDevices.set(ws.remoteDeviceId, ws);
         remoteSend(ws, { type: "authenticated" });
+        broadcastRemoteDevices(userId);
         return;
       }
 
@@ -6830,6 +6877,7 @@ async function start() {
         ws.remoteRoom = code;
         ws.remoteRole = "share";
         remoteSend(ws, { type: "created", code });
+        broadcastRemoteDevices(ws.remoteUserId);
         return;
       }
 
@@ -6837,23 +6885,19 @@ async function start() {
         const code = String(msg.code || "").toUpperCase().replace(/[^A-F0-9]/g, "").slice(0, 10);
         const room = remoteRooms.get(code);
         if (!room || now - room.createdAt > 10 * 60 * 1000) { remoteSend(ws, { type: "error", message: "Код не найден или срок подключения истёк." }); return; }
-        if (room.peers.size >= 2 || room.pending) { remoteSend(ws, { type: "error", message: "К этому экрану уже подключено или ожидает подтверждения другое устройство." }); return; }
-        if (room.owner === ws) { remoteSend(ws, { type: "error", message: "Нельзя подключиться к своему экрану." }); return; }
-        room.pending = ws;
-        ws.remoteRoom = code;
-        ws.remoteRole = "view";
-        room.pendingTimer = setTimeout(() => {
-          if (room.pending === ws) {
-            room.pending = null;
-            room.pendingTimer = null;
-            ws.remoteRoom = null;
-            ws.remoteRole = null;
-            remoteSend(ws, { type: "error", message: "Время ожидания подтверждения истекло." });
-          }
-        }, 30000);
-        room.pendingTimer.unref?.();
-        remoteSend(ws, { type: "waiting-approval" });
-        remoteSend(room.owner, { type: "join-request" });
+        requestRemoteJoin(room, ws);
+        return;
+      }
+
+      if (msg.type === "request-device") {
+        const targetId = String(msg.deviceId || "");
+        const target = remotePresence.get(ws.remoteUserId)?.get(targetId);
+        const room = target ? remoteRooms.get(target.remoteRoom) : null;
+        if (!target || target === ws || !room || room.owner !== target) {
+          remoteSend(ws, { type: "error", message: "Это устройство ещё не включило показ экрана." });
+          return;
+        }
+        requestRemoteJoin(room, ws);
         return;
       }
 
@@ -6895,11 +6939,18 @@ async function start() {
         }
         ws.remoteRoom = null;
         remoteSend(ws, { type: "left" });
+        broadcastRemoteDevices(ws.remoteUserId);
       }
     });
 
     ws.on("close", () => {
       clearTimeout(authTimer);
+      const registeredDevices = remotePresence.get(ws.remoteUserId);
+      if (registeredDevices?.get(ws.remoteDeviceId) === ws) {
+        registeredDevices.delete(ws.remoteDeviceId);
+        if (!registeredDevices.size) remotePresence.delete(ws.remoteUserId);
+        else broadcastRemoteDevices(ws.remoteUserId);
+      }
       const room = remoteRooms.get(ws.remoteRoom);
       if (!room) return;
       if (room.pending === ws) {
@@ -6917,6 +6968,7 @@ async function start() {
         for (const peer of room.peers) peer.close(1000, "owner disconnected");
         remoteRooms.delete(room.code);
       }
+      if (ws.remoteUserId) broadcastRemoteDevices(ws.remoteUserId);
     });
   });
 
