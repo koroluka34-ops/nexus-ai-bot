@@ -12,7 +12,7 @@ h1{font-size:27px;line-height:1.12;margin:25px 0 7px}.muted{color:#aab6d0;line-h
 button{border:0;border-radius:13px;padding:14px 15px;width:100%;font-size:14px;font-weight:750;background:#7896ff;color:#091225;margin-top:11px}button.secondary{background:#263550;color:#eef2ff}button.danger{background:#542a38;color:#ffe8ee}button:disabled{opacity:.45}
 input{width:100%;border:1px solid #354563;background:#0b1425;color:#fff;border-radius:12px;padding:14px;font-size:17px;letter-spacing:.12em;text-transform:uppercase;outline:none;margin-top:10px}
 .status{font-size:13px;color:#b4c2df;margin-top:12px;line-height:1.45}.notice{margin-top:14px;padding:12px 13px;border-radius:13px;background:#2b251a;color:#e9c98e;font-size:12px;line-height:1.5}
-.code{font-size:25px;letter-spacing:.18em;font-weight:850;text-align:center;padding:13px;background:#0a1425;border-radius:12px;margin-top:12px;user-select:all}
+.approval{margin-top:14px;padding:13px;border:1px solid #526a99;border-radius:13px;background:#1b2942}.code{font-size:25px;letter-spacing:.18em;font-weight:850;text-align:center;padding:13px;background:#0a1425;border-radius:12px;margin-top:12px;user-select:all}
 video{width:100%;border-radius:13px;background:#05070c;margin-top:13px;max-height:55vh;object-fit:contain}.hidden{display:none!important}.tag{display:inline-block;border-radius:30px;padding:5px 9px;background:#233653;color:#bcd0ff;font-size:11px}
 footer{text-align:center;color:#71809e;font-size:11px;margin-top:22px}
 </style></head>
@@ -39,6 +39,7 @@ footer{text-align:center;color:#71809e;font-size:11px;margin-top:22px}
 <video id="localVideo" class="hidden" autoplay muted playsinline></video>
 <video id="remoteVideo" class="hidden" autoplay playsinline controls></video>
 <div id="sessionStatus" class="status">Соединение устанавливается…</div>
+<div id="approvalBox" class="approval hidden"><b>Запрос на просмотр экрана</b><div class="muted">Другое устройство ввело твой код и просит разрешение. Разрешай только своему устройству.</div><button id="approveBtn">Разрешить просмотр</button><button id="rejectBtn" class="danger">Отклонить</button></div>
 <button id="stopBtn" class="danger">Завершить подключение</button>
 </section>
 <div class="notice"><b>Важно о возможностях устройств.</b> Это реальная передача экрана через WebRTC там, где браузер разрешает захват экрана. Telegram WebView на телефонах и Smart TV может не поддерживать показ экрана. Эта версия передаёт видео, но не управляет всей операционной системой, мышью или Android. Для полного управления Windows/Android нужен отдельный разрешённый системный компонент.</div>
@@ -75,12 +76,7 @@ function connectSignal(action){
   if(m.type==='authenticated'){authenticated=true;send(pendingAction);pendingAction=null;return}
   if(m.type==='created'){sessionCode=m.code;$('sessionCode').textContent=m.code;$('sessionCode').classList.remove('hidden');$('copyBtn').classList.remove('hidden');$('sessionTitle').textContent='Экран доступен для подключения';setSessionStatus('Ожидаем второе устройство. Передай ему код выше.');return}
   if(m.type==='waiting-approval'){setSessionStatus('Запрос отправлен. Подтверди подключение на устройстве, которое показывает экран.');return}
-  if(m.type==='join-request'&&role==='share'){
-   const accepted=window.confirm('Новое устройство хочет подключиться к твоему экрану. Разрешить просмотр?');
-   send({type:accepted?'approve':'reject'});
-   setSessionStatus(accepted?'Подключение разрешено. Устанавливаем видеосвязь…':'Запрос отклонён.');
-   return;
-  }
+  if(m.type==='join-request'&&role==='share'){$('approvalBox').classList.remove('hidden');setSessionStatus('Ожидает твоего разрешения на этом устройстве.');return}
   if(m.type==='request-rejected'){setSessionStatus('Запрос на просмотр отклонён.');return}
   if(m.type==='request-cancelled'){setSessionStatus('Запрос на подключение отменён.');return}
   if(m.type==='joined'){$('sessionTitle').textContent='Подключаемся к экрану';setSessionStatus('Подключение подтверждено. Ожидаем видеопоток…');return}
@@ -119,7 +115,9 @@ $('joinBtn').addEventListener('click',()=>{
 $('copyBtn').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(sessionCode);$('copyBtn').textContent='Скопировано'}catch{$('copyBtn').textContent='Выдели код и скопируй'}});
 function stopSession(){
  send({type:'leave'});if(pc){pc.close();pc=null}if(localStream){localStream.getTracks().forEach(t=>t.stop());localStream=null}
- if(ws){ws.close();ws=null}role=null;sessionCode='';$('localVideo').srcObject=null;$('remoteVideo').srcObject=null;$('localVideo').classList.add('hidden');$('remoteVideo').classList.add('hidden');$('sessionCode').classList.add('hidden');$('copyBtn').classList.add('hidden');sessionCard.classList.add('hidden');startCard.classList.remove('hidden');setStatus('Сеанс завершён.');
+ if(ws){ws.close();ws=null}role=null;sessionCode='';$('localVideo').srcObject=null;$('remoteVideo').srcObject=null;$('localVideo').classList.add('hidden');$('remoteVideo').classList.add('hidden');$('sessionCode').classList.add('hidden');$('copyBtn').classList.add('hidden');sessionCard.classList.add('hidden');$('approvalBox').classList.add('hidden');startCard.classList.remove('hidden');setStatus('Сеанс завершён.');
 }
+$('approveBtn').addEventListener('click',()=>{$('approvalBox').classList.add('hidden');send({type:'approve'});setSessionStatus('Подключение разрешено. Устанавливаем видеосвязь…')});
+$('rejectBtn').addEventListener('click',()=>{$('approvalBox').classList.add('hidden');send({type:'reject'});setSessionStatus('Запрос отклонён.')});
 $('stopBtn').addEventListener('click',stopSession);
 </script></body></html>
