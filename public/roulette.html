@@ -1287,10 +1287,19 @@ body.nexus-season .live{color:var(--season-c);border-color:var(--season-a);backg
 .nx-season-bulb{position:relative;z-index:1;margin-top:9px;width:7px;height:10px;border-radius:50%;background:var(--bulb);box-shadow:0 0 7px var(--bulb),0 0 15px var(--bulb);animation:nxSeasonTwinkle var(--twinkle) ease-in-out infinite alternate;animation-delay:var(--delay)}
 @keyframes nxSeasonTwinkle{from{opacity:.42;filter:brightness(.8)}to{opacity:1;filter:brightness(1.6)}}
 @media(prefers-reduced-motion:reduce){.nx-season-bulb,.nx-season-banner .nx-season-spark{animation:none!important}#nexusSeasonCanvas{display:none}}
+
+/* NEXUS WINTER PLAYGROUND */
+.nx-season-lights{transform:translateX(var(--nx-sway-x,0px)) rotate(var(--nx-sway-r,0deg));transform-origin:50% 0;transition:transform .12s ease-out}
+.nx-season-snow-tools{position:relative;z-index:82;display:flex;gap:7px;flex-wrap:wrap;margin-top:9px}
+.nx-season-snow-tools button{appearance:none;border:1px solid color-mix(in srgb,var(--season-a) 60%,#31445c);background:#0b1727cc;color:var(--season-c);border-radius:999px;padding:7px 11px;font:600 11px system-ui;box-shadow:0 3px 12px #0003}
+.nx-season-snow-tools button:active{transform:scale(.96)}
+.nx-season-snow-tools button.nx-active{background:color-mix(in srgb,var(--season-a) 25%,#14243a)}
+#nexusSeasonCanvas{touch-action:pan-y}
+.nx-snow-tip{font-size:10px;color:var(--season-c);opacity:.72;margin:5px 2px 0}
 </style>
 <script>
 
-/* NEXUS seasonal theme engine — switches automatically by date */
+/* NEXUS seasonal theme engine + winter physics */
 (function nexusSeasonalTheme(){
  const parts=new Intl.DateTimeFormat("en-CA",{timeZone:"Europe/Kyiv",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());
  const p=Object.fromEntries(parts.map(x=>[x.type,x.value]));
@@ -1298,18 +1307,18 @@ body.nexus-season .live{color:var(--season-c);border-color:var(--season-a);backg
  const orthodoxEaster=y=>{const a=y%4,b=y%7,c=y%19,d=(19*c+15)%30,e=(2*a+4*b-d+34)%7,m=Math.floor((d+e+114)/31),dd=((d+e+114)%31)+1;const dt=new Date(Date.UTC(y,m-1,dd+13));return Date.UTC(dt.getUTCFullYear(),dt.getUTCMonth(),dt.getUTCDate())};
  const delta=Math.round((Date.UTC(year,month-1,day)-orthodoxEaster(year))/86400000);
  const themes=[
-  {id:"newyear",from:1220,to:107,name:"NEXUS NEW YEAR",icon:"🎄",spark:"✨",title:"С Новым годом!",sub:"Пусть новый год принесёт удачу!",a:"#d9b76c",b:"#493719",c:"#fff1c9",effect:"lights"},
+  {id:"newyear",from:1220,to:107,name:"NEXUS NEW YEAR",icon:"🎄",spark:"✨",title:"С Новым годом!",sub:"Пусть новый год принесёт удачу!",a:"#d9b76c",b:"#493719",c:"#fff1c9",effect:"snow",lights:true},
   {id:"valentines",from:210,to:215,name:"NEXUS LOVE",icon:"💜",spark:"💗",title:"Неделя тёплых слов",sub:"Добавили немного тепла и цвета",a:"#ed91c1",b:"#4a203e",c:"#ffe3f2"},
   {id:"easter",name:"NEXUS EASTER",icon:"🐣",spark:"🌷",title:"Светлой Пасхи!",sub:"Весеннее настроение и светлые дни",a:"#b9d98a",b:"#30452a",c:"#f1ffd9",effect:"petals"},
   {id:"spring",from:301,to:520,name:"NEXUS SPRING",icon:"🌷",spark:"🌱",title:"Весна в NEXUS",sub:"Время обновления и новых идей",a:"#9bd9ad",b:"#234333",c:"#e5ffed",effect:"petals"},
   {id:"summer",from:601,to:831,name:"NEXUS SUMMER",icon:"☀️",spark:"🌊",title:"Лето включено",sub:"Больше солнца и ярких впечатлений",a:"#f3c66e",b:"#493719",c:"#fff3d5"},
   {id:"autumn",from:901,to:1024,name:"NEXUS AUTUMN",icon:"🍂",spark:"🍁",title:"Осеннее настроение",sub:"Уютный сезон начинается",a:"#d99a61",b:"#4a2d1c",c:"#ffead7",effect:"leaves"},
   {id:"halloween",from:1025,to:1101,name:"NEXUS HALLOWEEN",icon:"🎃",spark:"👻",title:"Ночь хэллоуина",sub:"Немного мистики и веселья",a:"#d77b36",b:"#432313",c:"#ffe0c2",effect:"spooky"},
-  {id:"winter",from:1201,to:1219,name:"NEXUS WINTER",icon:"❄️",spark:"❄",title:"Зимнее настроение включено",sub:"Снежинки, огоньки и уютные вечера",a:"#7dc8ff",b:"#17334b",c:"#e2f7ff",effect:"snow"}
+  {id:"winter",from:1102,to:1219,name:"NEXUS WINTER",icon:"❄️",spark:"❄",title:"Зимнее настроение включено",sub:"Снежинки, огоньки и уютные вечера",a:"#7dc8ff",b:"#17334b",c:"#e2f7ff",effect:"snow",lights:true}
  ];
  let theme=themes.find(t=>t.id==="easter"&&delta>=-6&&delta<=1);
- if(!theme)theme=themes.find(t=>t.from&& (t.from>t.to?(stamp>=t.from||stamp<=t.to):(stamp>=t.from&&stamp<=t.to)));
- if(!theme)theme=stamp>=1201||stamp<=219?themes.find(t=>t.id==="winter"):themes.find(t=>t.id==="spring");
+ if(!theme)theme=themes.find(t=>t.from&&(t.from>t.to?(stamp>=t.from||stamp<=t.to):(stamp>=t.from&&stamp<=t.to)));
+ if(!theme)theme=stamp>=1102||stamp<=219?themes.find(t=>t.id==="winter"):themes.find(t=>t.id==="spring");
  document.body.classList.add("nexus-season","nexus-season-"+theme.id);
  document.documentElement.style.setProperty("--season-a",theme.a);
  document.documentElement.style.setProperty("--season-b",theme.b);
@@ -1317,24 +1326,38 @@ body.nexus-season .live{color:var(--season-c);border-color:var(--season-a);backg
  const banner=document.createElement("div");banner.className="nx-season-banner";
  banner.innerHTML='<span class="nx-season-icon" aria-hidden="true">'+theme.icon+'</span><div><strong>'+theme.name+'</strong><small>'+theme.sub+'</small></div><span class="nx-season-spark" aria-hidden="true">'+theme.spark+'</span>';
  const main=document.querySelector("main"),header=main?.querySelector(".header");if(header)header.insertAdjacentElement("afterend",banner);else main?.prepend(banner);
- if(theme.effect==="lights"){
+ if(theme.lights){
   const lights=document.createElement("div");lights.className="nx-season-lights";lights.setAttribute("aria-hidden","true");
   const colors=["#ff647c","#ffd76b","#8de5ff","#b69cff","#8ff0bd"];
-  for(let i=0;i<24;i++){const bulb=document.createElement("i");bulb.className="nx-season-bulb";bulb.style.setProperty("--bulb",colors[i%colors.length]);bulb.style.setProperty("--twinkle",(1.1+(i%7)*.23)+"s");bulb.style.setProperty("--delay",(-i*.17)+"s");lights.appendChild(bulb)}document.body.appendChild(lights);
+  for(let i=0;i<30;i++){const bulb=document.createElement("i");bulb.className="nx-season-bulb";bulb.style.setProperty("--bulb",colors[i%colors.length]);bulb.style.setProperty("--twinkle",(1.1+(i%7)*.23)+"s");bulb.style.setProperty("--delay",(-i*.17)+"s");lights.appendChild(bulb)}document.body.appendChild(lights);
  }
  if(theme.effect==="snow"||theme.effect==="leaves"||theme.effect==="petals"||theme.effect==="spooky"){
   const canvas=document.createElement("canvas");canvas.id="nexusSeasonCanvas";canvas.setAttribute("aria-hidden","true");document.body.appendChild(canvas);
   const ctx=canvas.getContext("2d");if(!ctx)return;
-  let w=0,h=0,dpr=1,items=[],raf=0,last=0;
+  let w=0,h=0,dpr=1,items=[],balls=[],snowmen=[],raf=0,last=0,tiltX=0,tiltY=0,targetTiltX=0,targetTiltY=0,drag=null,permissionGranted=false;
   const reduced=window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
   const palette=theme.effect==="leaves"?["🍂","🍁"]:theme.effect==="petals"?["🌸","🌼"]:theme.effect==="spooky"?["✦","·"]:null;
-  function resize(){dpr=Math.min(window.devicePixelRatio||1,1.5);w=innerWidth;h=innerHeight;canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);canvas.style.width=w+"px";canvas.style.height=h+"px";ctx.setTransform(dpr,0,0,dpr,0,0);const count=Math.min(55,Math.max(22,Math.round(w/8)));items=Array.from({length:count},()=>({x:Math.random()*w,y:Math.random()*h,r:theme.effect==="snow"?1+Math.random()*2.5:10+Math.random()*8,s:.35+Math.random()*.9,d:Math.random()*1.2,a:.35+Math.random()*.6,icon:palette?.[Math.floor(Math.random()*palette.length)]}))}
-  function draw(t){if(document.hidden){raf=0;return}if(t-last<32){raf=requestAnimationFrame(draw);return}last=t;ctx.clearRect(0,0,w,h);for(const f of items){f.y+=f.s;f.x+=Math.sin((f.y+f.d*100)*.009)*.45+f.d*.12;if(f.y>h+18){f.y=-18;f.x=Math.random()*w}if(f.x>w+18)f.x=-18;if(theme.effect==="snow"){ctx.beginPath();ctx.arc(f.x,f.y,f.r,0,Math.PI*2);ctx.fillStyle="rgba(226,246,255,"+f.a+")";ctx.fill()}else if(theme.effect==="spooky"){ctx.fillStyle="rgba(255,145,65,"+f.a+")";ctx.font=f.r+"px sans-serif";ctx.fillText(f.icon,f.x,f.y)}else{ctx.globalAlpha=f.a;ctx.font=f.r+"px sans-serif";ctx.fillText(f.icon,f.x,f.y);ctx.globalAlpha=1}}raf=requestAnimationFrame(draw)}
+  function resize(){dpr=Math.min(window.devicePixelRatio||1,1.5);w=innerWidth;h=innerHeight;canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);canvas.style.width=w+"px";canvas.style.height=h+"px";ctx.setTransform(dpr,0,0,dpr,0,0);const count=Math.min(theme.effect==="snow"?90:55,Math.max(22,Math.round(w/5)));items=Array.from({length:count},()=>({x:Math.random()*w,y:Math.random()*h,r:theme.effect==="snow"?1+Math.random()*2.5:10+Math.random()*8,s:.35+Math.random()*.9,d:Math.random()*1.2,a:.35+Math.random()*.6,icon:palette?.[Math.floor(Math.random()*palette.length)],vx:0,vy:0}))}
+  function coords(e){return{x:e.clientX,y:e.clientY}}
+  function pushAt(x,y){for(const f of items){const dx=f.x-x,dy=f.y-y,dist=Math.hypot(dx,dy);if(dist<95&&dist>0){const force=(95-dist)/95;f.vx+=dx/dist*force*3;f.vy+=dy/dist*force*3}}for(const b of balls){const dx=b.x-x,dy=b.y-y,dist=Math.hypot(dx,dy);if(dist<b.r+80&&dist>0){b.vx+=dx/dist*2.8;b.vy+=dy/dist*2.8}}}
+  function onDown(e){const p=coords(e);for(let i=balls.length-1;i>=0;i--){const b=balls[i];if(Math.hypot(b.x-p.x,b.y-p.y)<b.r+14){drag={type:"ball",item:b,dx:b.x-p.x,dy:b.y-p.y};b.vx=0;b.vy=0;return}}}
+  function onMove(e){const p=coords(e);if(drag?.type==="ball"){drag.item.x=p.x+drag.dx;drag.item.y=p.y+drag.dy;drag.item.vx=0;drag.item.vy=0}else pushAt(p.x,p.y)}
+  function onUp(){drag=null}
+  window.addEventListener("pointerdown",onDown,{passive:true});window.addEventListener("pointermove",onMove,{passive:true});window.addEventListener("pointerup",onUp,{passive:true});window.addEventListener("pointercancel",onUp,{passive:true});
+  function addBall(){balls.push({x:w*.5+(Math.random()-.5)*70,y:h*.25,r:13+Math.random()*3,vx:(Math.random()-.5)*2,vy:0,spin:Math.random()*.2});if(balls.length>12)balls.shift()}
+  function addSnowman(){const x=w*.5+(Math.random()-.5)*90; snowmen.push({x,y:h-35,scale:.8+Math.random()*.25});if(snowmen.length>4)snowmen.shift()}
+  function enableTilt(){const DOE=window.DeviceOrientationEvent;if(DOE&&typeof DOE.requestPermission==="function"){DOE.requestPermission().then(v=>{if(v==="granted"){permissionGranted=true;window.addEventListener("deviceorientation",onTilt)}}).catch(()=>{})}else{permissionGranted=true;window.addEventListener("deviceorientation",onTilt)}}
+  function onTilt(e){if(typeof e.gamma==="number")targetTiltX=Math.max(-1,Math.min(1,e.gamma/35));if(typeof e.beta==="number")targetTiltY=Math.max(-1,Math.min(1,(e.beta-35)/45))}
+  function addTools(){const tools=document.createElement("div");tools.className="nx-season-snow-tools";tools.innerHTML='<button type="button" data-action="ball">❄️ Слепить снежок</button><button type="button" data-action="snowman">☃️ Построить снеговика</button><button type="button" data-action="tilt">📱 Включить наклон</button>';banner.appendChild(tools);const tip=document.createElement("div");tip.className="nx-snow-tip";tip.textContent="Проводи пальцем по снегу, перетаскивай снежки и наклоняй телефон";banner.appendChild(tip);tools.addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;if(b.dataset.action==="ball")addBall();if(b.dataset.action==="snowman")addSnowman();if(b.dataset.action==="tilt"){enableTilt();b.textContent="📱 Наклон включён";b.classList.add("nx-active")}})}
+  function drawSnowman(s){const x=s.x,y=s.y,k=s.scale;ctx.save();ctx.translate(x,y);ctx.scale(k,k);ctx.fillStyle="#e9f7ff";ctx.shadowColor="#9bdcff";ctx.shadowBlur=12;ctx.beginPath();ctx.arc(0,-25,25,0,Math.PI*2);ctx.fill();ctx.beginPath();ctx.arc(0,-66,17,0,Math.PI*2);ctx.fill();ctx.shadowBlur=0;ctx.fillStyle="#263a50";for(const yy of [-70,-61]){ctx.beginPath();ctx.arc(-5,yy,2,0,Math.PI*2);ctx.fill();ctx.beginPath();ctx.arc(5,yy,2,0,Math.PI*2);ctx.fill()}ctx.fillStyle="#ff9b43";ctx.beginPath();ctx.moveTo(0,-55);ctx.lineTo(17,-52);ctx.lineTo(0,-49);ctx.fill();ctx.strokeStyle="#795238";ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(-15,-42);ctx.lineTo(15,-42);ctx.stroke();ctx.fillStyle="#d94c5c";ctx.fillRect(-15,-46,30,5);ctx.fillStyle="#182c46";ctx.fillRect(-15,-91,30,5);ctx.fillRect(-10,-108,20,17);ctx.restore()}
+  function draw(t){if(document.hidden){raf=0;return}if(t-last<24){raf=requestAnimationFrame(draw);return}const dt=Math.min((t-last||16)/16,2);last=t;tiltX+=(targetTiltX-tiltX)*.08;tiltY+=(targetTiltY-tiltY)*.08;document.documentElement.style.setProperty("--nx-sway-x",(tiltX*13).toFixed(1)+"px");document.documentElement.style.setProperty("--nx-sway-r",(tiltX*2.6).toFixed(2)+"deg");ctx.clearRect(0,0,w,h);
+   for(const f of items){f.vx+=tiltX*.035*dt;f.vy+=.018*dt;f.vx*=.985;f.vy*=.985;f.x+=f.vx*dt+Math.sin((f.y+f.d*100)*.009)*.35+f.d*.12;f.y+=f.s*dt+f.vy*dt;if(f.y>h+5){f.y=-5;f.x=Math.random()*w;f.vy=0}if(f.x>w+5)f.x=-5;if(f.x< -5)f.x=w+5;if(theme.effect==="snow"){ctx.beginPath();ctx.arc(f.x,f.y,f.r,0,Math.PI*2);ctx.fillStyle="rgba(235,248,255,"+f.a+")";ctx.fill()}else{ctx.globalAlpha=f.a;ctx.font=f.r+"px sans-serif";ctx.fillText(f.icon,f.x,f.y);ctx.globalAlpha=1}}
+   for(const b of balls){if(drag?.item===b){}else{b.vx+=tiltX*.12*dt;b.vy+=.22*dt;b.vx*=.992;b.vy*=.994;b.x+=b.vx*dt;b.y+=b.vy*dt;if(b.y+b.r>h-4){b.y=h-b.r-4;b.vy*=-.38;b.vx*=.94}if(b.x<b.r||b.x>w-b.r)b.vx*=-.7;b.x=Math.max(b.r,Math.min(w-b.r,b.x))}ctx.beginPath();ctx.arc(b.x,b.y,b.r,0,Math.PI*2);ctx.fillStyle="#f5fbff";ctx.shadowColor="#bfe9ff";ctx.shadowBlur=12;ctx.fill();ctx.shadowBlur=0;ctx.strokeStyle="#b5d9ed";ctx.stroke();ctx.fillStyle="#d2eafa";ctx.beginPath();ctx.arc(b.x-b.r*.3,b.y-b.r*.35,2,0,Math.PI*2);ctx.fill()}
+   for(const s of snowmen)drawSnowman(s);
+   raf=requestAnimationFrame(draw)}
   function start(){if(reduced||raf)return;raf=requestAnimationFrame(draw)}function stop(){if(raf){cancelAnimationFrame(raf);raf=0}}
-  resize();start();window.addEventListener("resize",resize,{passive:true});document.addEventListener("visibilitychange",()=>document.hidden?stop():start());
+  resize();if(theme.effect==="snow")addTools();start();window.addEventListener("resize",resize,{passive:true});document.addEventListener("visibilitychange",()=>document.hidden?stop():start());
  }
-})();;
-
-</script>
+})();</script>
 </body>
 </html>
