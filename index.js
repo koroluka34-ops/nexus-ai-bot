@@ -1278,6 +1278,7 @@ function catalogCategoryKeyboard(key) {
 }
 function mainMenu() {
   return new InlineKeyboard()
+    .webApp("🖥 NEXUS REMOTE", "https://nexus-ai-bot-kt4w.onrender.com/remote").row()
     .text("💬 Общение", "menu_chat").text("🌐 Поиск", "menu_search").row()
     .text("🖼 Картинки", "menu_image").text("🎙 Голос", "menu_voice").row()
     .text("📄 Создать документ", "menu_create").text("🤖 ИИ-агент", "menu_agent").row()
@@ -6674,6 +6675,21 @@ async function start() {
         fs.readFile(path.join(__dirname, "public", asset)).then(data => { res.writeHead(200, { "Content-Type": "image/svg+xml", "Cache-Control": "public, max-age=86400" }); res.end(data); }).catch(() => { res.writeHead(404); res.end(); });
         return;
       }
+    }
+    if (req.method === "GET" && req.url.split("?")[0] === "/remote") {
+      fs.readFile(path.join(__dirname, "remote-control", "telegram.html")).then(data => {
+        res.writeHead(200, {
+          "Content-Type": "text/html; charset=utf-8",
+          "Cache-Control": "no-store",
+          "Content-Security-Policy": "default-src 'self' https://telegram.org; script-src 'self' 'unsafe-inline' https://telegram.org; style-src 'self' 'unsafe-inline'; media-src 'self' blob:; connect-src 'self' https://telegram.org"
+        });
+        res.end(data);
+      }).catch(error => {
+        console.error("NEXUS REMOTE page:", error.message);
+        res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
+        res.end("NEXUS REMOTE page not found");
+      });
+      return;
     }
     if (req.method === "GET" && req.url === "/touchpad") {
       res.writeHead(302, { Location: "/roulette", "Cache-Control": "no-store" });
