@@ -1350,7 +1350,7 @@ html.nx-snow-interacting,html.nx-snow-interacting *{-webkit-user-select:none!imp
   function surfaceY(x){return groundY()-groundAt(x)}
   function point(e){return{x:e.clientX,y:e.clientY}}
   function makeBall(x,y,r){return{x,y,r:Math.max(8,Math.min(52,r)),vx:0,vy:0,rot:0,vr:0,settled:false,age:0}}
-  function beginSnowSculpt(p){if(p.y<h*.48)return false;drag={type:"sculpt",startX:p.x,startY:p.y,x:p.x,y:p.y,dist:0,r:10,trail:[]};document.documentElement.classList.add("nx-snow-interacting");return true}
+  function beginSnowSculpt(p){if(p.y<surfaceY(p.x)-58)return false;drag={type:"sculpt",startX:p.x,startY:p.y,x:p.x,y:p.y,dist:0,r:10,trail:[]};document.documentElement.classList.add("nx-snow-interacting");return true}
   function pointerDown(e){if(!winter)return;const p=point(e);for(let i=balls.length-1;i>=0;i--){const b=balls[i];if(Math.hypot(p.x-b.x,p.y-b.y)<b.r+12){drag={type:"ball",item:b,dx:b.x-p.x,dy:b.y-p.y,lastX:p.x,lastY:p.y};b.vx=0;b.vy=0;document.documentElement.classList.add("nx-snow-interacting");try{canvas.setPointerCapture(e.pointerId)}catch{};e.preventDefault();return}}
    if(beginSnowSculpt(p)){try{canvas.setPointerCapture(e.pointerId)}catch{};e.preventDefault()}}
   function pointerMove(e){if(!winter)return;const p=point(e);if(drag?.type==="sculpt"){const dx=p.x-drag.x,dy=p.y-drag.y;drag.dist+=Math.hypot(dx,dy);drag.x=p.x;drag.y=p.y;drag.r=Math.min(48,9+drag.dist*.105);drag.trail.push({x:p.x,y:p.y});if(drag.trail.length>14)drag.trail.shift();e.preventDefault()}
