@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#10131c">
+<title>NEXUS REMOTE</title>
+<style>
+:root{color-scheme:dark;font-family:Inter,system-ui,Segoe UI,sans-serif;background:#0b0e15;color:#f4f6fb}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 50% -15%,#24365a 0,transparent 55%),#0b0e15}
+main{width:min(760px,100%);margin:auto;padding:28px 18px 50px}.brand{display:flex;align-items:center;gap:12px;font-weight:750;letter-spacing:.12em}.mark{width:40px;height:40px;border-radius:13px;background:linear-gradient(135deg,#6d8cff,#8c55e8);display:grid;place-items:center;font-size:21px}
+h1{font-size:clamp(30px,7vw,46px);margin:30px 0 8px}.muted{color:#a8b0c2;line-height:1.55}.panel{margin-top:24px;padding:20px;border:1px solid #293247;border-radius:20px;background:#121824eF;box-shadow:0 18px 60px #0005}
+button{border:0;border-radius:12px;padding:13px 17px;font-size:15px;font-weight:700;cursor:pointer;background:#718cff;color:#08101f}button.secondary{background:#273247;color:#eef2ff}button:disabled{opacity:.5;cursor:not-allowed}.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}
+.status{display:flex;align-items:center;gap:9px;margin-top:14px;color:#bdc7dc;font-size:14px}.dot{width:9px;height:9px;border-radius:50%;background:#e0a44c}.dot.ok{background:#45d69a}
+video{display:block;width:100%;max-height:420px;background:#07090e;border-radius:14px;margin-top:16px}.hidden{display:none}.notice{font-size:13px;color:#aab4c8;border-left:3px solid #d49b47;padding:10px 12px;background:#201d19;border-radius:5px;margin-top:18px}
+footer{margin-top:24px;color:#7f899d;font-size:12px}
+</style>
+</head>
+<body><main>
+<div class="brand"><div class="mark">N</div><span>NEXUS REMOTE</span></div>
+<h1>Устройство готово к сопряжению</h1>
+<p class="muted">Браузерный режим без установки отдельного приложения. Разрешение на показ экрана запрашивается только после нажатия кнопки.</p>
+<section class="panel">
+<strong>1. Разрешить показ экрана</strong>
+<p class="muted">Выбери экран или окно в системном диалоге браузера. Изображение пока отображается только на этом устройстве — удалённый просмотр ещё не подключён.</p>
+<div class="actions"><button id="share">Разрешить показ экрана</button><button id="stop" class="secondary" disabled>Остановить</button></div>
+<div class="status"><span id="dot" class="dot"></span><span id="state">Ожидает разрешения</span></div>
+<video id="preview" class="hidden" autoplay muted playsinline></video>
+<div class="notice">Важно: эта страница пока является прототипом запроса разрешения и локального предпросмотра. Она не сканирует Wi-Fi, не отправляет видео в Telegram и не управляет мышью, клавиатурой, Android или телевизором.</div>
+</section>
+<section class="panel">
+<strong>2. Защита подключения</strong>
+<p class="muted">Для будущего удалённого сеанса потребуется сопряжение с подтверждением на обоих устройствах, защищённый канал связи и заметная кнопка завершения сеанса.</p>
+</section>
+<footer>NEXUS REMOTE · Browser prototype · HTTPS required for screen capture in supported browsers</footer>
+</main>
+<script>
+const share=document.querySelector('#share'),stop=document.querySelector('#stop'),video=document.querySelector('#preview'),state=document.querySelector('#state'),dot=document.querySelector('#dot');
+let stream=null;
+function setStatus(text,ok=false){state.textContent=text;dot.classList.toggle('ok',ok)}
+share.addEventListener('click',async()=>{
+ if(!navigator.mediaDevices?.getDisplayMedia){setStatus('Этот браузер не поддерживает показ экрана.');return}
+ try{
+  stream=await navigator.mediaDevices.getDisplayMedia({video:{frameRate:{ideal:30,max:60}},audio:false});
+  video.srcObject=stream;video.classList.remove('hidden');share.disabled=true;stop.disabled=false;
+  setStatus('Экран разрешён · локальный предпросмотр',true);
+  stream.getVideoTracks()[0].addEventListener('ended',cleanup);
+ }catch(e){setStatus(e.name==='NotAllowedError'?'Разрешение не выдано':'Не удалось начать показ экрана');}
+});
+function cleanup(){if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}video.srcObject=null;video.classList.add('hidden');share.disabled=false;stop.disabled=true;setStatus('Показ экрана остановлен')}
+stop.addEventListener('click',cleanup);
+</script></body></html>
