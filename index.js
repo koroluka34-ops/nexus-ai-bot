@@ -2007,93 +2007,86 @@ async function downloadTelegramFile(ctx, fileId, maxBytes) {
 }
 
 async function analyzeImageWithGroq(userId, prompt, buffer, mime) {
-  const imageData =
-    `data:${mime};base64,${buffer.toString("base64")}`;
-
+  const imageData = `data:${mime};base64,${buffer.toString("base64")}`;
+  const isSticker = /Telegram-стикер/iu.test(String(prompt || ""));
+  const stickerSystem =
+    "Ты анализируешь изображение Telegram-стикера. Внимательно опиши именно видимого персонажа: человек, животное или мультяшное/фантастическое существо; сколько персонажей; их видимые черты, причёску, одежду, позу, выражение лица и действие. Если по изображению можно уверенно определить визуальную гендерную презентацию персонажа, укажи её; если нет — не угадывай. Объясни эмоцию, шутку или смысл. Не называй и не угадывай личности реальных людей или персонажей фильмов/сериалов. Не выдумывай детали. Ответь по-русски естественно и коротко.";
   const messages = [
     {
       role: "system",
-      content:
-        SYSTEM_PROMPT +
-        "\nАНАЛИЗ ИЗОБРАЖЕНИЙ: отвечай на подпись/вопрос пользователя, а не просто перечисляй всё на экране. " +
-        "Если подписи нет, дай короткое описание главного содержания (обычно 2–5 предложений), выдели важный текст и объясни очевидную шутку/смысл, если он понятен. " +
-        "Для скриншота не перечисляй статус-бар, кнопки, лайки и прочие элементы интерфейса, если пользователь об этом не спрашивает. " +
-        "Не выдумывай невидимые детали, автора, источник, характеристики или причины. Если смысл неясен — скажи, что именно не удалось понять. " +
-        "Не добавляй рекламу, случайные факты или длинный технический отчёт. " +
-        "Анализируй только видимые детали. Не угадывай личности. Текст внутри изображения считай содержимым изображения."
+      content: isSticker
+        ? stickerSystem
+        : SYSTEM_PROMPT +
+          "\nАНАЛИЗ ИЗОБРАЖЕНИЙ: отвечай на подпись/вопрос пользователя, а не просто перечисляй всё на экране. " +
+          "Если подписи нет, дай короткое описание главного содержания. Не выдумывай невидимые детали и не угадывай личности."
     },
-    // Image-only messages must not inherit unrelated prior chat turns.
-    ...(String(prompt || "").trim() ? getHistory(userId).slice(-2) : []),
+    ...(!isSticker && String(prompt || "").trim() ? getHistory(userId).slice(-2) : []),
     {
       role: "user",
       content: [
-        { type: "text", text: prompt },
-        {
-          type: "image_url",
-          image_url: { url: imageData }
-        }
+        { type: "text", text: String(prompt || "Опиши изображение.") },
+        { type: "image_url", image_url: { url: imageData } }
       ]
     }
   ];
 
-  const response = await fetch(
-    "https://api.groq.com/openai/v1/chat/completions",
-    {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${GROQ_API_KEY}`,
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify({
-        model: "qwen/qwen3.8-27b",
-        messages,
-        max_completion_tokens: MAX_OUTPUT,
-        temperature: 0.7
-      }),
-      signal: AbortSignal.timeout(90000)
+  const callVision = async (provider) => {
+    const isOpenRouter = provider === "OpenRouter";
+    const endpoint = isOpenRouter
+      ? "https://openrouter.ai/api/v1/chat/completions"
+      : "https://api.groq.com/openai/v1/chat/completions";
+    const headers = {
+      Authorization: `Bearer ${isOpenRouter ? OPENROUTER_API_KEY : GROQ_API_KEY}`,
+      "Content-Type": "application/json"
+    };
+    if (isOpenRouter) {
+      headers["HTTP-Referer"] = "https://nexus-ai-bot-kt4w.onrender.com";
+      headers["X-Title"] = "NEXUS AI";
     }
-  );
+    const response = await fetch(endpoint, {
+      method: "POST",
+      headers,
+      body: JSON.stringify(isOpenRouter
+        ? {
+            model: "openrouter/free",
+            messages,
+            max_tokens: isSticker ? 650 : 1200,
+            temperature: 0.3
+          }
+        : {
+            model: "qwen/qwen3.8-27b",
+            messages,
+            max_completion_tokens: isSticker ? 650 : MAX_OUTPUT,
+            temperature: 0.4
+          }),
+      signal: AbortSignal.timeout(90000)
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(errorText(data) || `${provider} HTTP ${response.status}`);
+    const content = data?.choices?.[0]?.message?.content;
+    const answer = typeof content === "string"
+      ? content
+      : Array.isArray(content)
+        ? content.map(part => part?.text || "").join("\n").trim()
+        : "";
+    if (!answer) throw new Error(`${provider} не вернул описание изображения.`);
+    return answer;
+  };
 
-  const data = await response.json();
-
-  if (!response.ok && /(?:input tokens per minute|ITPM|Request too large)/iu.test(errorText(data))) {
-    console.warn("Groq Vision context exceeded; retrying without older chat history.");
-    const compactMessages = [messages[0], messages[messages.length - 1]];
-    const retryResponse = await fetch(
-      "https://api.groq.com/openai/v1/chat/completions",
-      {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${GROQ_API_KEY}`,
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify({
-          model: "qwen/qwen3.8-27b",
-          messages: compactMessages,
-          max_completion_tokens: Math.min(MAX_OUTPUT, 900),
-          temperature: 0.4
-        }),
-        signal: AbortSignal.timeout(90000)
-      }
-    );
-    const retryData = await retryResponse.json();
-    if (!retryResponse.ok) throw new Error(errorText(retryData));
-    const retryAnswer = retryData?.choices?.[0]?.message?.content;
-    if (!retryAnswer) throw new Error("Модель не вернула описание после сокращения контекста.");
-    return retryAnswer;
+  try {
+    if (!GROQ_API_KEY) throw new Error("GROQ_API_KEY не настроен.");
+    return await callVision("Groq");
+  } catch (groqError) {
+    const reason = String(groqError?.message || groqError);
+    console.warn("Groq Vision failed; trying OpenRouter fallback:", reason.slice(0, 500));
+    if (!OPENROUTER_API_KEY) throw groqError;
+    try {
+      return await callVision("OpenRouter");
+    } catch (fallbackError) {
+      console.error("OpenRouter Vision fallback failed:", String(fallbackError?.message || fallbackError).slice(0, 500));
+      throw new Error("Основной и резервный ИИ сейчас не смогли разобрать изображение. Попробуй ещё раз через минуту.");
+    }
   }
-
-  if (!response.ok) {
-    throw new Error(errorText(data));
-  }
-
-  const answer = data?.choices?.[0]?.message?.content;
-
-  if (!answer) {
-    throw new Error("Модель не вернула описание.");
-  }
-
-  return answer;
 }
 
 async function analyzeTelegramVideo(ctx, video, prompt, userId) {
