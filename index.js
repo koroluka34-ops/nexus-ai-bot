@@ -4066,47 +4066,61 @@ bot.command("convert", async ctx => {
 bot.command("enhance", async ctx => {
   const userId = ctx.from.id;
   const photo = ctx.message.reply_to_message?.photo?.at(-1);
-  if (!photo) {
-    await ctx.reply("🖼 Чтобы улучшить фото, ответь командой /enhance на фотографию.");
-    return;
-  }
-  if (!ffmpegPath) {
-    await ctx.reply("❌ FFmpeg недоступен на сервере.");
-    return;
-  }
-  if (busyUsers.has(userId)) {
-    await ctx.reply("⏳ Подожди предыдущую задачу.");
-    return;
-  }
+  if (!photo) return ctx.reply("🖼 Ответь командой /enhance на фотографию.");
+  if (!POLLINATIONS_API_KEY) return ctx.reply("❌ Для AI-восстановления фото нужен POLLINATIONS_API_KEY в настройках Render. Обычный фильтр не сможет восстановить потерянные детали.");
+  if (busyUsers.has(userId)) return ctx.reply("⏳ Подожди предыдущую задачу.");
+  const quota = await consumeQuota(userId, "image");
+  if (!quota.ok) return ctx.reply(quota.storageError ? "❌ Не удалось сохранить лимит в Cloudflare KV." : "⛔ Дневной лимит обработки изображений исчерпан. Проверь /premium");
   busyUsers.add(userId);
-  const status = await ctx.reply("✨ Улучшаю резкость, освещение и размер фото...");
-  let input;
-  let output;
+  const status = await ctx.reply("✨ AI восстанавливает фотографию: резкость, детали и качество. Это может занять до нескольких минут...");
   try {
-    const buffer = await downloadTelegramFile(ctx, photo.file_id, MAX_IMAGE_BYTES);
-    input = await mediaTempPath("img");
-    output = await mediaTempPath("jpg");
-    await fs.writeFile(input, buffer);
-    await runFfmpeg([
-      "-y", "-i", input,
-      "-vf",
-      "scale=iw*2:ih*2:flags=lanczos,eq=contrast=1.08:saturation=1.05:brightness=0.015,unsharp=5:5:0.8:3:3:0.4",
-      "-frames:v", "1", "-q:v", "3", output
-    ]);
-    const result = await fs.readFile(output);
+    const source = await downloadTelegramFile(ctx, photo.file_id, MAX_IMAGE_BYTES);
+    const form = new FormData();
+    form.append("image", new Blob([source], { type: "image/jpeg" }), "source.jpg");
+    form.append("prompt", [
+      "Restore and enhance this exact photograph. Reduce blur, motion softness, compression artifacts and image noise; improve sharpness, lighting, natural colors and fine details; upscale cleanly.",
+      "Preserve the original people, identity, pose, clothing, objects, framing and scene. Keep the result faithful to visible information in the source.",
+      "Do not invent, uncover, infer or reconstruct details hidden by blur, censoring, clothing, cropping or obstruction. Do not alter nudity or sexual content; if content cannot be processed, reject it safely.",
+      "Return one natural-looking restored photograph, not a collage, comparison, illustration or text."
+    ].join(" "));
+    form.append("model", "kontext");
+    form.append("size", "1024x1024");
+    const response = await fetch("https://gen.pollinations.ai/v1/images/edits", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + POLLINATIONS_API_KEY },
+      body: form,
+      signal: AbortSignal.timeout(180000)
+    });
+    if (!response.ok) throw new Error("AI-провайдер HTTP " + response.status + ": " + (await response.text()).slice(0, 500));
+    const type = String(response.headers.get("content-type") || "").toLowerCase();
+    let result;
+    if (type.startsWith("image/")) {
+      result = Buffer.from(await response.arrayBuffer());
+    } else {
+      const data = await response.json();
+      const encoded = data?.data?.[0]?.b64_json || data?.b64_json;
+      if (encoded) result = Buffer.from(encoded, "base64");
+      else if (data?.data?.[0]?.url || data?.url) {
+        const resultUrl = new URL(data.data?.[0]?.url || data.url);
+        if (resultUrl.protocol !== "https:") throw new Error("Провайдер вернул небезопасную ссылку.");
+        const imageResponse = await fetch(resultUrl, { signal: AbortSignal.timeout(90000) });
+        if (!imageResponse.ok) throw new Error("Не удалось скачать обработанное фото.");
+        result = Buffer.from(await imageResponse.arrayBuffer());
+      }
+    }
+    if (!result || !isImageBuffer(result) || result.length > 18 * 1024 * 1024) throw new Error("AI-провайдер не вернул корректное изображение.");
     await ctx.api.deleteMessage(ctx.chat.id, status.message_id).catch(() => {});
     await ctx.replyWithPhoto(
-      new InputFile(result, "nexus-enhanced.jpg"),
-      { caption: "✨ Готово! Фото увеличено в 2 раза и обработано: резкость, контраст и освещение.\n\nЭто бесплатная фильтровая обработка, не AI-реставрация." }
+      new InputFile(result, "nexus-ai-restored.jpg"),
+      { caption: "✨ NEXUS AI: фотография обработана. Резкость и детали улучшены насколько это возможно по исходнику. ИИ может неточно восстановить утраченные детали." }
     );
   } catch (error) {
+    await refundQuota(userId, "image");
     await ctx.api.editMessageText(
       ctx.chat.id, status.message_id,
-      "❌ Не удалось улучшить фото: " + String(error.message).slice(0, 1400)
+      "❌ Не удалось восстановить фото: " + String(error.message).slice(0, 1200)
     ).catch(() => {});
   } finally {
-    if (input) await fs.unlink(input).catch(() => {});
-    if (output) await fs.unlink(output).catch(() => {});
     busyUsers.delete(userId);
   }
 });
