@@ -1635,8 +1635,10 @@ async function askAI(userId, question, searchMode = false, options = {}) {
     {
       role: "user",
       content: searchMode
-        ? "Выполни реальный веб-поиск и ответь по найденным результатам. Если просят найти товар — покажи конкретные товары и прямые ссылки, не инструкцию по поиску. Если не нашёл, попробуй другую формулировку; затем честно сообщи об отсутствии подтверждённых результатов. Краткий запрос — краткий ответ: до 3 пунктов, без лишнего вступления и общих советов. Запрос: " + question
-        : question
+        ? "Выполни реальный веб-поиск и ответь по найденным результатам. Если просят найти товар — покажи конкретные товары и прямые ссылки, не инструкцию по поиску. Если не нашёл, попробуй другую формулировку; затем честно сообщи об отсутствии подтверждённых результатов. Краткий запрос — краткий ответ: до 3 пунктов, без лишнего вступления и общих советов. Запрос: " + (options.replyContext ? options.replyContext + "\\n\\nТЕКУЩИЙ ЗАПРОС: " + question : question)
+        : (options.replyContext
+          ? "ПОЛЬЗОВАТЕЛЬ ОТВЕТИЛ НА КОНКРЕТНОЕ СООБЩЕНИЕ. СНАЧАЛА УЧТИ ЕГО, А НЕ ПРОСТО ПОСЛЕДНЮЮ ТЕМУ ИСТОРИИ.\\n" + options.replyContext + "\\n\\nТЕКУЩЕЕ СООБЩЕНИЕ ПОЛЬЗОВАТЕЛЯ: " + question + "\\nЕсли вопрос относится к процитированному сообщению, отвечай именно на него. Не путай его с последним сообщением в общей истории."
+          : question)
     }
   ];
 
@@ -6535,13 +6537,27 @@ bot.on("message:text", async ctx => {
   try {
     const groupChat = ctx.chat.type === "group" || ctx.chat.type === "supergroup";
     const sharedGroupMode = groupChat && await isGroupModeEnabled(ctx.chat.id);
+    // Telegram reply metadata points to the exact message the user is answering.
+    // Prefer this quoted target over whichever topic happens to be last in chat history.
+    const repliedMessage = ctx.message.reply_to_message;
+    const repliedText = String(repliedMessage?.text || repliedMessage?.caption || "").trim();
+    const repliedSender = repliedMessage?.from
+      ? [repliedMessage.from.first_name, repliedMessage.from.last_name].filter(Boolean).join(" ")
+      : "NEXUS / сообщение без имени автора";
+    const replyContext = repliedMessage && repliedText
+      ? "ЦЕЛЕВОЕ СООБЩЕНИЕ (автор: " + repliedSender + "):\\n«" + repliedText.slice(0, 3500) + "»"
+      : "";
+    const askOptions = {
+      ...(sharedGroupMode
+        ? { historyKey: "group:" + ctx.chat.id, includePersonalMemory: false }
+        : {}),
+      ...(replyContext ? { replyContext } : {})
+    };
     const result = await askAI(
       userId,
       addressedQuestion,
       searchMode,
-      sharedGroupMode
-        ? { historyKey: "group:" + ctx.chat.id, includePersonalMemory: false }
-        : {}
+      askOptions
     );
 
     await ctx.api.deleteMessage(
