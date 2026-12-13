@@ -921,14 +921,30 @@ async function loadHistory(historyKey) {
     return getHistory(key);
   }
 
-  const stored = await readKvJson(historyStorageKey(key), null);
-  if (Array.isArray(stored)) {
-    histories.set(key, stored
-      .filter(item => item && ["user", "assistant"].includes(item.role) && typeof item.content === "string")
-      .slice(-MAX_HISTORY * 2));
+  try {
+    const response = await fetch(kvValueUrl(historyStorageKey(key)), {
+      headers: { Authorization: `Bearer ${CLOUDFLARE_API_TOKEN}` },
+      signal: AbortSignal.timeout(8000)
+    });
+    if (response.status === 404) {
+      histories.set(key, []);
+      historyLoads.add(key);
+      return getHistory(key);
+    }
+    if (!response.ok) throw new Error("KV history HTTP " + response.status);
+
+    const stored = await response.json();
+    histories.set(key, Array.isArray(stored)
+      ? stored
+          .filter(item => item && ["user", "assistant"].includes(item.role) && typeof item.content === "string")
+          .slice(-MAX_HISTORY * 2)
+      : []);
     historyLoads.add(key);
+    return getHistory(key);
+  } catch (error) {
+    console.error("KV HISTORY LOAD:", error.message);
+    throw new Error("Не удалось загрузить сохранённую историю. Попробуй ещё раз — старые сообщения не будут перезаписаны.");
   }
-  return getHistory(key);
 }
 
 async function saveHistory(historyKey) {
