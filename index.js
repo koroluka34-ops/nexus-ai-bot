@@ -204,6 +204,7 @@ const MAX_DOCUMENT_BYTES = 18 * 1024 * 1024;
 const MAX_MEMORY_CHARS = 8000;
 
 const histories = new Map();
+const historyLoads = new Set();
 const numberStreams = new Map(); // userId -> next integer
 const longMemory = new Map();
 const groupModes = new Map();
@@ -907,6 +908,43 @@ function addHistory(userId, role, content) {
   }
 }
 
+function historyStorageKey(historyKey) {
+  return "nexus:chat-history:" + String(historyKey);
+}
+
+async function loadHistory(historyKey) {
+  const key = String(historyKey);
+  if (historyLoads.has(key)) return getHistory(key);
+
+  if (!kvConfigured()) {
+    historyLoads.add(key);
+    return getHistory(key);
+  }
+
+  const stored = await readKvJson(historyStorageKey(key), null);
+  if (Array.isArray(stored)) {
+    histories.set(key, stored
+      .filter(item => item && ["user", "assistant"].includes(item.role) && typeof item.content === "string")
+      .slice(-MAX_HISTORY * 2));
+    historyLoads.add(key);
+  }
+  return getHistory(key);
+}
+
+async function saveHistory(historyKey) {
+  const key = String(historyKey);
+  if (!kvConfigured()) return false;
+  return writeKvJson(historyStorageKey(key), getHistory(key).slice(-MAX_HISTORY * 2));
+}
+
+async function clearHistory(historyKey) {
+  const key = String(historyKey);
+  histories.delete(key);
+  historyLoads.add(key);
+  if (!kvConfigured()) return false;
+  return writeKvJson(historyStorageKey(key), []);
+}
+
 // ======================================================
 // HELPERS
 // ======================================================
@@ -1580,6 +1618,7 @@ async function callProviderWithRetry(providerName, operation, maxAttempts = 2) {
 async function askAI(userId, question, searchMode = false, options = {}) {
   const memory = await loadMemory(userId);
   const historyKey = options.historyKey || userId;
+  await loadHistory(historyKey);
   const includePersonalMemory = options.includePersonalMemory !== false;
 
   const knowledgeText = (memory.knowledgeBase || [])
@@ -1692,8 +1731,11 @@ async function askAI(userId, question, searchMode = false, options = {}) {
     result.answer = "Если зарабатывать каждый день по 2–3 тысячи грн, то за 90 дней (примерно 3 месяца) получится 180 000–270 000 грн.";
   }
 
-  addHistory(historyKey, "user", question);
+  addHistory(historyKey, "user", options.replyContext
+    ? options.replyContext + "\n\nТЕКУЩЕЕ СООБЩЕНИЕ ПОЛЬЗОВАТЕЛЯ: " + question
+    : question);
   addHistory(historyKey, "assistant", result.answer);
+  await saveHistory(historyKey);
 
   return result;
 }
@@ -3751,7 +3793,7 @@ setInterval(() => {
 }, 30000).unref?.();
 
 bot.command("forget", async ctx => {
-  histories.delete(ctx.from.id);
+  await clearHistory(ctx.from.id);
   voiceUsers.delete(ctx.from.id);
 
   const deleted = await deleteLongTermMemory(ctx.from.id);
@@ -5163,7 +5205,7 @@ bot.command("groupmode", async ctx => {
   }
   const enabled = value === "on";
   const saved = await setGroupMode(ctx.chat.id, enabled);
-  if (!enabled) histories.delete("group:" + ctx.chat.id);
+  if (!enabled) await clearHistory("group:" + ctx.chat.id);
   await ctx.reply(
     (enabled ? "👥 Общий режим ИИ включён." : "👤 Общий режим ИИ выключен.") +
     (saved ? "\nНастройка сохранена." : "\n⚠️ Не удалось сохранить настройку в KV; после перезапуска она может сброситься.") +
@@ -5306,8 +5348,8 @@ bot.command("commands", async ctx => {
   await ctx.reply("📚 <b>КАТАЛОГ NEXUS AI</b>\\n\\nВыбери раздел, затем нужную функцию. В карточке функции будут описание, пример и кнопка копирования команды.", { parse_mode: "HTML", reply_markup: catalogHomeKeyboard() });
 });
 bot.command("reset", async ctx => {
-  histories.delete(ctx.from.id);
-  if (ctx.chat.type === "group" || ctx.chat.type === "supergroup") histories.delete("group:" + ctx.chat.id);
+  await clearHistory(ctx.from.id);
+  if (ctx.chat.type === "group" || ctx.chat.type === "supergroup") await clearHistory("group:" + ctx.chat.id);
   searchUsers.delete(ctx.from.id);
   imagePendingUsers.delete(ctx.from.id);
 
@@ -5663,7 +5705,7 @@ bot.callbackQuery("menu_features", async ctx => {
 });
 
 bot.callbackQuery("menu_reset", async ctx => {
-  histories.delete(ctx.from.id);
+  await clearHistory(ctx.from.id);
 
   await ctx.answerCallbackQuery({
     text: "История очищена"
