@@ -161,6 +161,60 @@ async function saveProjectBranch(jobId, project) {
   };
 }
 
+const CF_ACCOUNT = process.env.CLOUDFLARE_ACCOUNT_ID || "";
+const CF_TOKEN = process.env.CLOUDFLARE_API_TOKEN || "";
+const CF_NAMESPACE = process.env.CLOUDFLARE_KV_NAMESPACE_ID || "";
+
+function projectStateUrl(userId) {
+  return "https://api.cloudflare.com/client/v4/accounts/" + CF_ACCOUNT +
+    "/storage/kv/namespaces/" + CF_NAMESPACE + "/values/" +
+    encodeURIComponent("nexus:last-project:" + userId);
+}
+async function saveLastProject(userId, state) {
+  if (!CF_ACCOUNT || !CF_TOKEN || !CF_NAMESPACE) return false;
+  try {
+    const response = await fetch(projectStateUrl(userId), {
+      method: "PUT", headers: { Authorization: "Bearer " + CF_TOKEN, "Content-Type": "application/json" },
+      body: JSON.stringify(state), signal: AbortSignal.timeout(10000)
+    });
+    return response.ok;
+  } catch (error) { console.error("NEXUS LAST PROJECT SAVE:", error.message); return false; }
+}
+async function loadLastProject(userId) {
+  if (!CF_ACCOUNT || !CF_TOKEN || !CF_NAMESPACE) return null;
+  try {
+    const response = await fetch(projectStateUrl(userId), {
+      headers: { Authorization: "Bearer " + CF_TOKEN }, signal: AbortSignal.timeout(8000)
+    });
+    if (response.status === 404 || !response.ok) return null;
+    const value = await response.json();
+    return value && typeof value === "object" ? value : null;
+  } catch (error) { console.error("NEXUS LAST PROJECT LOAD:", error.message); return null; }
+}
+async function handleProjectFollowup(ctx) {
+  const text = String(ctx.message?.text || "").trim();
+  if (!text || text.startsWith("/")) return false;
+  if (!/(?:где\s+(?:мой\s+)?бот|ссылк|бот\s+где|где\s+проект|покажи\s+(?:проект|файлы)|как\s+запуст|он\s+готов|дай\s+(?:ссылку|адрес))/iu.test(text)) return false;
+  const state = await loadLastProject(String(ctx.from?.id || ""));
+  const repliedText = String(ctx.message?.reply_to_message?.text || ctx.message?.reply_to_message?.caption || "");
+  const replyUrl = repliedText.match(/https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/tree\/[\w./-]+/i)?.[0];
+  if (!state && !replyUrl) return false;
+  const url = state?.sourceUrl || replyUrl;
+  const response = [
+    "📦 " + (state?.title || "Твой последний проект"),
+    "Тип: " + (state?.kind || "Telegram-бот"),
+    url ? "📂 Исходный код: " + url : "",
+    "",
+    state?.status === "deployed"
+      ? "Проект развёрнут. Ссылка на работающего бота: " + String(state.botUrl || "пока не сохранена")
+      : "Сам Telegram-бот ещё НЕ запущен. Сейчас есть только исходный код. Поэтому ссылки t.me пока нет.",
+    "",
+    "Чтобы бот появился в Telegram, создай его через @BotFather, добавь BOT_TOKEN в отдельный сервис и запусти. Не отправляй токен в чат."
+  ].filter(Boolean).join("\n");
+  await ctx.reply(response, { link_preview_options: { is_disabled: true } });
+  return true;
+}
+
 async function handleGameStudioRequest(ctx, prompt) {
   if (!isProjectCreationRequest(prompt)) return false;
   const userId = String(ctx.from?.id || "");
@@ -189,6 +243,7 @@ async function handleGameStudioRequest(ctx, prompt) {
       await ctx.api.editMessageText(ctx.chat.id, status.message_id,
         "🛠 " + project.title + "\\n2/3 — сохраняю " + Object.keys(project.files).length + " файлов в отдельную GitHub-ветку…");
       const saved = await saveProjectBranch(jobId, project);
+      await saveLastProject(userId, { title: project.title, kind: project.kind, summary: project.summary, sourceUrl: saved.url, branch: saved.branch, jobId, status: "source_saved", botUrl: null, createdAt: Date.now() });
       const message =
         "✅ ПРОЕКТ СОЗДАН: " + project.title + "\\n\\n" +
         "Тип: " + project.kind + "\\n" +
@@ -213,4 +268,4 @@ async function handleGameStudioRequest(ctx, prompt) {
   return true;
 }
 
-module.exports = { handleGameStudioRequest, isProjectCreationRequest };
+module.exports = { handleGameStudioRequest, isProjectCreationRequest, handleProjectFollowup };
