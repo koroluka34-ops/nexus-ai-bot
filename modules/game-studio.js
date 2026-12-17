@@ -80,18 +80,28 @@ async function generateProject(prompt, jobId) {
     "Keep files reasonably concise and internally consistent. Include tests or a basic validation script when practical.",
     "Return 3 to 20 useful files. Keep total response under 12000 tokens. If request is underspecified, choose sensible defaults and state them in README."
   ].join("\n");
+  const android3D = kind.startsWith("Android 3D game");
+  const effectiveSystem = android3D ? [
+    "You are NEXUS CODE STUDIO. Return ONLY valid JSON: {\\"title\\":string,\\"kind\\":string,\\"summary\\":string,\\"run\\":string,\\"files\\":{\\"relative/path\\":\\"complete source\\"}}.",
+    "Build a compact, genuinely playable native Android 3D RPG in Kotlin, Gradle and OpenGL ES 2.0/3.0. Never create a website or HTML files.",
+    "Required files: settings.gradle, build.gradle, gradle.properties, app/build.gradle, app/src/main/AndroidManifest.xml, app/src/main/java/.../MainActivity.kt, server/package.json, server/server.js, README.md. Keep the entire response compact; at most 9 files and no huge comments/assets.",
+    "The Android app must use GLSurfaceView and an actual perspective OpenGL renderer with depth buffer, shaders, mesh geometry, textured terrain/props/player/NPCs, touch movement/actions, collisions, combat, simple quests, inventory, pause and local save/load. Generate small procedural Bitmap textures and upload with glTexImage2D. No cube-only scene, flat grid or menu-only demo.",
+    "Include offline play that works without network and online mode using the included Node.js WebSocket server, room joining, player state sync and remote-player rendering. Offline must work if server is unavailable.",
+    "Use stable, mutually compatible Gradle plugin/dependency versions and AndroidX settings. Include internet permission. Server listens on 0.0.0.0 and process.env.PORT.",
+    "No placeholders or TODOs for core mechanics. README must honestly list implemented features and build/run steps. Do not claim APK built. No secrets, binaries, base64, external asset downloads or paths containing '..'."
+  ].join("\\n") : system;
   const messages = [
-    { role: "system", content: system },
-    { role: "user", content: "Create the complete source project. Job ID: " + jobId + "\\nUser request:\\n" + prompt }
+    { role: "system", content: effectiveSystem },
+    { role: "user", content: "Create the complete source project. Job ID: " + jobId + "\\nUser request:\\n" + prompt.slice(0, 3000) }
   ];
   async function requestGeneration(useJsonMode, retry = false) {
     const compactRules = retry
-      ? "\\nCOMPACT RETRY: Previous output was truncated. Return a SMALLER complete project: maximum 4-6 files, concise files, no long comments, no embedded base64/assets, no huge HTML/CSS. Keep every file complete. JSON must close correctly. For websites prefer index.html, style.css, script.js, README.md. For Android include only essential Gradle/manifest/source files. For online games include minimal working server and client integration. Never use placeholders for core requested features."
+      ? "\\nCOMPACT RETRY: Previous output was truncated. Return a SMALLER complete project: maximum 8 files, concise files, no long comments, no embedded base64/assets, no huge HTML/CSS. Keep every file complete. JSON must close correctly. For websites prefer index.html, style.css, script.js, README.md. For Android include only the required compact Gradle/manifest/Kotlin/server files (maximum 9 total). For online games include minimal working server and client integration. Never use placeholders for core requested features."
       : "";
     const payload = {
       model: MODEL,
       temperature: retry ? 0.1 : 0.2,
-      max_tokens: retry ? 7500 : 12000,
+      max_tokens: retry ? 5200 : 5200,
       messages: [
         { role: "system", content: system + compactRules + (useJsonMode ? "" : "\\nIMPORTANT: Output ONLY one valid JSON object. No markdown fences or explanations.") },
         messages[1]
