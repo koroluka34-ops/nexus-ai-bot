@@ -61,6 +61,26 @@ bot.use(async (ctx, next) => {
   await next();
 });
 
+// Официальный магазин цифровых товаров: оплата проходит только на сайтах правообладателей.
+bot.command("shop", async ctx => {
+  const keyboard = new InlineKeyboard()
+    .url("🟩 Купить Robux на Roblox", "https://www.roblox.com/upgrades/robux")
+    .row()
+    .url("🎁 Подарочные карты Roblox", "https://www.roblox.com/giftcard/")
+    .row()
+    .url("⛏️ Купить Minecraft Java + Bedrock", "https://www.minecraft.net/en-us/store/minecraft-java-bedrock-edition-pc");
+
+  await ctx.reply(
+    "🛒 NEXUS GAME STORE\\n\\n" +
+    "🟩 ROBUX\\n" +
+    "Открой официальный магазин Roblox, войди в нужный аккаунт и выбери пакет Robux.\\n\\n" +
+    "⛏️ MINECRAFT\\n" +
+    "Официальная лицензия Minecraft Java & Bedrock для PC. Выбери издание и заверши покупку в Microsoft/Minecraft Store.\\n\\n" +
+    "🔒 Безопасность: NEXUS не просит пароль, коды входа или данные банковской карты. Оплата и вход выполняются только на официальных страницах. Цены и доступность зависят от региона.",
+    { reply_markup: keyboard, link_preview_options: { is_disabled: true } }
+  );
+});
+
 bot.command("code", async ctx => {
   const prompt = String(ctx.match || "").trim();
   if (!prompt) {
