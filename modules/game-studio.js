@@ -315,14 +315,11 @@ async function deployGeneratedProject(project, saved, jobId) {
   for (const [name, value] of Object.entries(project.files)) {
     if (name.startsWith("server/")) serverFiles[name.slice(7)] = value;
   }
-  const isAndroidProject = /android|kotlin/i.test(project.kind);
   const launchProject = Object.keys(serverFiles).length ? { ...project, files: serverFiles } : project;
   const launch = ensureRunnableWebProject(launchProject);
   if (!launch) return {
     status: "source_only",
-    message: isAndroidProject
-      ? "Android APK отправлен на автоматическую сборку GitHub Actions. Для онлайн-режима нужен каталог server/ с Node.js backend."
-      : "Этот тип проекта пока не поддерживает автоматический запуск. Исходники сохранены."
+    message: "Этот тип проекта пока не поддерживает автоматический запуск. Исходники сохранены."
   };
   const service=await renderApi("/services",{
     method:"POST",
