@@ -150,7 +150,7 @@ bot.use(async (ctx, next) => {
 });
 async function sendShopInvoice(ctx, sku, price, robloxUsername) {
   const product = SHOP_PRODUCTS[sku];
-  const payload = ["nexus-shop", sku, String(ctx.from.id), crypto.randomBytes(8).toString("hex")].join(":");
+  const payload = ["nexus-shop", sku, String(ctx.from.id), crypto.randomBytes(6).toString("hex"), robloxUsername || "-"].join(":");
   const label = product.title + (robloxUsername ? " · @" + robloxUsername : "");
   await ctx.api.sendInvoice(ctx.chat.id, product.title, "Заказ NEXUS Game Store. После оплаты администратор свяжется для обработки заказа.", payload, "XTR", [{ label, amount: price }]);
 }
@@ -4886,8 +4886,9 @@ bot.on("pre_checkout_query", async ctx => {
     const sku = parts[1];
     const catalog = await getShopCatalog();
     const price = Number(catalog[sku]);
-    const valid = parts.length === 4 && Boolean(SHOP_PRODUCTS[sku]) &&
-      parts[2] === String(query.from.id) && Number.isSafeInteger(price) &&
+    const valid = parts.length === 5 && Boolean(SHOP_PRODUCTS[sku]) &&
+      parts[2] === String(query.from.id) &&
+      (SHOP_PRODUCTS[sku].kind === "robux" ? /^[A-Za-z0-9_]{3,20}$/.test(parts[4]) : parts[4] === "-") && Number.isSafeInteger(price) &&
       price > 0 && query.currency === "XTR" && query.total_amount === price;
     await ctx.answerPreCheckoutQuery(valid, valid ? undefined : "Счёт недействителен. Открой /shop и создай новый.");
     return;
@@ -4912,7 +4913,8 @@ bot.on("message:successful_payment", async ctx => {
     const product = SHOP_PRODUCTS[sku];
     const catalog = await getShopCatalog();
     const price = Number(catalog[sku]);
-    if (!product || parts.length !== 4 || parts[2] !== String(ctx.from.id) ||
+    if (!product || parts.length !== 5 || parts[2] !== String(ctx.from.id) ||
+        (product.kind === "robux" ? !/^[A-Za-z0-9_]{3,20}$/.test(parts[4]) : parts[4] !== "-") ||
         payment.currency !== "XTR" || payment.total_amount !== price) {
       console.error("NEXUS SHOP PAYMENT: invalid payload", ctx.from.id);
       return ctx.reply("⚠️ Telegram подтвердил платёж, но данные заказа не совпали. Напиши /paysupport и не оплачивай повторно.");
@@ -4924,7 +4926,7 @@ bot.on("message:successful_payment", async ctx => {
     const order = {
       id: parts[3], sku, title: product.title, userId: ctx.from.id,
       username: ctx.from.username || "", firstName: ctx.from.first_name || "",
-      robloxUsername: product.kind === "robux" ? "уточнить у покупателя в переписке" : null,
+      robloxUsername: product.kind === "robux" ? parts[4] : null,
       amount: price, currency: "XTR", chargeId: payment.telegram_payment_charge_id,
       createdAt: new Date().toISOString(), status: "paid_pending_manual_fulfillment"
     };
@@ -4938,7 +4940,7 @@ bot.on("message:successful_payment", async ctx => {
       await ctx.api.sendMessage(PREMIUM_ADMIN_ID,
         "🛒 НОВЫЙ ОПЛАЧЕННЫЙ ЗАКАЗ NEXUS\\nТовар: " + product.title +
         "\\nСумма: " + price + " ⭐\\nПокупатель: " + (ctx.from.username ? "@" + ctx.from.username : ctx.from.first_name || "без username") +
-        "\\nTelegram ID: " + ctx.from.id + "\\nRoblox username: покупатель должен прислать отдельно (если Robux)" +
+        "\\nTelegram ID: " + ctx.from.id + "\\nRoblox username: " + (order.robloxUsername || "не требуется") +
         "\\nCharge ID: " + payment.telegram_payment_charge_id
       ).catch(error => console.error("Shop admin notification:", error.message));
     }
