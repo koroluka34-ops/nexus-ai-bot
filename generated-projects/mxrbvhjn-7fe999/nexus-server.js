@@ -1,0 +1,5 @@
+"use strict";
+const http=require("http"),fs=require("fs"),path=require("path");
+const root=__dirname,port=Number(process.env.PORT||10000);
+const types={".html":"text/html; charset=utf-8",".css":"text/css; charset=utf-8",".js":"text/javascript; charset=utf-8",".json":"application/json",".png":"image/png",".jpg":"image/jpeg",".svg":"image/svg+xml",".ico":"image/x-icon"};
+http.createServer((req,res)=>{let pathname=decodeURIComponent((req.url||"/").split("?")[0]);if(pathname==="/")pathname="/index.html";const target=path.resolve(root,"."+pathname);if(!target.startsWith(root+path.sep)&&target!==path.join(root,"index.html")){res.writeHead(403);return res.end("Forbidden");}fs.readFile(target,(err,data)=>{if(err){res.writeHead(404);return res.end("Not found");}res.writeHead(200,{"Content-Type":types[path.extname(target)]||"application/octet-stream"});res.end(data);});}).listen(port,"0.0.0.0",()=>console.log("NEXUS web app listening on "+port));
