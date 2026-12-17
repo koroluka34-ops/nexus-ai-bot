@@ -113,6 +113,19 @@ bot.command("shopprices", async ctx => {
   const catalog = await getShopCatalog();
   await ctx.reply("🛠 ЦЕНЫ NEXUS GAME STORE\\n" + Object.entries(SHOP_PRODUCTS).map(([sku,p]) => p.title + ": " + (catalog[sku] ? catalog[sku] + " ⭐" : "не задана")).join("\\n") + "\\n\\nЗадать: /shopprice robux400 50");
 });
+bot.command("shoporders", async ctx => {
+  if (!await isNexusAdmin(ctx.from.id)) return ctx.reply("⛔ Только администратор.");
+  const orders = await readKvJson(SHOP_ORDERS_KEY, []);
+  if (!orders.length) return ctx.reply("Заказов пока нет.");
+  const lines = orders.slice(-15).reverse().map(order =>
+    "🧾 " + order.title + " — " + order.amount + " ⭐\\n" +
+    "ID: " + order.id + " · Telegram: " + order.userId +
+    (order.username ? " · @" + order.username : "") +
+    (order.robloxUsername ? "\\nRoblox: " + order.robloxUsername : "") +
+    "\\nСтатус: " + order.status
+  );
+  await ctx.reply("🛒 ПОСЛЕДНИЕ ЗАКАЗЫ NEXUS\\n\\n" + lines.join("\\n\\n"));
+});
 bot.callbackQuery(/^shop_buy_(robux400|robux800|robux1700|robux4500|minecraftpc)$/, async ctx => {
   const sku = ctx.match[1];
   const product = SHOP_PRODUCTS[sku];
@@ -6939,6 +6952,7 @@ async function start() {
   const commonCommands = [
     { command: "start", description: "Запустить бота и открыть приветствие" },
     { command: "code", description: "Создать игру, приложение, сайт или бота" },
+    { command: "shop", description: "Открыть магазин Robux и Minecraft" },
     { command: "proactive", description: "Статус самостоятельных сообщений NEXUS" },
     { command: "proactive_on", description: "Разрешить NEXUS первым начинать диалог" },
     { command: "proactive_off", description: "Запретить NEXUS первым писать" },
