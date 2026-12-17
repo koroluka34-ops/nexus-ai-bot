@@ -76,19 +76,19 @@ async function generateProject(prompt, jobId) {
     { role: "user", content: "Create the complete source project. Job ID: " + jobId + "\\nUser request:\\n" + prompt }
   ];
   async function requestGeneration(useJsonMode, retry = false) {
+    const compactRules = retry
+      ? "\\nCOMPACT RETRY: Previous output was truncated. Return a SMALLER complete project: maximum 4-6 files, concise files, no long comments, no embedded base64/assets, no huge HTML/CSS. Keep every file complete. JSON must close correctly. For websites prefer index.html, style.css, script.js, README.md. For Android include only essential Gradle/manifest/source files. For online games include minimal working server and client integration. Never use placeholders for core requested features."
+      : "";
     const payload = {
       model: MODEL,
       temperature: retry ? 0.1 : 0.2,
-      max_tokens: 12000,
-      messages
+      max_tokens: retry ? 7500 : 12000,
+      messages: [
+        { role: "system", content: system + compactRules + (useJsonMode ? "" : "\\nIMPORTANT: Output ONLY one valid JSON object. No markdown fences or explanations.") },
+        messages[1]
+      ]
     };
     if (useJsonMode) payload.response_format = { type: "json_object" };
-    else {
-      payload.messages = [
-        { role: "system", content: system + "\\nIMPORTANT: Output ONLY one valid JSON object. No markdown fences, no explanations, no text before or after JSON." },
-        messages[1]
-      ];
-    }
     const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
       method: "POST",
       headers: { Authorization: "Bearer " + GROQ_API_KEY, "Content-Type": "application/json" },
@@ -102,21 +102,31 @@ async function generateProject(prompt, jobId) {
     }
     return data.choices?.[0]?.message?.content || "";
   }
-  let raw;
+  function parseProjectJson(rawText) {
+    const cleaned = String(rawText || "").replace(/^\\uFEFF/, "").replace(/^\\s*```(?:json)?\\s*/i, "").replace(/\\s*```\\s*$/, "");
+    try { return JSON.parse(cleaned); } catch {}
+    const first = cleaned.indexOf("{");
+    const last = cleaned.lastIndexOf("}");
+    if (first >= 0 && last > first) {
+      try { return JSON.parse(cleaned.slice(first, last + 1)); } catch {}
+    }
+    return null;
+  }
+  let raw = "";
+  let parsed = null;
   try {
     raw = await requestGeneration(true, false);
+    parsed = parseProjectJson(raw);
   } catch (firstError) {
     console.error("NEXUS GROQ JSON MODE RETRY:", firstError.message);
-    raw = await requestGeneration(false, true);
   }
-  let parsed;
-  try { parsed = JSON.parse(raw); }
-  catch {
-    const cleaned = raw.replace(/^﻿/, "").replace(/^\s*```(?:json)?\s*/i, "").replace(/\s*```\s*$/, "");
-    const match = cleaned.match(/\{[\s\S]*\}/);
-    if (!match) throw new Error("Groq не вернул JSON даже после повторной попытки: " + cleaned.slice(0, 500));
-    try { parsed = JSON.parse(match[0]); }
-    catch { throw new Error("Groq вернул повреждённый JSON после повторной попытки: " + match[0].slice(0, 500)); }
+  if (!parsed || !parsed.files || typeof parsed.files !== "object") {
+    console.warn("NEXUS GROQ: first response invalid/truncated; requesting compact complete project.");
+    raw = await requestGeneration(false, true);
+    parsed = parseProjectJson(raw);
+  }
+  if (!parsed || !parsed.files || typeof parsed.files !== "object") {
+    throw new Error("Groq дважды вернул неполный или повреждённый JSON. Повторная компактная генерация тоже не завершилась.");
   }
   if (!parsed.files || typeof parsed.files !== "object") throw new Error("В ответе ИИ нет файлов проекта.");
   const files = {};
