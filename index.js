@@ -666,7 +666,8 @@ async function loadMemory(userId) {
     premium: { tier: "free", expiresAt: 0 },
     usage: { day: "", text: 0, images: 0, videos: 0 },
     selectedModel: "auto",
-    personality: "default"
+    personality: "default",
+    personalityChosen: false
   };
 
   if (!kvConfigured()) {
@@ -707,7 +708,8 @@ async function loadMemory(userId) {
       premium: data.premium && typeof data.premium === "object" ? data.premium : { tier: "free", expiresAt: 0 },
       usage: data.usage && typeof data.usage === "object" ? data.usage : { day: "", text: 0, images: 0, videos: 0 },
       selectedModel: String(data.selectedModel || "openai/gpt-oss-120b"),
-      personality: ["default", "child", "bold", "funny", "genius", "cold", "dark", "kind"].includes(data.personality) ? data.personality : "default",\n      personalityChosen: Boolean(data.personalityChosen || (data.personality && data.personality !== "default"))
+      personality: ["default", "child", "bold", "funny", "genius", "cold", "dark", "kind"].includes(data.personality) ? data.personality : "default",
+      personalityChosen: Boolean(data.personalityChosen || (data.personality && data.personality !== "default"))
     };
 
     longMemory.set(userId, memory);
@@ -2099,8 +2101,9 @@ bot.callbackQuery(/^personality:(default|child|bold|funny|genius|cold|dark|kind)
   const selected = ctx.match[1];
   const memory = await loadMemory(ctx.from.id);
   memory.personality = selected;
+  memory.personalityChosen = true;
   const saved = await saveMemory(ctx.from.id);
-  const names = { default: "🤖 Стандартный", bold: "😎 Дерзкий", funny: "😂 Весёлый", genius: "🧠 Гений", cold: "🥶 Холодный", dark: "😈 Тёмный", kind: "❤️ Добрый" };
+  const names = { child: "🧒 Детский", default: "🤖 Стандартный", bold: "😎 Дерзкий + мат", funny: "😂 Весёлый", genius: "🧠 Гений", cold: "🥶 Холодный", dark: "😈 Тёмный", kind: "❤️ Добрый" };
   await ctx.answerCallbackQuery({ text: saved ? "Характер изменён!" : "Не удалось сохранить характер" });
   await ctx.editMessageText("✅ Характер NEXUS AI изменён: <b>" + names[selected] + "</b>\n\nТеперь я буду общаться с тобой в этом стиле. Изменить его можно командой /personality.", { parse_mode: "HTML" }).catch(() => {});
 });
