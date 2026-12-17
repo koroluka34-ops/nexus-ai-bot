@@ -71,10 +71,12 @@ const SHOP_PRODUCTS = {
   robux800: { title: "800 Robux", label: "🟩 800 Robux", kind: "robux", robux: 800 },
   robux1700: { title: "1 700 Robux", label: "🟩 1 700 Robux", kind: "robux", robux: 1700 },
   robux4500: { title: "4 500 Robux", label: "🟩 4 500 Robux", kind: "robux", robux: 4500 },
+  robux22000: { title: "22 000 Robux", label: "🟩 22 000 Robux", kind: "robux", robux: 22000 },
   minecraftpc: { title: "Minecraft Java + Bedrock для PC", label: "⛏️ Minecraft Java + Bedrock (PC)", kind: "minecraft" }
 };
 async function getShopCatalog() {
-  return await readKvJson(SHOP_CATALOG_KEY, {});
+  const saved = await readKvJson(SHOP_CATALOG_KEY, {});
+  return { robux400: 50, robux800: 100, robux1700: 500, robux4500: 1000, robux22000: 5000, ...saved };
 }
 function shopMenuKeyboard(catalog) {
   const keyboard = new InlineKeyboard();
@@ -99,7 +101,7 @@ bot.command("shop", async ctx => {
 });
 bot.command("shopprice", async ctx => {
   if (!await isNexusAdmin(ctx.from.id)) return ctx.reply("⛔ Только администратор.");
-  const match = String(ctx.match || "").trim().match(/^(robux400|robux800|robux1700|robux4500|minecraftpc)\\s+(\\d{1,7})$/i);
+  const match = String(ctx.match || "").trim().match(/^(robux400|robux800|robux1700|robux4500|robux22000|minecraftpc)\\s+(\\d{1,7})$/i);
   if (!match) return ctx.reply("Формат: /shopprice robux400 50\\nТовары: robux400, robux800, robux1700, robux4500, minecraftpc. Цена задаётся в Stars.");
   const price = Number(match[2]);
   if (!Number.isSafeInteger(price) || price < 1) return ctx.reply("Цена должна быть положительным целым числом Stars.");
