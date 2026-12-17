@@ -268,6 +268,61 @@ async function deployGeneratedProject(project, saved, jobId) {
   return {status:"deploying",serviceId:created.id||null,serviceName:created.name||null,url:created.serviceDetails?.url||created.url||null,dashboardUrl:created.dashboardUrl||null,deployId:service.deployId||null};
 }
 
+
+async function monitorRenderDeployment(ctx, userId, state, statusMessageId) {
+  if (!state.serviceId || !state.deployId) return;
+  let finalDeploy = null;
+  for (let attempt=0; attempt<24; attempt++) {
+    await new Promise(resolve => setTimeout(resolve, 5000));
+    try {
+      const result = await renderApi("/services/" + encodeURIComponent(state.serviceId) + "/deploys/" + encodeURIComponent(state.deployId));
+      finalDeploy = result.deploy || result;
+      if (finalDeploy.status === "live" || ["build_failed","update_failed","pre_deploy_failed","canceled"].includes(finalDeploy.status)) break;
+    } catch (error) {
+      console.error("NEXUS RENDER DEPLOY CHECK:", error.message);
+    }
+  }
+  if (!finalDeploy) return;
+  const nextState = {...state};
+  if (finalDeploy.status === "live") {
+    nextState.status = "deployed";
+    if (state.serviceId && !state.botUrl) {
+      try {
+        const serviceData = await renderApi("/services/" + encodeURIComponent(state.serviceId));
+        const service = serviceData.service || serviceData;
+        nextState.appUrl = service.serviceDetails?.url || service.url || state.appUrl || null;
+      } catch {}
+    }
+    if (PROJECT_BOT_TOKEN && /telegram bot/i.test(state.kind || "")) {
+      try {
+        const meResponse = await fetch("https://api.telegram.org/bot" + PROJECT_BOT_TOKEN + "/getMe", {signal:AbortSignal.timeout(8000)});
+        const me = await meResponse.json();
+        if (me.ok && me.result?.username) nextState.botUrl = "https://t.me/" + me.result.username;
+      } catch {}
+    }
+    await saveLastProject(userId,nextState);
+    const link = nextState.botUrl || nextState.appUrl;
+    await ctx.api.editMessageText(ctx.chat.id,statusMessageId,
+      "✅ ПРОЕКТ ЗАПУЩЕН: " + state.title + "\\n\\n" +
+      (link ? "🌐 Рабочая ссылка: " + link + "\\n" : "") +
+      (nextState.dashboardUrl ? "⚙️ Панель Render: " + nextState.dashboardUrl + "\\n" : "") +
+      "📂 Исходники: " + state.sourceUrl,
+      {link_preview_options:{is_disabled:true}}
+    ).catch(()=>{});
+  } else if (["build_failed","update_failed","pre_deploy_failed","canceled"].includes(finalDeploy.status)) {
+    nextState.status = "deploy_failed";
+    nextState.deployError = finalDeploy.status;
+    await saveLastProject(userId,nextState);
+    await ctx.api.editMessageText(ctx.chat.id,statusMessageId,
+      "⚠️ Render не смог запустить проект: " + state.title + "\\n" +
+      "Этап завершился со статусом: " + finalDeploy.status + "\\n" +
+      (state.dashboardUrl ? "Открой логи: " + state.dashboardUrl : "Проверь настройки Render.") +
+      "\\nИсходники сохранены: " + state.sourceUrl,
+      {link_preview_options:{is_disabled:true}}
+    ).catch(()=>{});
+  }
+}
+
 async function handleProjectFollowup(ctx) {
   const text = String(ctx.message?.text || "").trim();
   if (!text || text.startsWith("/")) return false;
@@ -349,6 +404,9 @@ async function handleGameStudioRequest(ctx, prompt) {
       await ctx.api.editMessageText(ctx.chat.id, status.message_id, message, {
         link_preview_options: { is_disabled: true }
       });
+      if (deployment.status === "deploying" && deployment.serviceId && deployment.deployId) {
+        monitorRenderDeployment(ctx,userId,projectState,status.message_id).catch(error => console.error("NEXUS RENDER MONITOR:",error.message));
+      }
     } catch (error) {
       console.error("NEXUS CODE STUDIO:", error);
       await ctx.api.editMessageText(ctx.chat.id, status.message_id,
