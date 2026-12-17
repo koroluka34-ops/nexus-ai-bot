@@ -7,6 +7,7 @@ const REPO = process.env.NEXUS_PROJECT_REPO || process.env.NEXUS_GAME_REPO || "k
 const GH_TOKEN = process.env.GITHUB_TOKEN || process.env.GH_TOKEN || "";
 const GROQ_API_KEY = process.env.GROQ_API_KEY || "";
 const MODEL = process.env.NEXUS_CODE_MODEL || "openai/gpt-oss-120b";
+const MODEL_FALLBACK = "qwen/qwen3.8-27b";
 const running = new Set();
 
 function isProjectCreationRequest(text) {
@@ -82,6 +83,7 @@ async function generateAndroidRpgInParts(prompt, onProgress) {
     "README.md":"Build instructions, controls, real implemented features, offline/online setup, backend deployment; honest limits."
   };
   const files = {};
+  let activeModel = MODEL;
   for (let i=0;i<paths.length;i++) {
     const path = paths[i];
     const system = "You are NEXUS CODE STUDIO. Generate ONE complete source file for a coherent native Android 3D RPG. Package for every Kotlin file: com.nexus.rpg. Stack: Kotlin, Android Gradle Plugin 8.7.3, Kotlin 2.0.21, compileSdk 35, minSdk 23, Java 17, OpenGL ES 2.0, OkHttp 4.12.0. The game is a playable stylized fantasy island RPG with village/forest/ruins, 3D player/NPC/monsters, movement, collision, combat, quests, inventory, XP, local save. Offline must work with airplane mode. Online uses included Node ws server and is optional. Never create a website, HTML, placeholders, TODOs or pseudocode. Return ONLY JSON {\"path\":\""+path+"\",\"content\":\"complete file\"}. Requested file role: "+roles[path]+". Shared Kotlin API: MainActivity creates GameWorld(this), GameRenderer(this), SaveGame(this), OnlineClient(). GameRenderer has setWorld(GameWorld), setInput(Float,Float,Boolean). GameWorld has update(Float), move(Float,Float), attack(), interact(), and render() or equivalent. SaveGame has save(GameWorld), load(GameWorld). OnlineClient has connect(String,String), sendState(Float,Float,Float), disconnect(), status and remotePlayers. Keep these signatures consistent in every Kotlin file. Keep this one file concise and compile-compatible.";
@@ -102,7 +104,7 @@ async function generateAndroidRpgInParts(prompt, onProgress) {
     }
     for (let attempt=0;attempt<6 && !content;attempt++) {
       try {
-        const res = await fetch("https://api.groq.com/openai/v1/chat/completions",{method:"POST",headers:{Authorization:"Bearer "+GROQ_API_KEY,"Content-Type":"application/json"},body:JSON.stringify({model:MODEL,temperature:0.15,max_tokens:6000,response_format:{type:"json_object"},messages:[{role:"system",content:system},{role:"user",content:"Write the complete file "+path+". User request: "+String(prompt).slice(0,1800)+". File "+(i+1)+" of "+paths.length+". No markdown."}]}),signal:AbortSignal.timeout(180000)});
+        const res = await fetch("https://api.groq.com/openai/v1/chat/completions",{method:"POST",headers:{Authorization:"Bearer "+GROQ_API_KEY,"Content-Type":"application/json"},body:JSON.stringify({model:activeModel,temperature:0.15,max_tokens:6000,response_format:{type:"json_object"},messages:[{role:"system",content:system},{role:"user",content:"Write the complete file "+path+". User request: "+String(prompt).slice(0,1800)+". File "+(i+1)+" of "+paths.length+". No markdown."}]}),signal:AbortSignal.timeout(180000)});
         const data=await res.json().catch(()=>({}));
         if(!res.ok) throw new Error(data.error?.message||data.error?.failed_generation||String(res.status));
         const choice=data.choices?.[0];
@@ -117,7 +119,12 @@ async function generateAndroidRpgInParts(prompt, onProgress) {
         content=obj.content;
       } catch(e) {
         lastError=String(e.message||e);
-        console.error("NEXUS FILE",path,attempt+1,lastError);
+        console.error("NEXUS FILE",path,attempt+1,"model="+activeModel,lastError);
+        if (/(?:tokens per day|\\bTPD\\b|daily token)/i.test(lastError) && activeModel !== MODEL_FALLBACK) {
+          activeModel = MODEL_FALLBACK;
+          console.log("NEXUS MODEL FALLBACK: дневная квота основной модели исчерпана; переключение на "+activeModel);
+          continue;
+        }
         const rateLimited=/rate.?limit|tokens per minute|too many requests|429/i.test(lastError);
         if (attempt<5 && rateLimited) {
           const match=lastError.match(/(?:try again in|retry after|in)\s*([0-9]+(?:\.[0-9]+)?)\s*s/i);
