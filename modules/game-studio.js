@@ -55,7 +55,7 @@ function chooseProjectKind(prompt) {
   return "Choose the simplest suitable free/open-source stack for the requested product";
 }
 
-async function generateAndroidRpgInParts(prompt) {
+async function generateAndroidRpgInParts(prompt, onProgress) {
   const paths = [
     "settings.gradle","build.gradle","gradle.properties","app/build.gradle",
     "app/src/main/AndroidManifest.xml",
@@ -102,6 +102,7 @@ async function generateAndroidRpgInParts(prompt) {
     if(!content) throw new Error("Не создан файл "+path+": "+lastError);
     files[path]=content;
     console.log("NEXUS CODE: файл "+(i+1)+"/"+paths.length+" готов: "+path);
+    if (typeof onProgress === "function") await onProgress(i+1, paths.length, path);
   }
   const kt=Object.entries(files).filter(([p])=>p.endsWith(".kt")).map(([,v])=>v).join("\n");
   if(!kt.includes("GLSurfaceView")||!kt.includes("GLES20")||!kt.includes("glTexImage2D")||!kt.includes("Bitmap")) throw new Error("Проверка: нет полноценного OpenGL 3D-рендерера с текстурами.");
@@ -110,9 +111,9 @@ async function generateAndroidRpgInParts(prompt) {
   return {title:"NEXUS RPG — Open World",kind:"Android 3D game (Kotlin, OpenGL ES 2.0, Gradle)",summary:"Нативная 3D RPG: открытая зона с деревней, лесом и руинами, персонаж, NPC, монстры, бой, задания, инвентарь, опыт и сохранение. Офлайн работает без сети; онлайн использует отдельный WebSocket-сервер.",run:"Открой проект в Android Studio и собери app:assembleDebug. Для мультиплеера разверни server/ и укажи WSS адрес сервера.",files};
 }
 
-async function generateProject(prompt, jobId) {
+async function generateProject(prompt, jobId, onProgress) {
   const kind = chooseProjectKind(prompt);
-  if (kind.startsWith("Android 3D game")) return generateAndroidRpgInParts(prompt);
+  if (kind.startsWith("Android 3D game")) return generateAndroidRpgInParts(prompt, onProgress);
   const system = [
     "You are NEXUS CODE STUDIO, a senior software architect and implementation team.",
     "Create a complete, coherent, runnable project from the user's request, not merely a tutorial or snippets.",
@@ -706,7 +707,14 @@ async function handleGameStudioRequest(ctx, prompt) {
   const status = await ctx.reply("🧠 NEXUS CODE STUDIO принял задачу.\\n\\n1/3 — проектирую архитектуру и пишу исходный код…");
   (async () => {
     try {
-      const project = await generateProject(prompt, jobId);
+      const project = await generateProject(prompt, jobId, async (done, total, filePath) => {
+        await ctx.api.editMessageText(ctx.chat.id, status.message_id,
+          "🧠 NEXUS CODE STUDIO — создаю Android RPG\\n\\n" +
+          "1/3 — исходный код: " + done + "/" + total + " файлов готово\\n" +
+          "📄 Сейчас готов файл: " + filePath + "\\n" +
+          "⏳ Следующий файл генерируется…"
+        ).catch(error => console.error("NEXUS PROGRESS UPDATE:", error.message));
+      });
       await ctx.api.editMessageText(ctx.chat.id, status.message_id,
         "🛠 " + project.title + "\\n2/3 — сохраняю " + Object.keys(project.files).length + " файлов в отдельную GitHub-ветку…");
       const isTelegramProject = /telegram bot/i.test(project.kind) || /telegram|телеграм/i.test(project.title + " " + project.summary);
