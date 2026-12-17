@@ -2732,7 +2732,7 @@ async function transcribeVoice(ctx) {
 
 async function makeLiveSpeech(text) {
   const cleanText = String(text).replace(/[*_`#]/g, "").replace(/\s+/g, " ").trim().slice(0, 650);
-  if (ELEVENLABS_API_KEY) {
+  if (ELEVENLABS_API_KEY && process.env.ELEVENLABS_LIVE_ENABLED === "true") {
     try {
       const response = await fetch("https://api.elevenlabs.io/v1/text-to-speech/YgmmbkawNYQtcjvCe8OM?output_format=mp3_44100_128", {
         method: "POST",
@@ -2776,6 +2776,7 @@ async function makeSpeech(text, voice = "ru-RU-SvetlanaNeural") {
     const tts = new EdgeTTS({
       voice,
       lang: "ru-RU",
+      rate: "+4%",
       outputFormat: "audio-24khz-48kbitrate-mono-mp3",
       timeout: 45000
     });
@@ -7096,7 +7097,12 @@ async function start() {
           const wantsFreshInfo = /погод|температур|дожд|курс|новост|сейчас|сегодня|завтра|который час|сколько времени/iu.test(question);
           let answer;
           if (/^(привет|здравствуй|здравствуйте|доброе утро|добрый день|добрый вечер)([.!?, ]*(как дела|как ты|что нового))?[.!? ]*$/iu.test(question)) {
-            answer = "Привет! Всё отлично, рад тебя слышать. А у тебя как?";
+            answer = "Привет! Всё отлично, я на связи. А ты как?";
+            const liveHistoryKey = "nexus-live:" + String(user.id);
+            await loadHistory(liveHistoryKey);
+            addHistory(liveHistoryKey, "user", question);
+            addHistory(liveHistoryKey, "assistant", answer);
+            await saveHistory(liveHistoryKey);
           } else {
             const result = await askAI(String(user.id), question, wantsFreshInfo, {
               historyKey: "nexus-live:" + String(user.id),
