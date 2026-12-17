@@ -61,25 +61,100 @@ bot.use(async (ctx, next) => {
   await next();
 });
 
-// Официальный магазин цифровых товаров: оплата проходит только на сайтах правообладателей.
+// NEXUS GAME STORE: digital goods are billed in Telegram Stars only.
+// Card checkout is offered only by the rights holders on their official pages.
+const SHOP_CATALOG_KEY = "nexus:shop:catalog:v1";
+const SHOP_ORDERS_KEY = "nexus:shop:orders:v1";
+const shopAwaitingUsername = new Map();
+const SHOP_PRODUCTS = {
+  robux400: { title: "400 Robux", label: "🟩 400 Robux", kind: "robux", robux: 400 },
+  robux800: { title: "800 Robux", label: "🟩 800 Robux", kind: "robux", robux: 800 },
+  robux1700: { title: "1 700 Robux", label: "🟩 1 700 Robux", kind: "robux", robux: 1700 },
+  robux4500: { title: "4 500 Robux", label: "🟩 4 500 Robux", kind: "robux", robux: 4500 },
+  minecraftpc: { title: "Minecraft Java + Bedrock для PC", label: "⛏️ Minecraft Java + Bedrock (PC)", kind: "minecraft" }
+};
+async function getShopCatalog() {
+  return await readKvJson(SHOP_CATALOG_KEY, {});
+}
+function shopMenuKeyboard(catalog) {
+  const keyboard = new InlineKeyboard();
+  for (const [sku, product] of Object.entries(SHOP_PRODUCTS)) {
+    const price = Number(catalog[sku]);
+    keyboard.text(product.label + (Number.isSafeInteger(price) && price > 0 ? " · " + price + " ⭐" : " · скоро"), "shop_buy_" + sku).row();
+  }
+  keyboard.url("💳 Купить Robux картой (официально)", "https://www.roblox.com/upgrades/robux").row()
+    .url("💳 Купить Minecraft картой (официально)", "https://www.minecraft.net/en-us/store/minecraft-java-bedrock-edition-pc");
+  return keyboard;
+}
 bot.command("shop", async ctx => {
-  const keyboard = new InlineKeyboard()
-    .url("🟩 Купить Robux на Roblox", "https://www.roblox.com/upgrades/robux")
-    .row()
-    .url("🎁 Подарочные карты Roblox", "https://www.roblox.com/giftcard/")
-    .row()
-    .url("⛏️ Купить Minecraft Java + Bedrock", "https://www.minecraft.net/en-us/store/minecraft-java-bedrock-edition-pc");
-
+  const catalog = await getShopCatalog();
   await ctx.reply(
-    "🛒 NEXUS GAME STORE\\n\\n" +
-    "🟩 ROBUX\\n" +
-    "Открой официальный магазин Roblox, войди в нужный аккаунт и выбери пакет Robux.\\n\\n" +
-    "⛏️ MINECRAFT\\n" +
-    "Официальная лицензия Minecraft Java & Bedrock для PC. Выбери издание и заверши покупку в Microsoft/Minecraft Store.\\n\\n" +
-    "🔒 Безопасность: NEXUS не просит пароль, коды входа или данные банковской карты. Оплата и вход выполняются только на официальных страницах. Цены и доступность зависят от региона.",
-    { reply_markup: keyboard, link_preview_options: { is_disabled: true } }
+    "🛒 NEXUS GAME STORE\\n\\nВыбери товар. Внутри Telegram цифровые товары оплачиваются только Stars.\\n" +
+    "Для банковской карты откроется официальный магазин Roblox или Minecraft.\\n\\n" +
+    "🟩 Для Robux понадобится только Roblox username — пароль и коды не запрашиваются.\\n" +
+    "⛏️ Minecraft: лицензия для PC.\\n\\n" +
+    "Заказы, оплаченные Stars, передаются администратору NEXUS для ручной обработки; автоматическая выдача пока не подключена.",
+    { reply_markup: shopMenuKeyboard(catalog), link_preview_options: { is_disabled: true } }
   );
 });
+bot.command("shopprice", async ctx => {
+  if (!await isNexusAdmin(ctx.from.id)) return ctx.reply("⛔ Только администратор.");
+  const match = String(ctx.match || "").trim().match(/^(robux400|robux800|robux1700|robux4500|minecraftpc)\\s+(\\d{1,7})$/i);
+  if (!match) return ctx.reply("Формат: /shopprice robux400 50\\nТовары: robux400, robux800, robux1700, robux4500, minecraftpc. Цена задаётся в Stars.");
+  const price = Number(match[2]);
+  if (!Number.isSafeInteger(price) || price < 1) return ctx.reply("Цена должна быть положительным целым числом Stars.");
+  const catalog = await getShopCatalog();
+  catalog[match[1].toLowerCase()] = price;
+  if (!await writeKvJson(SHOP_CATALOG_KEY, catalog)) return ctx.reply("❌ Не удалось сохранить каталог в Cloudflare KV.");
+  await ctx.reply("✅ Цена сохранена: " + SHOP_PRODUCTS[match[1].toLowerCase()].title + " — " + price + " ⭐.");
+});
+bot.command("shopprices", async ctx => {
+  if (!await isNexusAdmin(ctx.from.id)) return ctx.reply("⛔ Только администратор.");
+  const catalog = await getShopCatalog();
+  await ctx.reply("🛠 ЦЕНЫ NEXUS GAME STORE\\n" + Object.entries(SHOP_PRODUCTS).map(([sku,p]) => p.title + ": " + (catalog[sku] ? catalog[sku] + " ⭐" : "не задана")).join("\\n") + "\\n\\nЗадать: /shopprice robux400 50");
+});
+bot.callbackQuery(/^shop_buy_(robux400|robux800|robux1700|robux4500|minecraftpc)$/, async ctx => {
+  const sku = ctx.match[1];
+  const product = SHOP_PRODUCTS[sku];
+  const catalog = await getShopCatalog();
+  const price = Number(catalog[sku]);
+  await ctx.answerCallbackQuery();
+  if (!Number.isSafeInteger(price) || price < 1) {
+    return ctx.reply("⏳ Цена этого товара ещё не настроена. Администратор NEXUS должен сначала задать цену в Stars.");
+  }
+  if (product.kind === "robux") {
+    shopAwaitingUsername.set(String(ctx.from.id), { sku, price, createdAt: Date.now() });
+    return ctx.reply("🟩 Покупка " + product.title + "\\nОтправь свой Roblox username (не display name).\\nПароль, почту и коды входа НЕ отправляй.");
+  }
+  await sendShopInvoice(ctx, sku, price, "");
+});
+bot.use(async (ctx, next) => {
+  const userId = String(ctx.from?.id || "");
+  const pending = userId && shopAwaitingUsername.get(userId);
+  const text = String(ctx.message?.text || "").trim();
+  if (pending && ctx.chat?.type === "private" && text && !text.startsWith("/")) {
+    shopAwaitingUsername.delete(userId);
+    if (!/^[A-Za-z0-9_]{3,20}$/.test(text)) {
+      await ctx.reply("❌ Не похоже на Roblox username. Отправь имя из 3–20 букв, цифр или _.");
+      return;
+    }
+    const catalog = await getShopCatalog();
+    const currentPrice = Number(catalog[pending.sku]);
+    if (currentPrice !== pending.price || Date.now() - pending.createdAt > 15 * 60 * 1000) {
+      return ctx.reply("⌛ Счёт устарел. Открой /shop и выбери товар заново.");
+    }
+    await sendShopInvoice(ctx, pending.sku, pending.price, text);
+    return;
+  }
+  await next();
+});
+async function sendShopInvoice(ctx, sku, price, robloxUsername) {
+  const product = SHOP_PRODUCTS[sku];
+  const payload = ["nexus-shop", sku, String(ctx.from.id), crypto.randomBytes(8).toString("hex")].join(":");
+  const label = product.title + (robloxUsername ? " · @" + robloxUsername : "");
+  await ctx.api.sendInvoice(ctx.chat.id, product.title, "Заказ NEXUS Game Store. После оплаты администратор свяжется для обработки заказа.", payload, "XTR", [{ label, amount: price }]);
+}
+
 
 bot.command("code", async ctx => {
   const prompt = String(ctx.match || "").trim();
@@ -4807,6 +4882,16 @@ bot.callbackQuery("cancel_purchase", async ctx => {
 bot.on("pre_checkout_query", async ctx => {
   const query = ctx.preCheckoutQuery;
   const parts = String(query.invoice_payload || "").split(":");
+  if (parts[0] === "nexus-shop") {
+    const sku = parts[1];
+    const catalog = await getShopCatalog();
+    const price = Number(catalog[sku]);
+    const valid = parts.length === 4 && Boolean(SHOP_PRODUCTS[sku]) &&
+      parts[2] === String(query.from.id) && Number.isSafeInteger(price) &&
+      price > 0 && query.currency === "XTR" && query.total_amount === price;
+    await ctx.answerPreCheckoutQuery(valid, valid ? undefined : "Счёт недействителен. Открой /shop и создай новый.");
+    return;
+  }
   const tier = parts[1];
   const ownerId = parts[2];
   const expected = tier === "ultra" ? 100 : tier === "plus" ? 50 : 0;
@@ -4822,6 +4907,43 @@ bot.on("pre_checkout_query", async ctx => {
 bot.on("message:successful_payment", async ctx => {
   const payment = ctx.message.successful_payment;
   const parts = String(payment.invoice_payload || "").split(":");
+  if (parts[0] === "nexus-shop") {
+    const sku = parts[1];
+    const product = SHOP_PRODUCTS[sku];
+    const catalog = await getShopCatalog();
+    const price = Number(catalog[sku]);
+    if (!product || parts.length !== 4 || parts[2] !== String(ctx.from.id) ||
+        payment.currency !== "XTR" || payment.total_amount !== price) {
+      console.error("NEXUS SHOP PAYMENT: invalid payload", ctx.from.id);
+      return ctx.reply("⚠️ Telegram подтвердил платёж, но данные заказа не совпали. Напиши /paysupport и не оплачивай повторно.");
+    }
+    const orders = await readKvJson(SHOP_ORDERS_KEY, []);
+    if (orders.some(order => order.chargeId === payment.telegram_payment_charge_id)) {
+      return ctx.reply("✅ Этот заказ уже зарегистрирован. Если нужна помощь: /paysupport");
+    }
+    const order = {
+      id: parts[3], sku, title: product.title, userId: ctx.from.id,
+      username: ctx.from.username || "", firstName: ctx.from.first_name || "",
+      robloxUsername: product.kind === "robux" ? "уточнить у покупателя в переписке" : null,
+      amount: price, currency: "XTR", chargeId: payment.telegram_payment_charge_id,
+      createdAt: new Date().toISOString(), status: "paid_pending_manual_fulfillment"
+    };
+    orders.push(order);
+    const saved = await writeKvJson(SHOP_ORDERS_KEY, orders.slice(-500));
+    if (!saved) {
+      if (PREMIUM_ADMIN_ID) await ctx.api.sendMessage(PREMIUM_ADMIN_ID, "🚨 ПЛАТЁЖ NEXUS SHOP ПОЛУЧЕН, НО ЗАКАЗ НЕ СОХРАНИЛСЯ. User ID: " + ctx.from.id + "\\nSKU: " + sku + "\\nCharge ID: " + payment.telegram_payment_charge_id).catch(() => {});
+      return ctx.reply("⚠️ Оплата подтверждена Telegram, но заказ не удалось сохранить. Не плати повторно; напиши /paysupport.");
+    }
+    if (PREMIUM_ADMIN_ID) {
+      await ctx.api.sendMessage(PREMIUM_ADMIN_ID,
+        "🛒 НОВЫЙ ОПЛАЧЕННЫЙ ЗАКАЗ NEXUS\\nТовар: " + product.title +
+        "\\nСумма: " + price + " ⭐\\nПокупатель: " + (ctx.from.username ? "@" + ctx.from.username : ctx.from.first_name || "без username") +
+        "\\nTelegram ID: " + ctx.from.id + "\\nRoblox username: покупатель должен прислать отдельно (если Robux)" +
+        "\\nCharge ID: " + payment.telegram_payment_charge_id
+      ).catch(error => console.error("Shop admin notification:", error.message));
+    }
+    return ctx.reply("✅ Оплата получена: " + product.title + " — " + price + " ⭐.\\nЗаказ зарегистрирован; выдача пока обрабатывается вручную администратором NEXUS. Если нужна помощь: /paysupport");
+  }
   const tier = parts[1];
   const expected = tier === "ultra" ? 100 : tier === "plus" ? 50 : 0;
   if (parts[0] !== "nexus-premium" || parts.length !== 4 ||
