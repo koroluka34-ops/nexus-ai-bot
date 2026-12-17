@@ -406,7 +406,10 @@ async function monitorAndroidBuild(ctx, userId, state, statusMessageId) {
       "⚠️ Android APK не собрался. GitHub Actions завершил сборку с ошибкой." +
       "\\nЛоги сборки: " + (run.html_url || workflowUrl) +
       "\\nИсходники: " + state.sourceUrl,
-      { link_preview_options: { is_disabled: true } }).catch(() => {});
+      { link_preview_options: { is_disabled: true }, reply_markup: { inline_keyboard: [
+        [{ text: "🛠 ОТКРЫТЬ ЛОГИ СБОРКИ", url: run.html_url || workflowUrl }],
+        [{ text: "📂 Исходники проекта", url: state.sourceUrl }]
+      ] } }).catch(() => {});
     return;
   }
   let apkUrl = null;
@@ -523,8 +526,24 @@ async function handleGameStudioRequest(ctx, prompt) {
         (project.run ? "▶ Команда запуска: " + project.run + "\\n\\n" : "") +
         "📂 Исходники: " + saved.url + "\\n" +
         "🌿 Ветка: " + saved.branch + deploymentText;
+      const isAndroid = /android|kotlin/i.test(project.kind);
+      const actionUrl = "https://github.com/" + REPO + "/actions/workflows/nexus-android-apk.yml";
+      const resultKeyboard = isAndroid
+        ? { inline_keyboard: [
+            [{ text: "📱 СТАТУС / СКАЧАТЬ APK", url: actionUrl }],
+            [{ text: "📂 Исходники проекта", url: saved.url }],
+            ...(projectState.dashboardUrl ? [[{ text: "⚙️ Render — управление", url: projectState.dashboardUrl }]] : [])
+          ] }
+        : (projectState.appUrl || projectState.botUrl)
+          ? { inline_keyboard: [
+              [{ text: projectState.botUrl ? "🤖 ОТКРЫТЬ БОТА" : "🌐 ОТКРЫТЬ САЙТ", url: projectState.botUrl || projectState.appUrl }],
+              [{ text: "📂 Исходники проекта", url: saved.url }],
+              ...(projectState.dashboardUrl ? [[{ text: "⚙️ Render — управление", url: projectState.dashboardUrl }]] : [])
+            ] }
+          : { inline_keyboard: [[{ text: "📂 Исходники проекта", url: saved.url }]] };
       await ctx.api.editMessageText(ctx.chat.id, status.message_id, message, {
-        link_preview_options: { is_disabled: true }
+        link_preview_options: { is_disabled: true },
+        reply_markup: resultKeyboard
       });
       if (deployment.status === "deploying" && deployment.serviceId) {
         monitorRenderDeployment(ctx,userId,projectState,status.message_id).catch(error => console.error("NEXUS RENDER MONITOR:",error.message));
