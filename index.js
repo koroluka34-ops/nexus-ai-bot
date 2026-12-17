@@ -52,6 +52,21 @@ if (!BOT_TOKEN) {
 
 const bot = new Bot(BOT_TOKEN);
 
+bot.command("code", async ctx => {
+  const prompt = String(ctx.match || "").trim();
+  if (!prompt) {
+    return ctx.reply(
+      "🧑‍💻 NEXUS CODE STUDIO\\n\\n" +
+      "Напиши, что создать:\\n" +
+      "/code создай игру на Python\\n" +
+      "/code сделай Android-приложение заметок\\n" +
+      "/code создай сайт портфолио\\n" +
+      "/code напиши Telegram-бота"
+    );
+  }
+  await handleGameStudioRequest(ctx, "создай проект: " + prompt);
+});
+
 const { installStreakSuite } = require("./modules/streak-suite");
 installStreakSuite(bot);
 const { installTruthCheckSuite } = require("./modules/truth-check-suite");
@@ -6718,7 +6733,7 @@ async function start() {
 
   // Native Telegram "/" command menu with short Russian descriptions.
   const commonCommands = [
-    { command: "start", description: "Запустить бота и открыть приветствие" },
+    { command: "start", description: "Запустить бота и открыть приветствие" },\n    { command: "code", description: "Создать игру, приложение, сайт или бота" },
     { command: "proactive", description: "Статус самостоятельных сообщений NEXUS" },
     { command: "proactive_on", description: "Разрешить NEXUS первым начинать диалог" },
     { command: "proactive_off", description: "Запретить NEXUS первым писать" },
