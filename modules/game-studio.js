@@ -378,7 +378,7 @@ async function monitorAndroidBuild(ctx, userId, state, statusMessageId) {
     try {
       const data = await gh("/actions/runs?branch=" + encodeURIComponent(state.branch) + "&per_page=10");
       const runs = data.workflow_runs || [];
-      run = runs.find(item => String(item.path || "").endsWith("nexus-android-apk.yml")) || runs[0] || null;
+      run = runs.find(item => String(item.path || "").includes("nexus-android-apk.yml") || item.name === "NEXUS Android APK") || runs[0] || null;
       if (run && run.status === "completed") break;
     } catch (error) {
       console.error("NEXUS ANDROID BUILD CHECK:", error.message);
@@ -516,7 +516,7 @@ async function handleGameStudioRequest(ctx, prompt) {
       await ctx.api.editMessageText(ctx.chat.id, status.message_id, message, {
         link_preview_options: { is_disabled: true }
       });
-      if (deployment.status === "deploying" && deployment.serviceId && deployment.deployId) {
+      if (deployment.status === "deploying" && deployment.serviceId) {
         monitorRenderDeployment(ctx,userId,projectState,status.message_id).catch(error => console.error("NEXUS RENDER MONITOR:",error.message));
       }
       if (/android|kotlin/i.test(project.kind)) {
