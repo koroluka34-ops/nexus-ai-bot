@@ -247,7 +247,7 @@ async function deployGeneratedProject(project, saved, jobId) {
         ownerId:RENDER_WORKSPACE_ID, repo:"https://github.com/" + REPO, branch:saved.branch,
         rootDir:"generated-projects/" + jobId, autoDeployTrigger:"commit",
         envVars:[{key:"BOT_TOKEN",value:PROJECT_BOT_TOKEN}],
-        serviceDetails:{runtime:"node",plan:"free",region:"frankfurt",buildCommand:"npm install",startCommand:"npm start"}
+        serviceDetails:{runtime:"node",plan:"free",region:"frankfurt",envSpecificDetails:{buildCommand:"npm install",startCommand:"npm start"}}
       })
     });
     const created=service.service||service;
@@ -261,7 +261,7 @@ async function deployGeneratedProject(project, saved, jobId) {
       type:"web_service",name:("nexus-app-"+jobId).toLowerCase().replace(/[^a-z0-9-]/g,"-").slice(0,50),
       ownerId:RENDER_WORKSPACE_ID,repo:"https://github.com/"+REPO,branch:saved.branch,
       rootDir:"generated-projects/"+jobId,autoDeployTrigger:"commit",
-      serviceDetails:{runtime:launch.runtime,plan:"free",region:"frankfurt",buildCommand:launch.buildCommand,startCommand:launch.startCommand}
+      serviceDetails:{runtime:launch.runtime,plan:"free",region:"frankfurt",envSpecificDetails:{buildCommand:launch.buildCommand,startCommand:launch.startCommand}}
     })
   });
   const created=service.service||service;
