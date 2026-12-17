@@ -82,7 +82,7 @@ async function generateProject(prompt, jobId) {
   ].join("\n");
   const android3D = kind.startsWith("Android 3D game");
   const effectiveSystem = android3D ? [
-    "You are NEXUS CODE STUDIO. Return ONLY valid JSON: {\\"title\\":string,\\"kind\\":string,\\"summary\\":string,\\"run\\":string,\\"files\\":{\\"relative/path\\":\\"complete source\\"}}.",
+    'You are NEXUS CODE STUDIO. Return ONLY valid JSON: {"title":string,"kind":string,"summary":string,"run":string,"files":{"relative/path":"complete source"}}.',
     "Build a compact, genuinely playable native Android 3D RPG in Kotlin, Gradle and OpenGL ES 2.0/3.0. Never create a website or HTML files.",
     "Required files: settings.gradle, build.gradle, gradle.properties, app/build.gradle, app/src/main/AndroidManifest.xml, app/src/main/java/.../MainActivity.kt, server/package.json, server/server.js, README.md. Keep the entire response compact; at most 9 files and no huge comments/assets.",
     "The Android app must use GLSurfaceView and an actual perspective OpenGL renderer with depth buffer, shaders, mesh geometry, textured terrain/props/player/NPCs, touch movement/actions, collisions, combat, simple quests, inventory, pause and local save/load. Generate small procedural Bitmap textures and upload with glTexImage2D. No cube-only scene, flat grid or menu-only demo.",
