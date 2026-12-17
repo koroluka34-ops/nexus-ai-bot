@@ -1,17 +1,18 @@
 "use strict";
 
 const crypto = require("crypto");
-const { InputFile } = require("grammy");
 
-const REPO = process.env.NEXUS_GAME_REPO || "koroluka34-ops/nexus-ai-bot";
+const REPO = process.env.NEXUS_PROJECT_REPO || process.env.NEXUS_GAME_REPO || "koroluka34-ops/nexus-ai-bot";
 const GH_TOKEN = process.env.GITHUB_TOKEN || process.env.GH_TOKEN || "";
 const GROQ_API_KEY = process.env.GROQ_API_KEY || "";
-const MODEL = process.env.NEXUS_GAME_MODEL || "openai/gpt-oss-120b";
+const MODEL = process.env.NEXUS_CODE_MODEL || "openai/gpt-oss-120b";
 const running = new Set();
 
-function isGameCreationRequest(text) {
+function isProjectCreationRequest(text) {
   const s = String(text || "");
-  return /(?:создай|сделай|разработай|напиши|собери|сгенерируй|построй).{0,100}(?:игр|шутер|симулятор|rpg|рпг|платформер|гонк|counter[\s-]?strike|кс2|cs2|minecraft|майнкрафт)|(?:игр|шутер).{0,80}(?:создай|сделай|разработай|напиши|собери)/iu.test(s);
+  const action = /(?:создай|сделай|разработай|напиши|собери|сгенерируй|запрограммируй|построй|реализуй|сверстай|create|build|make|develop|code)\b?/iu;
+  const target = /(?:игр|шутер|симулятор|rpg|рпг|платформер|гонк|приложен|апк|apk|android|андроид|ios|мобильн|сайт|веб[- ]?прилож|web app|лендинг|бот|telegram bot|discord bot|расширен|плагин|програм|калькулятор|редактор|лаунчер|игров|game|app|website|web site|software|application|script|tool|роблокс|roblox|unity|godot|minecraft|майнкрафт|мод\b)/iu;
+  return action.test(s) && target.test(s);
 }
 
 function ghHeaders() {
@@ -32,21 +33,42 @@ async function gh(path, options = {}) {
   const body = await res.text();
   let data;
   try { data = body ? JSON.parse(body) : {}; } catch { data = { raw: body }; }
-  if (!res.ok) throw new Error("GitHub API " + res.status + ": " + (data.message || body).slice(0, 500));
+  if (!res.ok) throw new Error("GitHub API " + res.status + ": " + String(data.message || body).slice(0, 500));
   return data;
 }
 
-async function generateGodotProject(prompt, jobId) {
+function chooseProjectKind(prompt) {
+  const s = String(prompt || "").toLowerCase();
+  if (/roblox|роблокс/.test(s)) return "Roblox Studio (Luau)";
+  if (/unity/.test(s)) return "Unity (C#)";
+  if (/godot/.test(s)) return "Godot 4 (GDScript)";
+  if (/android|андроид|apk|мобильн/.test(s)) return "Android app (Kotlin, Gradle)";
+  if (/ios|iphone|айфон/.test(s)) return "iOS app (Swift)";
+  if (/telegram|телеграм/.test(s)) return "Telegram bot (Node.js)";
+  if (/discord|дискорд/.test(s)) return "Discord bot (Node.js)";
+  if (/сайт|website|web|лендинг|веб/.test(s)) return "Web app (HTML, CSS, JavaScript; use React only if requested)";
+  if (/python|питон/.test(s)) return "Python application";
+  return "Choose the simplest suitable free/open-source stack for the requested product";
+}
+
+async function generateProject(prompt, jobId) {
+  const kind = chooseProjectKind(prompt);
   const system = [
-    "You are an autonomous senior Godot 4 game development team.",
-    "Create a complete, playable, original 3D tactical first-person shooter project inspired by classic round-based tactical shooters. Do not use copyrighted Counter-Strike maps, names, logos, sounds, models or other proprietary assets.",
-    "Return ONLY valid JSON object: {\"title\":\"...\",\"summary\":\"...\",\"files\":{\"relative/path\":\"complete UTF-8 file contents\"}}.",
-    "Required Godot 4 project files: project.godot, export_presets.cfg, scenes/main.tscn, scripts/main.gd, scripts/player.gd, scripts/bot.gd, scripts/weapon.gd, scripts/hud.gd. Add any other needed text files.",
-    "The project must run in Godot 4 headless import and as a desktop game. Use primitive meshes/materials generated in GDScript; no external assets or network dependencies.",
-    "Implement a first-person player with mouse look, WASD movement, jump, hitscan shooting, reload/ammo, health, a simple arena map with cover, at least 3 enemy bots with navigation or simple steering, bot shooting/damage, score/round state, a start/restart menu and in-game HUD. Add clear controls and a crosshair.",
-    "Do not claim real online multiplayer unless you actually implement a working ENet host/join flow. Add a basic LAN host/join UI using ENetMultiplayerPeer if feasible; otherwise label it LAN prototype and clearly state server hosting is not included.",
-    "All paths must be relative and safe. No binary files. GDScript must be valid Godot 4 syntax. Avoid TODO-only stubs. Ensure main.tscn references scripts correctly. Export presets must include Windows Desktop and Linux/X11.",
-    "Keep total output under 14000 tokens. Make the game genuinely playable rather than a static mockup."
+    "You are NEXUS CODE STUDIO, a senior software architect and implementation team.",
+    "Create a complete, coherent, runnable project from the user's request, not merely a tutorial or snippets.",
+    "Target stack: " + kind + ". If the user explicitly names another engine/language, honor it.",
+    "Return ONLY a valid JSON object with this exact shape: {\"title\":\"...\",\"kind\":\"...\",\"summary\":\"...\",\"run\":\"...\",\"files\":{\"relative/path\":\"complete file contents\"}}.",
+    "Include a useful README.md with prerequisites, exact run/build instructions, controls/features, and honest limitations.",
+    "Generate complete source files with working implementations, not TODO placeholders, pseudocode, or fake buttons.",
+    "For games, include a playable core loop, input, UI, scoring/state, and original procedural/simple assets when external assets are unavailable.",
+    "For Android, prefer a complete Kotlin + Gradle project with manifest, Activity/UI, resources and build instructions. Do not claim an APK was built.",
+    "For websites, make a responsive, accessible interface with real working interactions and all required assets/source files.",
+    "For Telegram/Discord bots, include package/config examples and safe environment-variable handling. Never include real secrets.",
+    "For Roblox, use Luau scripts and explain exact Studio placement in README. Do not claim to publish to Roblox.",
+    "Do not include binary files, secrets, API keys, tokens, passwords, or destructive deployment scripts.",
+    "Paths must be relative, must not begin with slash, and must not contain '..'. Avoid node_modules, .git, build outputs, and huge generated assets.",
+    "Keep files reasonably concise and internally consistent. Include tests or a basic validation script when practical.",
+    "Return 3 to 20 useful files. Keep total response under 12000 tokens. If request is underspecified, choose sensible defaults and state them in README."
   ].join("\n");
   const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
     method: "POST",
@@ -54,11 +76,11 @@ async function generateGodotProject(prompt, jobId) {
     body: JSON.stringify({
       model: MODEL,
       temperature: 0.2,
-      max_tokens: 14000,
+      max_tokens: 12000,
       response_format: { type: "json_object" },
       messages: [
         { role: "system", content: system },
-        { role: "user", content: "Create the complete game project for this request. Job ID: " + jobId + "\nUser request:\n" + prompt }
+        { role: "user", content: "Create the complete source project. Job ID: " + jobId + "\nUser request:\n" + prompt }
       ]
     }),
     signal: AbortSignal.timeout(180000)
@@ -70,33 +92,50 @@ async function generateGodotProject(prompt, jobId) {
   try { parsed = JSON.parse(raw); }
   catch {
     const match = raw.match(/\{[\s\S]*\}/);
-    if (!match) throw new Error("Модель не вернула корректный JSON проекта.");
+    if (!match) throw new Error("ИИ не вернул корректный JSON проекта.");
     parsed = JSON.parse(match[0]);
   }
-  if (!parsed.files || typeof parsed.files !== "object") throw new Error("В ответе ИИ нет списка файлов проекта.");
+  if (!parsed.files || typeof parsed.files !== "object") throw new Error("В ответе ИИ нет файлов проекта.");
   const files = {};
   for (const [name, value] of Object.entries(parsed.files)) {
     const clean = String(name).replace(/\\/g, "/");
-    if (!clean || clean.startsWith("/") || clean.split("/").some(p => p === "..") || typeof value !== "string") continue;
+    if (!clean || clean.startsWith("/") || clean.split("/").some(p => p === "..") ||
+        clean.split("/").some(p => p === ".git" || p === "node_modules") ||
+        typeof value !== "string" || Buffer.byteLength(value, "utf8") > 180000) continue;
     files[clean] = value;
   }
-  for (const required of ["project.godot", "scenes/main.tscn", "scripts/main.gd"]) {
-    if (!files[required]) throw new Error("В проекте отсутствует обязательный файл: " + required);
+  if (!files["README.md"]) {
+    files["README.md"] = "# " + String(parsed.title || "NEXUS project") + "\n\n" +
+      String(parsed.summary || "Generated by NEXUS CODE STUDIO.") + "\n\n## Run\n\n" +
+      String(parsed.run || "See the project files and install the required SDK/toolchain.");
   }
-  return { title: String(parsed.title || "NEXUS Game"), summary: String(parsed.summary || ""), files };
+  if (Object.keys(files).length < 2) throw new Error("Слишком мало файлов для полноценного проекта.");
+  if (Object.keys(files).length > 25) throw new Error("ИИ создал слишком много файлов; ограничение проекта — 25 файлов.");
+  return {
+    title: String(parsed.title || "NEXUS Project").slice(0, 100),
+    kind: String(parsed.kind || kind).slice(0, 100),
+    summary: String(parsed.summary || "").slice(0, 1200),
+    run: String(parsed.run || "").slice(0, 500),
+    files
+  };
 }
 
-async function pushProject(jobId, files) {
+async function saveProjectBranch(jobId, project) {
   const ref = await gh("/git/ref/heads/main");
   const parentSha = ref.object.sha;
   const parent = await gh("/git/commits/" + parentSha);
   const entries = [];
-  for (const [name, content] of Object.entries(files)) {
+  for (const [name, content] of Object.entries(project.files)) {
     const blob = await gh("/git/blobs", {
       method: "POST",
       body: JSON.stringify({ content, encoding: "utf-8" })
     });
-    entries.push({ path: "generated-games/" + jobId + "/" + name, mode: "100644", type: "blob", sha: blob.sha });
+    entries.push({
+      path: "generated-projects/" + jobId + "/" + name,
+      mode: "100644",
+      type: "blob",
+      sha: blob.sha
+    });
   }
   const tree = await gh("/git/trees", {
     method: "POST",
@@ -104,91 +143,69 @@ async function pushProject(jobId, files) {
   });
   const commit = await gh("/git/commits", {
     method: "POST",
-    body: JSON.stringify({ message: "NEXUS game project " + jobId, tree: tree.sha, parents: [parentSha] })
+    body: JSON.stringify({
+      message: "NEXUS CODE STUDIO: " + project.title + " (" + jobId + ")",
+      tree: tree.sha,
+      parents: [parentSha]
+    })
   });
-  await gh("/git/refs/heads/main", {
-    method: "PATCH",
-    body: JSON.stringify({ sha: commit.sha })
-  });
-}
-
-async function dispatchBuild(jobId) {
-  await gh("/actions/workflows/nexus-godot-build.yml/dispatches", {
+  const branch = "nexus-project-" + jobId;
+  await gh("/git/refs", {
     method: "POST",
-    body: JSON.stringify({ ref: "main", inputs: { job_id: jobId } })
+    body: JSON.stringify({ ref: "refs/heads/" + branch, sha: commit.sha })
   });
-}
-
-async function waitForBuild(ctx, jobId, messageId) {
-  const workflow = "/actions/workflows/nexus-godot-build.yml/runs?per_page=20";
-  let run;
-  for (let i = 0; i < 120; i++) {
-    const data = await gh(workflow);
-    run = (data.workflow_runs || []).find(r => r.name === "NEXUS game build " + jobId);
-    if (run && run.status === "completed") break;
-    await new Promise(resolve => setTimeout(resolve, 15000));
-  }
-  if (!run) throw new Error("GitHub Actions не зарегистрировал запуск сборки за 30 минут.");
-  if (run.status !== "completed" || run.conclusion !== "success") {
-    throw new Error("Облачная сборка завершилась с ошибкой. Логи: " + run.html_url);
-  }
-  const artifacts = await gh("/actions/runs/" + run.id + "/artifacts");
-  const artifact = (artifacts.artifacts || []).find(a => a.name === "nexus-game-" + jobId);
-  if (!artifact) throw new Error("Сборка завершилась, но артефакт не найден. " + run.html_url);
-  const response = await fetch(artifact.archive_download_url, {
-    headers: { Authorization: "Bearer " + GH_TOKEN, Accept: "application/vnd.github+json" },
-    signal: AbortSignal.timeout(60000)
-  });
-  if (!response.ok) throw new Error("Не удалось скачать результат сборки: HTTP " + response.status);
-  const zip = Buffer.from(await response.arrayBuffer());
-  await ctx.api.sendDocument(ctx.chat.id, new InputFile(zip, "NEXUS-" + jobId + "-build.zip"), {
-    caption: "✅ Облачная сборка завершена. В архиве — проект Godot и доступные сборки. Проверь README внутри архива."
-  });
+  return {
+    branch,
+    commit: commit.sha,
+    url: "https://github.com/" + REPO + "/tree/" + branch + "/generated-projects/" + jobId
+  };
 }
 
 async function handleGameStudioRequest(ctx, prompt) {
-  if (!isGameCreationRequest(prompt)) return false;
+  if (!isProjectCreationRequest(prompt)) return false;
   const userId = String(ctx.from?.id || "");
   if (running.has(userId)) {
-    await ctx.reply("⏳ Я уже собираю для тебя игру. Дождись результата текущей задачи.");
+    await ctx.reply("⏳ Я уже создаю для тебя проект. Дождись завершения текущей задачи.");
     return true;
   }
   if (!GROQ_API_KEY) {
-    await ctx.reply("❌ Для облачной разработки не настроен GROQ_API_KEY в Render.");
+    await ctx.reply("❌ Не настроен GROQ_API_KEY. Добавь его в переменные окружения сервера.");
     return true;
   }
   if (!GH_TOKEN) {
     await ctx.reply(
-      "🛠 Запрос распознан как создание игры, но облачный сборщик ещё не подключён.\n\n" +
-      "Нужно добавить в Render → nexus-ai-bot → Environment переменную GITHUB_TOKEN. " +
-      "Токен GitHub должен иметь доступ к этому репозиторию: Contents (Read and write) и Actions (Read and write). " +
-      "Не присылай токен в Telegram — добавь его только в Render Environment."
+      "🛠 Я могу подготовить проект, но для сохранения исходников нужен GITHUB_TOKEN.\\n\\n" +
+      "Добавь его в Render → Environment с правами Contents: Read and write для репозитория " + REPO + ". " +
+      "Не отправляй токен в Telegram и не вставляй его в код."
     );
     return true;
   }
   running.add(userId);
   const jobId = Date.now().toString(36) + "-" + crypto.randomBytes(3).toString("hex");
-  const status = await ctx.reply("🎮 NEXUS Game Studio принял задачу.\n\n1/4 — проектирую игру и генерирую файлы Godot 4…");
+  const status = await ctx.reply("🧠 NEXUS CODE STUDIO принял задачу.\\n\\n1/3 — проектирую архитектуру и пишу исходный код…");
   (async () => {
     try {
-      const project = await generateGodotProject(prompt, jobId);
+      const project = await generateProject(prompt, jobId);
       await ctx.api.editMessageText(ctx.chat.id, status.message_id,
-        "🎮 Проект создан: " + project.title + "\n" +
-        "2/4 — сохраняю " + Object.keys(project.files).length + " файлов в облачный репозиторий…");
-      await pushProject(jobId, project.files);
-      await ctx.api.editMessageText(ctx.chat.id, status.message_id,
-        "🎮 " + project.title + "\n3/4 — запускаю облачную сборку Godot 4 (Windows/Linux)…");
-      await dispatchBuild(jobId);
-      await ctx.api.editMessageText(ctx.chat.id, status.message_id,
-        "🎮 " + project.title + "\n4/4 — сборщик работает. Проверяю результат и подготовлю архив…");
-      await waitForBuild(ctx, jobId, status.message_id);
-      await ctx.api.editMessageText(ctx.chat.id, status.message_id,
-        "✅ Готово: " + project.title + "\n" + project.summary.slice(0, 700));
+        "🛠 " + project.title + "\\n2/3 — сохраняю " + Object.keys(project.files).length + " файлов в отдельную GitHub-ветку…");
+      const saved = await saveProjectBranch(jobId, project);
+      const message =
+        "✅ ПРОЕКТ СОЗДАН: " + project.title + "\\n\\n" +
+        "Тип: " + project.kind + "\\n" +
+        "Файлов: " + Object.keys(project.files).length + "\\n\\n" +
+        project.summary + "\\n\\n" +
+        (project.run ? "▶ Запуск: " + project.run + "\\n\\n" : "") +
+        "📂 Исходники: " + saved.url + "\\n" +
+        "🌿 Ветка: " + saved.branch + "\\n\\n" +
+        "Важно: NEXUS сохранил исходный код, но не утверждает, что собрал APK/EXE или запустил игру. Сборка и тестирование зависят от установленного SDK/движка.";
+      await ctx.api.editMessageText(ctx.chat.id, status.message_id, message, {
+        link_preview_options: { is_disabled: true }
+      });
     } catch (error) {
-      console.error("NEXUS Game Studio:", error);
+      console.error("NEXUS CODE STUDIO:", error);
       await ctx.api.editMessageText(ctx.chat.id, status.message_id,
-        "❌ Не удалось завершить создание игры.\n" + String(error.message || error).slice(0, 1800) +
-        "\n\nЗадание не отмечено как готовое; это не готовая сборка.").catch(() => {});
+        "❌ Не удалось сохранить проект.\\n" + String(error.message || error).slice(0, 1500) +
+        "\\n\\nЯ не буду выдавать непроверенный код за готовую сборку.").catch(() => {});
     } finally {
       running.delete(userId);
     }
@@ -196,4 +213,4 @@ async function handleGameStudioRequest(ctx, prompt) {
   return true;
 }
 
-module.exports = { handleGameStudioRequest, isGameCreationRequest };
+module.exports = { handleGameStudioRequest, isProjectCreationRequest };
