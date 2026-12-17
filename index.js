@@ -1506,6 +1506,7 @@ function catalogCategoryKeyboard(key) {
 function mainMenu() {
   const keyboard = new InlineKeyboard();
   return keyboard
+    .webApp("🎧 NEXUS LIVE — голосовой ИИ", "https://nexus-ai-bot-kt4w.onrender.com/live").row()
     .text("💬 Общение", "menu_chat").text("🌐 Поиск", "menu_search").row()
     .text("🖼 Картинки", "menu_image").text("🎙 Голос", "menu_voice").row()
     .text("📄 Создать документ", "menu_create").text("🤖 ИИ-агент", "menu_agent").row()
@@ -6987,6 +6988,54 @@ async function start() {
       });
       return;
     }
+    if (req.method === "GET" && req.url === "/live") {
+      fs.readFile(path.join(__dirname, "public", "live.html")).then(data => {
+        res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
+        res.end(data);
+      }).catch(() => { res.writeHead(404); res.end("NEXUS LIVE page not found"); });
+      return;
+    }
+
+    if (req.method === "POST" && req.url === "/api/live/chat") {
+      let body = "";
+      req.on("data", chunk => { body += chunk; if (body.length > 64 * 1024) req.destroy(); });
+      req.on("end", async () => {
+        const sendJson = (status, payload) => {
+          if (res.headersSent) return;
+          res.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+          res.end(JSON.stringify(payload));
+        };
+        try {
+          const input = JSON.parse(body || "{}");
+          const params = new URLSearchParams(String(input.initData || ""));
+          const receivedHash = params.get("hash") || "";
+          params.delete("hash");
+          const dataCheckString = [...params.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([key, value]) => key + "=" + value).join("\n");
+          const secretKey = crypto.createHmac("sha256", "WebAppData").update(BOT_TOKEN).digest();
+          const calculatedHash = crypto.createHmac("sha256", secretKey).update(dataCheckString).digest("hex");
+          const validHash = receivedHash.length === calculatedHash.length && crypto.timingSafeEqual(Buffer.from(receivedHash), Buffer.from(calculatedHash));
+          const authDate = Number(params.get("auth_date") || 0);
+          if (!validHash || !authDate || Math.floor(Date.now() / 1000) - authDate > 86400) {
+            return sendJson(401, { error: "Открой NEXUS LIVE через кнопку в Telegram для входа." });
+          }
+          const user = JSON.parse(params.get("user") || "{}");
+          if (!user.id || user.is_bot) return sendJson(401, { error: "Не удалось подтвердить Telegram-профиль." });
+          const question = String(input.text || "").trim().slice(0, 4000);
+          if (!question) return sendJson(400, { error: "Скажи что-нибудь в микрофон." });
+          const result = await askAI(String(user.id), question, false);
+          const memory = await loadMemory(user.id);
+          const voices = { svetlana: "ru-RU-SvetlanaNeural", dariya: "ru-RU-DariyaNeural", dmitry: "ru-RU-DmitryNeural" };
+          const voice = voices[String(input.voice || memory.ttsVoice || "svetlana")] || voices.svetlana;
+          const audio = await makeSpeech(result.answer, voice);
+          return sendJson(200, { answer: result.answer, audio: audio.toString("base64"), mime: "audio/mpeg" });
+        } catch (error) {
+          console.error("NEXUS LIVE:", error?.stack || error?.message || String(error));
+          return sendJson(500, { error: "Не получилось ответить голосом. Попробуй ещё раз." });
+        }
+      });
+      return;
+    }
+
     if (req.method === "GET" && req.url === "/heartbeat") {
       runAutonomousTick().catch(error => console.error("HEARTBEAT:", error.message));
       res.writeHead(200, { "Content-Type": "text/plain", "Cache-Control": "no-store" });
