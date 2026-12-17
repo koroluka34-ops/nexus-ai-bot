@@ -498,6 +498,57 @@ async function isNexusAdmin(userId) {
     (await getNexusAdmins()).includes(id);
 }
 
+bot.command("newyear", async ctx => {
+  if (!ctx.from || !await isNexusAdmin(ctx.from.id)) {
+    return ctx.reply("⛔ Эта команда доступна только администратору NEXUS.");
+  }
+  if (ctx.chat?.type !== "private") {
+    return ctx.reply("Открой личный чат с ботом и отправь /newyear.");
+  }
+  if (!kvConfigured()) {
+    return ctx.reply("❌ Не подключено хранилище списка пользователей. Рассылка не выполнена.");
+  }
+
+  const message =
+    "🎄✨ С НАСТУПАЮЩИМ НОВЫМ ГОДОМ! ✨🎄\\n\\n" +
+    "Команда NEXUS поздравляет тебя с наступающим Новым годом! 🥳\\n" +
+    "Пусть впереди будет больше радостных моментов, крутых идей, новых побед и исполнения желаний. Желаем здоровья, удачи, мира и тепла тебе и твоим близким! ❤️\\n\\n" +
+    "Спасибо, что ты с NEXUS. До встречи в новом году! 🚀";
+
+  await ctx.reply("📣 Начинаю новогоднюю рассылку всем пользователям NEXUS...");
+  try {
+    const registry = await getProactiveRegistry();
+    const chatIds = [...new Set(Object.values(registry)
+      .filter(user => user && user.chatId)
+      .map(user => String(user.chatId)))];
+    if (!chatIds.length) {
+      return ctx.reply("Пока нет пользователей, которым можно отправить поздравление.");
+    }
+
+    let sent = 0;
+    let failed = 0;
+    for (const chatId of chatIds) {
+      try {
+        await ctx.api.sendMessage(chatId, message);
+        sent++;
+      } catch (error) {
+        failed++;
+        console.error("NEXUS NEW YEAR BROADCAST:", chatId, error.message);
+      }
+      await new Promise(resolve => setTimeout(resolve, 40));
+    }
+    await ctx.reply(
+      "🎉 Новогодняя рассылка завершена!\\n" +
+      "✅ Доставлено: " + sent + "\\n" +
+      "⚠️ Не доставлено: " + failed + "\\n" +
+      "👥 Всего найдено чатов: " + chatIds.length
+    );
+  } catch (error) {
+    console.error("NEXUS NEW YEAR BROADCAST:", error.stack || error.message);
+    await ctx.reply("❌ Не удалось выполнить рассылку: " + String(error.message || error).slice(0, 500));
+  }
+});
+
 async function isDevVoiceModeEnabled() {
   return (await readKvJson("nexus:dev_voice_mode", false)) === true;
 }
