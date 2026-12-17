@@ -1,0 +1,1 @@
+{\"name\":\"rpg-server\",\"version\":\"1.0.0\",\"description\":\"WebSocket server for Android RPG multiplayer\",\"main\":\"index.js\",\"type\":\"module\",\"scripts\":{\"start\":\"node index.js\"},\"dependencies\":{\"ws\":\"4.12.0\"}}
