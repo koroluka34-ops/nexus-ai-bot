@@ -338,7 +338,10 @@ async function monitorRenderDeployment(ctx, userId, state, statusMessageId) {
       (link ? "🌐 Рабочая ссылка: " + link + "\\n" : "") +
       (nextState.dashboardUrl ? "⚙️ Панель Render: " + nextState.dashboardUrl + "\\n" : "") +
       "📂 Исходники: " + state.sourceUrl,
-      {link_preview_options:{is_disabled:true}}
+      {
+        link_preview_options:{is_disabled:true},
+        reply_markup: link ? {inline_keyboard:[[{text:"🌐 ОТКРЫТЬ САЙТ",url:link}],...(nextState.sourceUrl ? [[{text:"📂 Исходники проекта",url:nextState.sourceUrl}]] : []),...(nextState.dashboardUrl ? [[{text:"⚙️ Render — управление",url:nextState.dashboardUrl}]] : [])]} : undefined
+      }
     ).catch(()=>{});
   } else if (["build_failed","update_failed","pre_deploy_failed","canceled"].includes(finalDeploy.status)) {
     nextState.status = "deploy_failed";
@@ -376,7 +379,14 @@ async function handleProjectFollowup(ctx) {
           ? "Исходники готовы, но отдельный Telegram-бот ещё не запущен: нужен токен этого бота от @BotFather."
           : "Проект пока сохранён как исходный код. Автоматический запуск ещё не завершён."
   ].filter(Boolean).join("\n");
-  await ctx.reply(response, { link_preview_options: { is_disabled: true } });
+  const keyboard = state?.botUrl || state?.appUrl
+    ? {inline_keyboard:[
+        [{text: state?.botUrl ? "🤖 ОТКРЫТЬ TELEGRAM-БОТА" : "🌐 ОТКРЫТЬ САЙТ",url:state.botUrl || state.appUrl}],
+        ...(url ? [[{text:"📂 Исходники проекта",url}]] : []),
+        ...(state?.dashboardUrl ? [[{text:"⚙️ Render — управление",url:state.dashboardUrl}]] : [])
+      ]}
+    : undefined;
+  await ctx.reply(response, { link_preview_options: { is_disabled: true }, reply_markup: keyboard });
   return true;
 }
 
