@@ -321,6 +321,8 @@ async function handleGameStudioRequest(ctx, prompt) {
       const project = await generateProject(prompt, jobId);
       await ctx.api.editMessageText(ctx.chat.id, status.message_id,
         "🛠 " + project.title + "\\n2/3 — сохраняю " + Object.keys(project.files).length + " файлов в отдельную GitHub-ветку…");
+      const isTelegramProject = /telegram bot/i.test(project.kind) || /telegram|телеграм/i.test(project.title + " " + project.summary);
+      if (!isTelegramProject) ensureRunnableWebProject(project);
       const saved = await saveProjectBranch(jobId, project);
       const deployment = await deployGeneratedProject(project, saved, jobId);
       const projectState = {
