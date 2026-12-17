@@ -87,7 +87,7 @@ async function generateAndroidRpgInParts(prompt, onProgress) {
     const system = "You are NEXUS CODE STUDIO. Generate ONE complete source file for a coherent native Android 3D RPG. Package for every Kotlin file: com.nexus.rpg. Stack: Kotlin, Android Gradle Plugin 8.7.3, Kotlin 2.0.21, compileSdk 35, minSdk 23, Java 17, OpenGL ES 2.0, OkHttp 4.12.0. The game is a playable stylized fantasy island RPG with village/forest/ruins, 3D player/NPC/monsters, movement, collision, combat, quests, inventory, XP, local save. Offline must work with airplane mode. Online uses included Node ws server and is optional. Never create a website, HTML, placeholders, TODOs or pseudocode. Return ONLY JSON {\"path\":\""+path+"\",\"content\":\"complete file\"}. Requested file role: "+roles[path]+". Shared Kotlin API: MainActivity creates GameWorld(this), GameRenderer(this), SaveGame(this), OnlineClient(). GameRenderer has setWorld(GameWorld), setInput(Float,Float,Boolean). GameWorld has update(Float), move(Float,Float), attack(), interact(), and render() or equivalent. SaveGame has save(GameWorld), load(GameWorld). OnlineClient has connect(String,String), sendState(Float,Float,Float), disconnect(), status and remotePlayers. Keep these signatures consistent in every Kotlin file. Keep this one file concise and compile-compatible.";
     let content = "";
     let lastError = "";
-    for (let attempt=0;attempt<2 && !content;attempt++) {
+    for (let attempt=0;attempt<4 && !content;attempt++) {
       try {
         const res = await fetch("https://api.groq.com/openai/v1/chat/completions",{method:"POST",headers:{Authorization:"Bearer "+GROQ_API_KEY,"Content-Type":"application/json"},body:JSON.stringify({model:MODEL,temperature:0.15,max_tokens:6000,response_format:{type:"json_object"},messages:[{role:"system",content:system},{role:"user",content:"Write the complete file "+path+". User request: "+String(prompt).slice(0,1800)+". File "+(i+1)+" of "+paths.length+". No markdown."}]}),signal:AbortSignal.timeout(180000)});
         const data=await res.json().catch(()=>({}));
@@ -97,7 +97,21 @@ async function generateAndroidRpgInParts(prompt, onProgress) {
         const obj=JSON.parse(String(choice?.message?.content||""));
         if(obj.path!==path||typeof obj.content!=="string"||!obj.content.trim()) throw new Error("Invalid file response");
         content=obj.content;
-      } catch(e) { lastError=String(e.message||e); console.error("NEXUS FILE",path,attempt+1,lastError); }
+      } catch(e) {
+        lastError=String(e.message||e);
+        console.error("NEXUS FILE",path,attempt+1,lastError);
+        const rateLimited=/rate.?limit|tokens per minute|too many requests|429/i.test(lastError);
+        if (attempt<3 && rateLimited) {
+          const match=lastError.match(/(?:try again in|retry after|in)\\s*([0-9]+(?:\\.[0-9]+)?)\\s*s/i);
+          const waitMs=Math.min(60000,Math.max(12000,Math.ceil((match?Number(match[1]):12)*1000)+1500));
+          console.log("NEXUS RATE LIMIT: ожидание "+Math.ceil(waitMs/1000)+" сек. перед повтором "+path);
+          await new Promise(resolve=>setTimeout(resolve,waitMs));
+        } else if (attempt<1 && !rateLimited) {
+          await new Promise(resolve=>setTimeout(resolve,2000));
+        } else {
+          break;
+        }
+      }
     }
     if(!content) throw new Error("Не создан файл "+path+": "+lastError);
     files[path]=content;
