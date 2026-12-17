@@ -1,53 +1,64 @@
 <!DOCTYPE html>
 <html lang="ru">
 <head>
-    <meta charset="UTF-8" />
-    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Простой красивый сайт</title>
-    <link rel="stylesheet" href="style.css" />
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#090b12">
+  <meta name="description" content="Личный сайт sad.rage — мои проекты и эксперименты.">
+  <title>sad.rage — личный сайт</title>
+  <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <header class="navbar">
-        <div class="container">
-            <a href="#" class="logo">MySite</a>
-            <nav class="nav-links">
-                <a href="#hero" class="nav-item">Главная</a>
-                <a href="#about" class="nav-item">О нас</a>
-                <a href="#contact" class="nav-item">Контакты</a>
-            </nav>
-        </div>
-    </header>
+  <header class="topbar">
+    <a class="brand" href="#home">sad<span>.</span>rage</a>
+    <nav aria-label="Основная навигация">
+      <a href="#home">Главная</a>
+      <a href="#projects">Мои проекты</a>
+    </nav>
+  </header>
 
-    <section id="hero" class="hero">
-        <div class="hero-content container">
-            <h1>Добро пожаловать на наш сайт</h1>
-            <p class="subtitle">Красивый дизайн, простая навигация, быстрый доступ к информации.</p>
-            <a href="#about" class="cta-button">Узнать больше</a>
-        </div>
+  <main id="home">
+    <section class="hero">
+      <div class="hero-glow" aria-hidden="true"></div>
+      <div class="hero-inner">
+        <div class="eyebrow"><span class="status-dot"></span> ЛИЧНАЯ СТРАНИЦА</div>
+        <h1>Привет, я <span>sad.rage</span></h1>
+        <p class="intro">Создаю свои проекты, изучаю технологии и превращаю идеи в работающие вещи.</p>
+        <a class="primary-link" href="#projects">Смотреть мои проекты <span aria-hidden="true">↘</span></a>
+      </div>
+      <div class="hero-index" aria-hidden="true">PERSONAL / 2026</div>
     </section>
 
-    <section id="about" class="about">
-        <div class="container">
-            <h2>О нас</h2>
-            <p>Мы создаём простые, но стильные веб‑решения, которые помогают бизнесу выглядеть профессионально в интернете.</p>
+    <section class="projects" id="projects">
+      <div class="section-heading">
+        <div>
+          <div class="eyebrow">ЧТО Я ДЕЛАЮ</div>
+          <h2>Мои проекты<span>.</span></h2>
         </div>
+        <p>Идеи, над которыми я работаю.</p>
+      </div>
+      <div class="project-grid">
+        <article class="project-card">
+          <div class="project-number">01 / AI</div>
+          <div class="project-icon">✳</div>
+          <h3>NEXUS AI</h3>
+          <p>Мой ИИ-помощник для общения, идей и создания проектов.</p>
+          <span class="project-tag">ИСКУССТВЕННЫЙ ИНТЕЛЛЕКТ</span>
+        </article>
+        <article class="project-card">
+          <div class="project-number">02 / GAME</div>
+          <div class="project-icon">⌁</div>
+          <h3>NEXUS STRIKE</h3>
+          <p>Мой игровой проект в Roblox Studio — тактический FPS.</p>
+          <span class="project-tag">РАЗРАБОТКА ИГР</span>
+        </article>
+      </div>
     </section>
+  </main>
 
-    <section id="contact" class="contact">
-        <div class="container">
-            <h2>Контакты</h2>
-            <p>Электронная почта: <a href="mailto:info@example.com">info@example.com</a></p>
-            <p>Телефон: +7 (123) 456‑78‑90</p>
-        </div>
-    </section>
-
-    <footer class="footer">
-        <div class="container">
-            <p>&copy; 2026 MySite. Все права защищены.</p>
-        </div>
-    </footer>
-
-    <script src="script.js"></script>
+  <footer class="footer">
+    <span>sad.rage</span>
+    <span>Личный сайт · 2026</span>
+  </footer>
 </body>
 </html>
