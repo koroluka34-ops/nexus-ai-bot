@@ -87,6 +87,19 @@ async function generateAndroidRpgInParts(prompt, onProgress) {
     const system = "You are NEXUS CODE STUDIO. Generate ONE complete source file for a coherent native Android 3D RPG. Package for every Kotlin file: com.nexus.rpg. Stack: Kotlin, Android Gradle Plugin 8.7.3, Kotlin 2.0.21, compileSdk 35, minSdk 23, Java 17, OpenGL ES 2.0, OkHttp 4.12.0. The game is a playable stylized fantasy island RPG with village/forest/ruins, 3D player/NPC/monsters, movement, collision, combat, quests, inventory, XP, local save. Offline must work with airplane mode. Online uses included Node ws server and is optional. Never create a website, HTML, placeholders, TODOs or pseudocode. Return ONLY JSON {\"path\":\""+path+"\",\"content\":\"complete file\"}. Requested file role: "+roles[path]+". Shared Kotlin API: MainActivity creates GameWorld(this), GameRenderer(this), SaveGame(this), OnlineClient(). GameRenderer has setWorld(GameWorld), setInput(Float,Float,Boolean). GameWorld has update(Float), move(Float,Float), attack(), interact(), and render() or equivalent. SaveGame has save(GameWorld), load(GameWorld). OnlineClient has connect(String,String), sendState(Float,Float,Float), disconnect(), status and remotePlayers. Keep these signatures consistent in every Kotlin file. Keep this one file concise and compile-compatible.";
     let content = "";
     let lastError = "";
+    // Keep machine-readable project manifests deterministic; do not trust model-generated JSON.
+    if (path === "server/package.json") {
+      content = JSON.stringify({
+        name: "nexus-rpg-multiplayer-server",
+        version: "1.0.0",
+        private: true,
+        description: "Optional WebSocket multiplayer server for NEXUS RPG",
+        main: "server.js",
+        scripts: { start: "node server.js" },
+        engines: { node: ">=18" },
+        dependencies: { ws: "^8.18.0" }
+      }, null, 2) + "\n";
+    }
     for (let attempt=0;attempt<6 && !content;attempt++) {
       try {
         const res = await fetch("https://api.groq.com/openai/v1/chat/completions",{method:"POST",headers:{Authorization:"Bearer "+GROQ_API_KEY,"Content-Type":"application/json"},body:JSON.stringify({model:MODEL,temperature:0.15,max_tokens:6000,response_format:{type:"json_object"},messages:[{role:"system",content:system},{role:"user",content:"Write the complete file "+path+". User request: "+String(prompt).slice(0,1800)+". File "+(i+1)+" of "+paths.length+". No markdown."}]}),signal:AbortSignal.timeout(180000)});
@@ -119,6 +132,10 @@ async function generateAndroidRpgInParts(prompt, onProgress) {
       }
     }
     if(!content) throw new Error("Не создан файл "+path+": "+lastError);
+    if (path.endsWith(".json")) {
+      try { JSON.parse(content); }
+      catch (e) { throw new Error("Файл "+path+" содержит некорректный JSON: "+e.message); }
+    }
     files[path]=content;
     console.log("NEXUS CODE: файл "+(i+1)+"/"+paths.length+" готов: "+path);
     if (typeof onProgress === "function") await onProgress(i+1, paths.length, path);
