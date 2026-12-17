@@ -32,6 +32,7 @@ const { handleGameStudioRequest, handleProjectFollowup } = require("./modules/ga
 
 const BOT_TOKEN = process.env.BOT_TOKEN;
 const GROQ_API_KEY = process.env.GROQ_API_KEY;
+const ELEVENLABS_API_KEY = process.env.ELEVENLABS_API_KEY;
 const OPENROUTER_API_KEY = process.env.OPENROUTER_API_KEY;
 const PREMIUM_ADMIN_ID = String(process.env.ADMIN_ID || process.env.OWNER_ID || "");
 const BUILTIN_NEXUS_ADMIN_IDS = ["6706377482"]; // Костя — постоянный администратор NEXUS
@@ -2717,6 +2718,41 @@ async function transcribeVoice(ctx) {
 // ======================================================
 // TEXT TO SPEECH — EDGE TTS
 // ======================================================
+
+async function makeLiveSpeech(text) {
+  const cleanText = String(text).replace(/[*_`#]/g, "").slice(0, 1400);
+  if (ELEVENLABS_API_KEY) {
+    try {
+      const response = await fetch("https://api.elevenlabs.io/v1/text-to-speech/YgmmbkawNYQtcjvCe8OM?output_format=mp3_44100_128", {
+        method: "POST",
+        headers: {
+          "xi-api-key": ELEVENLABS_API_KEY,
+          "Content-Type": "application/json",
+          "Accept": "audio/mpeg"
+        },
+        body: JSON.stringify({
+          text: cleanText,
+          model_id: "eleven_flash_v2_5",
+          voice_settings: {
+            stability: 0.42,
+            similarity_boost: 0.82,
+            style: 0.28,
+            use_speaker_boost: true
+          }
+        }),
+        signal: AbortSignal.timeout(45000)
+      });
+      if (!response.ok) {
+        const detail = await response.text().catch(() => "");
+        throw new Error("ElevenLabs " + response.status + ": " + detail.slice(0, 300));
+      }
+      return Buffer.from(await response.arrayBuffer());
+    } catch (error) {
+      console.error("NEXUS LIVE ElevenLabs TTS:", error.message);
+    }
+  }
+  return makeSpeech(cleanText, "ru-RU-SvetlanaNeural");
+}
 
 async function makeSpeech(text, voice = "ru-RU-SvetlanaNeural") {
   // Бесплатная озвучка через Microsoft Edge TTS — без вызова ElevenLabs.
@@ -6996,9 +7032,12 @@ async function start() {
       return;
     }
 
-    if (req.method === "POST" && req.url === "/api/live/chat") {
+    if (req.method === "POST" && req.url === "/api/live/turn") {
       let body = "";
-      req.on("data", chunk => { body += chunk; if (body.length > 64 * 1024) req.destroy(); });
+      req.on("data", chunk => {
+        body += chunk;
+        if (body.length > 12 * 1024 * 1024) req.destroy();
+      });
       req.on("end", async () => {
         const sendJson = (status, payload) => {
           if (res.headersSent) return;
@@ -7020,17 +7059,34 @@ async function start() {
           }
           const user = JSON.parse(params.get("user") || "{}");
           if (!user.id || user.is_bot) return sendJson(401, { error: "Не удалось подтвердить Telegram-профиль." });
-          const question = String(input.text || "").trim().slice(0, 4000);
-          if (!question) return sendJson(400, { error: "Скажи что-нибудь в микрофон." });
-          const result = await askAI(String(user.id), question, false);
-          const memory = await loadMemory(user.id);
-          const voices = { svetlana: "ru-RU-SvetlanaNeural", dariya: "ru-RU-DariyaNeural", dmitry: "ru-RU-DmitryNeural" };
-          const voice = voices[String(input.voice || memory.ttsVoice || "svetlana")] || voices.svetlana;
-          const audio = await makeSpeech(result.answer, voice);
-          return sendJson(200, { answer: result.answer, audio: audio.toString("base64"), mime: "audio/mpeg" });
+          if (!GROQ_API_KEY) return sendJson(503, { error: "Распознавание речи временно недоступно." });
+          const audioBase64 = String(input.audio || "");
+          if (!audioBase64 || audioBase64.length > 10 * 1024 * 1024) return sendJson(400, { error: "Не удалось получить звук. Повтори фразу." });
+          const audioBuffer = Buffer.from(audioBase64, "base64");
+          const mime = String(input.mime || "audio/webm").split(";")[0];
+          const ext = mime.includes("mp4") ? "mp4" : mime.includes("ogg") ? "ogg" : "webm";
+          const form = new FormData();
+          form.append("file", new Blob([audioBuffer], { type: mime }), "nexus-live." + ext);
+          form.append("model", "whisper-large-v3-turbo");
+          form.append("response_format", "json");
+          const sttResponse = await fetch("https://api.groq.com/openai/v1/audio/transcriptions", {
+            method: "POST",
+            headers: { Authorization: "Bearer " + GROQ_API_KEY },
+            body: form,
+            signal: AbortSignal.timeout(60000)
+          });
+          const sttData = await sttResponse.json();
+          if (!sttResponse.ok) throw new Error(sttData.error?.message || "Ошибка распознавания речи");
+          const question = String(sttData.text || "").trim().slice(0, 4000);
+          if (!question) return sendJson(200, { empty: true });
+          const wantsFreshInfo = /погод|температур|дожд|курс|новост|сейчас|сегодня|завтра|который час|сколько времени/iu.test(question);
+          const result = await askAI(String(user.id), question, wantsFreshInfo);
+          const answer = String(result.answer || "").trim();
+          const audio = await makeLiveSpeech(answer);
+          return sendJson(200, { heard: question, answer, audio: audio.toString("base64"), mime: "audio/mpeg" });
         } catch (error) {
-          console.error("NEXUS LIVE:", error?.stack || error?.message || String(error));
-          return sendJson(500, { error: "Не получилось ответить голосом. Попробуй ещё раз." });
+          console.error("NEXUS LIVE turn:", error?.stack || error?.message || String(error));
+          return sendJson(500, { error: "Не получилось ответить. Попробуй сказать ещё раз." });
         }
       });
       return;
