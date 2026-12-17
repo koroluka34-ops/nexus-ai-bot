@@ -1,0 +1,8 @@
+{
+  "name": "nexus-generated-web-app",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "start": "node nexus-server.js"
+  }
+}
