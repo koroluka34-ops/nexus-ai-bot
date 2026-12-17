@@ -40,6 +40,101 @@ jobs:
           echo "project_dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
           echo "project_name=$(basename "$PROJECT_DIR")" >> "$GITHUB_OUTPUT"
 
+      - name: Ensure AndroidX configuration
+        working-directory: ${{ steps.locate.outputs.project_dir }}
+        shell: bash
+        run: |
+          touch gradle.properties
+          if ! grep -q '^android.useAndroidX=true
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Build debug APK
+        working-directory: ${{ steps.locate.outputs.project_dir }}
+        run: |
+          if [ -f gradlew ]; then
+            chmod +x gradlew
+            ./gradlew assembleDebug --no-daemon
+          else
+            gradle assembleDebug --no-daemon
+          fi
+
+      - name: Find APK
+        id: apk
+        shell: bash
+        run: |
+          APK="$(find "${{ steps.locate.outputs.project_dir }}" -path '*/build/outputs/apk/debug/*.apk' -type f | head -n 1)"
+          if [ -z "$APK" ]; then
+            echo "Gradle finished but no debug APK was produced."
+            exit 1
+          fi
+          echo "path=$APK" >> "$GITHUB_OUTPUT"
+
+      - name: Publish APK download
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="android-build-${{ github.run_id }}"
+          gh release create "$TAG" "${{ steps.apk.outputs.path }}" \
+            --repo "${{ github.repository }}" \
+            --title "NEXUS Android APK — ${{ steps.locate.outputs.project_name }}" \
+            --notes "Automatically built by NEXUS CODE STUDIO. Debug APK for testing."
+ gradle.properties; then
+            echo 'android.useAndroidX=true' >> gradle.properties
+          fi
+          if ! grep -q '^android.enableJetifier=true
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Build debug APK
+        working-directory: ${{ steps.locate.outputs.project_dir }}
+        run: |
+          if [ -f gradlew ]; then
+            chmod +x gradlew
+            ./gradlew assembleDebug --no-daemon
+          else
+            gradle assembleDebug --no-daemon
+          fi
+
+      - name: Find APK
+        id: apk
+        shell: bash
+        run: |
+          APK="$(find "${{ steps.locate.outputs.project_dir }}" -path '*/build/outputs/apk/debug/*.apk' -type f | head -n 1)"
+          if [ -z "$APK" ]; then
+            echo "Gradle finished but no debug APK was produced."
+            exit 1
+          fi
+          echo "path=$APK" >> "$GITHUB_OUTPUT"
+
+      - name: Publish APK download
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="android-build-${{ github.run_id }}"
+          gh release create "$TAG" "${{ steps.apk.outputs.path }}" \
+            --repo "${{ github.repository }}" \
+            --title "NEXUS Android APK — ${{ steps.locate.outputs.project_name }}" \
+            --notes "Automatically built by NEXUS CODE STUDIO. Debug APK for testing."
+ gradle.properties; then
+            echo 'android.enableJetifier=true' >> gradle.properties
+          fi
+          if ! grep -q '^org.gradle.jvmargs=' gradle.properties; then
+            echo 'org.gradle.jvmargs=-Xmx3g -Dfile.encoding=UTF-8' >> gradle.properties
+          fi
+
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
