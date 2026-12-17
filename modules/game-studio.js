@@ -10,7 +10,7 @@ const running = new Set();
 
 function isProjectCreationRequest(text) {
   const s = String(text || "");
-  const action = /(?:создай|сделай|разработай|напиши|собери|сгенерируй|запрограммируй|построй|реализуй|сверстай|create|build|make|develop|code)/iu;
+  const action = /(?:созда(?:й|ть)|сдела(?:й|ть)|дела(?:й|ть)|разработа(?:й|ть)|напиши|написать|собери|собрать|сгенерируй|сгенерировать|запрограммируй|программировать|построй|построить|реализуй|реализовать|сверстай|сверстать|create|build|make|develop|code)/iu;
   const target = /(?:игр|шутер|симулятор|rpg|рпг|платформер|гонк|приложен|апк|apk|android|андроид|ios|мобильн|сайт|веб[- ]?прилож|web app|лендинг|бот|telegram bot|discord bot|расширен|плагин|програм|калькулятор|редактор|лаунчер|игров|game|app|website|web site|software|application|script|tool|роблокс|roblox|unity|godot|minecraft|майнкрафт|мод\b)/iu;
   return action.test(s) && target.test(s);
 }
