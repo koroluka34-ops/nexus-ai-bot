@@ -867,6 +867,62 @@ async function addLongTermFact(userId, fact) {
   return saveMemory(userId);
 }
 
+// Extract durable, explicitly stated user facts from private conversations.
+// The extraction is deliberately conservative and never stores credentials or sensitive traits.
+const MEMORY_CANDIDATE_PATTERN = /(?:мне нравится|мне не нравится|я люблю|я предпочитаю|предпочитаю|меня зовут|я живу|я из |я работаю|я учусь|мой проект|моя цель|мой бот|мой компьютер|мой телефон|я разрабатываю|я создаю|я занимаюсь|я использую|у меня есть|запомни|мне важно|я хочу научиться|я планирую)/iu;
+const MEMORY_SENSITIVE_PATTERN = /(?:парол\w*|password|токен|api[ _-]?key|секретн\w* ключ|номер карт\w*|cvv|паспорт|адрес проживан|диагноз|болезн\w*|лекарств\w*|лечение|рас\w*|национальност\w*|религи\w*|политическ\w* взгля|сексуальн\w*)/iu;
+
+async function extractAndSavePersonalMemory(userId, userText, assistantText) {
+  if (!kvConfigured()) return false;
+  const source = String(userText || "").trim().slice(0, 1800);
+  if (!source || !MEMORY_CANDIDATE_PATTERN.test(source) || MEMORY_SENSITIVE_PATTERN.test(source)) return false;
+
+  const prompt = [
+    "Ты модуль извлечения долговременной памяти персонального ИИ.",
+    "Извлекай только явно сообщённые самим пользователем устойчивые факты, предпочтения, цели и контекст его текущих проектов.",
+    "Не извлекай догадки, вопросы, гипотезы, случайные разовые действия, факты об ассистенте или третьих лицах.",
+    "Не сохраняй пароли, токены, ключи, финансовые реквизиты, точный адрес, медицинские сведения, политические/религиозные взгляды и другие чувствительные личные данные.",
+    "Если факта нет или он не пригоден для долгой памяти, верни пустой массив.",
+    "Не дублируй факт, если он уже содержится в существующей памяти.",
+    "Верни ТОЛЬКО валидный JSON-массив строк на русском языке, максимум 3 коротких факта. Не добавляй Markdown.",
+    "УЖЕ СОХРАНЕНО:\n" + (await loadMemory(userId)).facts.slice(-30).join("\n"),
+    "СООБЩЕНИЕ ПОЛЬЗОВАТЕЛЯ:\n" + source,
+    "ОТВЕТ NEXUS (только для понимания контекста, не извлекай из него факты):\n" + String(assistantText || "").slice(0, 500)
+  ].join("\n\n");
+
+  try {
+    const result = await askGroq([
+      { role: "system", content: "Извлекай память точно и осторожно. Выводи только JSON-массив строк." },
+      { role: "user", content: prompt }
+    ], false, "openai/gpt-oss-20b");
+
+    const raw = String(result?.answer || "").trim();
+    const match = raw.match(/\[[\s\S]*\]/);
+    if (!match) return false;
+    const extracted = JSON.parse(match[0]);
+    if (!Array.isArray(extracted)) return false;
+
+    const memory = await loadMemory(userId);
+    memory.facts = Array.isArray(memory.facts) ? memory.facts : [];
+    let changed = false;
+    for (const item of extracted.slice(0, 3)) {
+      const fact = String(item || "").replace(/\s+/g, " ").trim().slice(0, 240);
+      if (!fact || MEMORY_SENSITIVE_PATTERN.test(fact)) continue;
+      if (memory.facts.some(existing => String(existing).toLocaleLowerCase("ru") === fact.toLocaleLowerCase("ru"))) continue;
+      memory.facts.push(fact);
+      changed = true;
+    }
+    if (!changed) return false;
+    memory.facts = memory.facts.slice(-50);
+    const saved = await saveMemory(userId);
+    if (saved) console.log("NEXUS MEMORY: saved", Math.min(3, extracted.length), "durable fact(s) for user", String(userId));
+    return saved;
+  } catch (error) {
+    console.warn("NEXUS MEMORY EXTRACTION:", error.message);
+    return false;
+  }
+}
+
 async function deleteLongTermMemory(userId) {
   longMemory.delete(userId);
 
@@ -1753,6 +1809,11 @@ async function askAI(userId, question, searchMode = false, options = {}) {
     : question);
   addHistory(historyKey, "assistant", result.answer);
   await saveHistory(historyKey);
+
+  // Auto-learn only in the user's private chat, never from group conversations or search results.
+  if (!searchMode && includePersonalMemory && String(historyKey) === String(userId)) {
+    await extractAndSavePersonalMemory(userId, question, result.answer);
+  }
 
   return result;
 }
