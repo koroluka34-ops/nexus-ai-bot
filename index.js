@@ -510,9 +510,9 @@ bot.command("newyear", async ctx => {
   }
 
   const message =
-    "🎄✨ С НАСТУПАЮЩИМ НОВЫМ ГОДОМ! ✨🎄\\n\\n" +
-    "Команда NEXUS поздравляет тебя с наступающим Новым годом! 🥳\\n" +
-    "Пусть впереди будет больше радостных моментов, крутых идей, новых побед и исполнения желаний. Желаем здоровья, удачи, мира и тепла тебе и твоим близким! ❤️\\n\\n" +
+    "🎄✨ С НАСТУПАЮЩИМ НОВЫМ ГОДОМ! ✨🎄\n\n" +
+    "Команда NEXUS поздравляет тебя с наступающим Новым годом! 🥳\n" +
+    "Пусть впереди будет больше радостных моментов, крутых идей, новых побед и исполнения желаний. Желаем здоровья, удачи, мира и тепла тебе и твоим близким! ❤️\n\n" +
     "Спасибо, что ты с NEXUS. До встречи в новом году! 🚀";
 
   await ctx.reply("📣 Начинаю новогоднюю рассылку всем пользователям NEXUS...");
@@ -538,9 +538,9 @@ bot.command("newyear", async ctx => {
       await new Promise(resolve => setTimeout(resolve, 40));
     }
     await ctx.reply(
-      "🎉 Новогодняя рассылка завершена!\\n" +
-      "✅ Доставлено: " + sent + "\\n" +
-      "⚠️ Не доставлено: " + failed + "\\n" +
+      "🎉 Новогодняя рассылка завершена!\n" +
+      "✅ Доставлено: " + sent + "\n" +
+      "⚠️ Не доставлено: " + failed + "\n" +
       "👥 Всего найдено чатов: " + chatIds.length
     );
   } catch (error) {
@@ -1796,17 +1796,17 @@ async function askAI(userId, question, searchMode = false, options = {}) {
   }).format(new Date());
 
   const researchRules = searchMode
-    ? "\\n\\nСТРОГИЕ ПРАВИЛА ПОИСКА И ФАКТОВ:\\n" +
-      "- Сегодняшняя дата: " + kyivDate + ". Не используй будущие даты и не выдавай прогнозы за свершившиеся события.\\n" +
-      "- Сначала реально выполни веб-поиск. Используй только сведения, которые нашёл в результатах поиска.\\n" +
-      "- Не придумывай новости, имена, цифры, исследования, компании, цитаты, заголовки и ссылки.\\n" +
-      "- Если не можешь подтвердить факт, не включай его в список новостей. Если источники противоречат друг другу — прямо укажи это.\\n" +
-      "- Не создавай псевдо-ссылки и ссылки вида [0†L12-L21]. Цитируй только реальные URL, которые вернул поиск.\\n" +
-      "- Пиши простым понятным русским языком. Объясняй термины в скобках. Не используй сложные таблицы без необходимости.\\n" +
-      "- ПОИСК ТОВАРОВ: если просят найти товар на конкретном сайте (например, монитор на DNS с 500+ Гц), ищи конкретные модели, а не объясняй фильтры. Ищи по названию сайта и точным характеристикам; если не нашёл, повтори запрос с вариантами формулировки и близкими подходящими значениями частоты, но не ниже указанного минимума. Покажи до 3 найденных моделей: название, подтверждённая характеристика, цена только если она есть в источнике, прямая ссылка на карточку. Не выдумывай товары, цены и ссылки. Если ничего не нашёл после повторного поиска, честно скажи, что не удалось найти подтверждённые варианты.\\n" +
-      "- КОРОТКИЙ ПОИСК: для простого запроса максимум 3 результата, сразу начинай с них. Не пиши длинное вступление, общие советы, «что ожидать» и инструкцию вместо результата. Обычный красивый текст, короткие строки, без декоративных разделителей и кавычек вокруг обычных слов.\\n" +
+    ? "\n\nСТРОГИЕ ПРАВИЛА ПОИСКА И ФАКТОВ:\n" +
+      "- Сегодняшняя дата: " + kyivDate + ". Не используй будущие даты и не выдавай прогнозы за свершившиеся события.\n" +
+      "- Сначала реально выполни веб-поиск. Используй только сведения, которые нашёл в результатах поиска.\n" +
+      "- Не придумывай новости, имена, цифры, исследования, компании, цитаты, заголовки и ссылки.\n" +
+      "- Если не можешь подтвердить факт, не включай его в список новостей. Если источники противоречат друг другу — прямо укажи это.\n" +
+      "- Не создавай псевдо-ссылки и ссылки вида [0†L12-L21]. Цитируй только реальные URL, которые вернул поиск.\n" +
+      "- Пиши простым понятным русским языком. Объясняй термины в скобках. Не используй сложные таблицы без необходимости.\n" +
+      "- ПОИСК ТОВАРОВ: если просят найти товар на конкретном сайте (например, монитор на DNS с 500+ Гц), ищи конкретные модели, а не объясняй фильтры. Ищи по названию сайта и точным характеристикам; если не нашёл, повтори запрос с вариантами формулировки и близкими подходящими значениями частоты, но не ниже указанного минимума. Покажи до 3 найденных моделей: название, подтверждённая характеристика, цена только если она есть в источнике, прямая ссылка на карточку. Не выдумывай товары, цены и ссылки. Если ничего не нашёл после повторного поиска, честно скажи, что не удалось найти подтверждённые варианты.\n" +
+      "- КОРОТКИЙ ПОИСК: для простого запроса максимум 3 результата, сразу начинай с них. Не пиши длинное вступление, общие советы, «что ожидать» и инструкцию вместо результата. Обычный красивый текст, короткие строки, без декоративных разделителей и кавычек вокруг обычных слов.\n" +
       "- ЭЛЕКТРИЧЕСТВО: если вопрос о том, когда включат свет, ответ строго коротко и красиво: ⚡ Электричество; 📍 населённый пункт; 🕒 Плановое включение: **время и дата**, если они прямо указаны в свежем/официальном источнике. Если указано время восстановления — обозначь его как ожидаемое, а не гарантированное. Если известен только график отключения — не называй его временем включения. Если время не найдено, напиши «Точное время восстановления пока не опубликовано» и дай конкретный официальный способ проверки. Не пиши длинные рассуждения и не задавай лишних вопросов.\n" +
-      "- Для запроса о последних новостях: максимум 5 важных событий, дата каждого события, 1-2 предложения о сути и почему это важно.\\n" +
+      "- Для запроса о последних новостях: максимум 5 важных событий, дата каждого события, 1-2 предложения о сути и почему это важно.\n" +
       "- Если свежих подтверждённых новостей мало, так и скажи. Не заполняй ответ выдуманными пунктами." + "\n" +
             "- Не используй неестественные переводы вроде «полнобессильная». Если термин переведён странно или неясен, замени его обычным русским словом («облачно», «пасмурно», «облачно с прояснениями») только если смысл подтверждён источником." + "\n" +
             "- В конце не повторяй блок источников дважды. Показывай максимум 3 реально использованных источника, каждый с коротким названием и реальным URL. Не выводи технические маркеры цитирования вроде 【1†L533-L543】."
@@ -1825,9 +1825,9 @@ async function askAI(userId, question, searchMode = false, options = {}) {
     {
       role: "user",
       content: searchMode
-        ? "Выполни реальный веб-поиск и ответь по найденным результатам. Если просят найти товар — покажи конкретные товары и прямые ссылки, не инструкцию по поиску. Если не нашёл, попробуй другую формулировку; затем честно сообщи об отсутствии подтверждённых результатов. Краткий запрос — краткий ответ: до 3 пунктов, без лишнего вступления и общих советов. Запрос: " + (options.replyContext ? options.replyContext + "\\n\\nТЕКУЩИЙ ЗАПРОС: " + question : question)
+        ? "Выполни реальный веб-поиск и ответь по найденным результатам. Если просят найти товар — покажи конкретные товары и прямые ссылки, не инструкцию по поиску. Если не нашёл, попробуй другую формулировку; затем честно сообщи об отсутствии подтверждённых результатов. Краткий запрос — краткий ответ: до 3 пунктов, без лишнего вступления и общих советов. Запрос: " + (options.replyContext ? options.replyContext + "\n\nТЕКУЩИЙ ЗАПРОС: " + question : question)
         : (options.replyContext
-          ? "ПОЛЬЗОВАТЕЛЬ ОТВЕТИЛ НА КОНКРЕТНОЕ СООБЩЕНИЕ. СНАЧАЛА УЧТИ ЕГО, А НЕ ПРОСТО ПОСЛЕДНЮЮ ТЕМУ ИСТОРИИ.\\n" + options.replyContext + "\\n\\nТЕКУЩЕЕ СООБЩЕНИЕ ПОЛЬЗОВАТЕЛЯ: " + question + "\\nЕсли вопрос относится к процитированному сообщению, отвечай именно на него. Не путай его с последним сообщением в общей истории."
+          ? "ПОЛЬЗОВАТЕЛЬ ОТВЕТИЛ НА КОНКРЕТНОЕ СООБЩЕНИЕ. СНАЧАЛА УЧТИ ЕГО, А НЕ ПРОСТО ПОСЛЕДНЮЮ ТЕМУ ИСТОРИИ.\n" + options.replyContext + "\n\nТЕКУЩЕЕ СООБЩЕНИЕ ПОЛЬЗОВАТЕЛЯ: " + question + "\nЕсли вопрос относится к процитированному сообщению, отвечай именно на него. Не путай его с последним сообщением в общей истории."
           : question)
     }
   ];
@@ -4597,8 +4597,8 @@ bot.command("chatid", async ctx => {
   const chatType = ctx.chat?.type || "unknown";
   const chatTitle = ctx.chat?.title || "Личный чат";
   await ctx.reply(
-    "🆔 <b>ID чата:</b> <code>" + ctx.chat.id + "</code>\\n" +
-    "Тип: <code>" + chatType + "</code>\\n" +
+    "🆔 <b>ID чата:</b> <code>" + ctx.chat.id + "</code>\n" +
+    "Тип: <code>" + chatType + "</code>\n" +
     "Название: " + String(chatTitle).replace(/[&<>]/g, ""),
     { parse_mode: "HTML" }
   );
@@ -4899,8 +4899,8 @@ bot.command("starcheck", async ctx => {
     if (!rows.length) {
       return ctx.reply(
         "🔎 В последних 50 операциях не найдено входящих оплат по счетам Telegram Stars." +
-        (needle ? "\\nФильтр: " + needle : "") +
-        "\\n\\nЭто проверка реальной истории Stars бота, а не сообщений или скриншотов пользователей."
+        (needle ? "\nФильтр: " + needle : "") +
+        "\n\nЭто проверка реальной истории Stars бота, а не сообщений или скриншотов пользователей."
       );
     }
 
@@ -4912,25 +4912,25 @@ bot.command("starcheck", async ctx => {
         : "дата неизвестна";
       const payload = String(tx.source?.invoice_payload || "не указан");
       return (
-        (index + 1) + ") ✅ " + Number(tx.amount) + " ⭐ — " + dateText + "\\n" +
+        (index + 1) + ") ✅ " + Number(tx.amount) + " ⭐ — " + dateText + "\n" +
         "Пользователь ID: " + (user.id ?? "неизвестен") +
-        (user.username ? " (@" + user.username + ")" : "") + "\\n" +
-        "Payload: " + payload + "\\n" +
+        (user.username ? " (@" + user.username + ")" : "") + "\n" +
+        "Payload: " + payload + "\n" +
         "Charge ID: " + String(tx.id || "не указан")
       );
     });
 
     await ctx.reply(
-      "🧾 ПРОВЕРКА ОПЛАТ NEXUS (Telegram Stars)\\n\\n" +
-      "Показаны реальные входящие платежи по счетам из истории Telegram.\\n\\n" +
-      lines.join("\\n\\n") +
-      "\\n\\nПроверено операций: " + transactions.length +
-      "\\nДля поиска: /starcheck <ID пользователя, charge ID или payload>"
+      "🧾 ПРОВЕРКА ОПЛАТ NEXUS (Telegram Stars)\n\n" +
+      "Показаны реальные входящие платежи по счетам из истории Telegram.\n\n" +
+      lines.join("\n\n") +
+      "\n\nПроверено операций: " + transactions.length +
+      "\nДля поиска: /starcheck <ID пользователя, charge ID или payload>"
     );
   } catch (error) {
     console.error("Star transactions lookup failed:", error?.message || error);
     await ctx.reply(
-      "❌ Не удалось получить историю Telegram Stars.\\n" +
+      "❌ Не удалось получить историю Telegram Stars.\n" +
       "Проверь, что Telegram Bot API поддерживает getStarTransactions, и повтори команду позже."
     );
   }
@@ -5047,7 +5047,7 @@ bot.command("adminhelp", async ctx => {
     "/autoflow — сценарии группы\n" +
     "/rule add фраза | текст — правило группы\n" +
     "/rule list и /rule remove ID\n\n" +
-    "🔒 Только владелец:\n/adminroom — закрытая комната вопросов и ошибок\\n/adminchat ТЕКСТ — сообщение всем администраторам\\n/admin — управление администраторами\n/devmode — режим разработки"
+    "🔒 Только владелец:\n/adminroom — закрытая комната вопросов и ошибок\n/adminchat ТЕКСТ — сообщение всем администраторам\n/admin — управление администраторами\n/devmode — режим разработки"
   );
 });
 
@@ -5060,14 +5060,14 @@ bot.command("admin", async ctx => {
   const action = (parts[0] || "list").toLowerCase();
   const admins = await getNexusAdmins();
   if (action === "list") {
-    return ctx.reply("👮 АДМИНИСТРАТОРЫ NEXUS\\n\\n" +
-      (admins.length ? admins.map((id, i) => (i + 1) + ". " + id).join("\\n") : "Дополнительных администраторов пока нет.") +
-      "\\n\\nДобавить: ответь на сообщение командой /admin add\\nИли: /admin add 123456789\\nУдалить: /admin remove 123456789");
+    return ctx.reply("👮 АДМИНИСТРАТОРЫ NEXUS\n\n" +
+      (admins.length ? admins.map((id, i) => (i + 1) + ". " + id).join("\n") : "Дополнительных администраторов пока нет.") +
+      "\n\nДобавить: ответь на сообщение командой /admin add\nИли: /admin add 123456789\nУдалить: /admin remove 123456789");
   }
   const replied = ctx.message.reply_to_message?.from;
   const id = String(replied?.id ?? parts[1] ?? "").replace(/^@/, "");
   if (!["add", "remove"].includes(action) || !/^\\d{5,20}$/.test(id)) {
-    return ctx.reply("Форматы:\\nОтветом на сообщение: /admin add или /admin remove\\nПо ID: /admin add 123456789\\n/admin remove 123456789\\n/admin list\\nНужен числовой Telegram ID.");
+    return ctx.reply("Форматы:\nОтветом на сообщение: /admin add или /admin remove\nПо ID: /admin add 123456789\n/admin remove 123456789\n/admin list\nНужен числовой Telegram ID.");
   }
   if (id === PREMIUM_ADMIN_ID) return ctx.reply("Это владелец бота — его нельзя удалить из списка владельцев.");
   const disabled = await readKvJson("nexus:admins:disabled", []);
@@ -5090,7 +5090,7 @@ bot.command("devmode", async ctx => {
   if (String(ctx.from.id) !== PREMIUM_ADMIN_ID) return ctx.reply("⛔ Включать и выключать режим разработки может только владелец.");
   const mode = String(ctx.match || "").trim().toLowerCase();
   if (!["on", "off", "status"].includes(mode)) {
-    return ctx.reply("🛠 РЕЖИМ ГОЛОСОВЫХ ЗАДАНИЙ\\n/devmode on — включить\\n/devmode off — выключить\\n/devmode status — проверить");
+    return ctx.reply("🛠 РЕЖИМ ГОЛОСОВЫХ ЗАДАНИЙ\n/devmode on — включить\n/devmode off — выключить\n/devmode status — проверить");
   }
   if (mode === "status") return ctx.reply("🎙 Режим голосовых заданий: " + ((await isDevVoiceModeEnabled()) ? "ВКЛЮЧЁН" : "ВЫКЛЮЧЕН"));
   if (!await writeKvJson("nexus:dev_voice_mode", mode === "on")) return ctx.reply("❌ Не удалось сохранить настройку в Cloudflare KV.");
@@ -5491,7 +5491,7 @@ bot.command("proactive", async ctx => {
 });
 
 bot.command("privacy", async ctx => {
-  await ctx.reply("🔐 ПРИВАТНОСТЬ NEXUS AI\\n\\nСообщения, которые ты отправляешь боту в личном чате, могут сохраняться в закрытой панели администрации для обработки обращений и поиска ошибок. Доступ есть только у владельца и выданных им администраторов. Не отправляй боту пароли, коды подтверждения, данные банковских карт и другую секретную информацию.");
+  await ctx.reply("🔐 ПРИВАТНОСТЬ NEXUS AI\n\nСообщения, которые ты отправляешь боту в личном чате, могут сохраняться в закрытой панели администрации для обработки обращений и поиска ошибок. Доступ есть только у владельца и выданных им администраторов. Не отправляй боту пароли, коды подтверждения, данные банковских карт и другую секретную информацию.");
 });
 
 bot.command("menu", async ctx => {
@@ -5501,7 +5501,7 @@ bot.command("menu", async ctx => {
 });
 
 bot.command("commands", async ctx => {
-  await ctx.reply("📚 <b>КАТАЛОГ NEXUS AI</b>\\n\\nВыбери раздел, затем нужную функцию. В карточке функции будут описание, пример и кнопка копирования команды.", { parse_mode: "HTML", reply_markup: catalogHomeKeyboard() });
+  await ctx.reply("📚 <b>КАТАЛОГ NEXUS AI</b>\n\nВыбери раздел, затем нужную функцию. В карточке функции будут описание, пример и кнопка копирования команды.", { parse_mode: "HTML", reply_markup: catalogHomeKeyboard() });
 });
 bot.command("reset", async ctx => {
   await clearHistory(ctx.from.id);
@@ -5808,7 +5808,7 @@ bot.callbackQuery("menu_tools", async ctx => {
 
 bot.callbackQuery("menu_commands", async ctx => {
   await ctx.answerCallbackQuery();
-  await ctx.reply("📚 <b>КАТАЛОГ NEXUS AI</b>\\n\\nВыбери раздел, затем нужную функцию. В карточке функции будут описание, пример и кнопка копирования команды.", { parse_mode: "HTML", reply_markup: catalogHomeKeyboard() });
+  await ctx.reply("📚 <b>КАТАЛОГ NEXUS AI</b>\n\nВыбери раздел, затем нужную функцию. В карточке функции будут описание, пример и кнопка копирования команды.", { parse_mode: "HTML", reply_markup: catalogHomeKeyboard() });
 });
 bot.callbackQuery("menu_features", async ctx => {
   await ctx.answerCallbackQuery();
@@ -5998,10 +5998,10 @@ bot.on("message:voice", async ctx => {
     if (await isDevVoiceModeEnabled() && await isNexusAdmin(userId)) {
       const ownerId = PREMIUM_ADMIN_ID;
       const taskText =
-        "🛠 НОВОЕ ГОЛОСОВОЕ ЗАДАНИЕ ДЛЯ NEXUS\\n" +
-        "От администратора: " + (ctx.from.username ? "@" + ctx.from.username : ctx.from.first_name || "без имени") + "\\n" +
-        "Telegram ID: " + userId + "\\n\\n" +
-        "Текст задания:\\n" + transcript;
+        "🛠 НОВОЕ ГОЛОСОВОЕ ЗАДАНИЕ ДЛЯ NEXUS\n" +
+        "От администратора: " + (ctx.from.username ? "@" + ctx.from.username : ctx.from.first_name || "без имени") + "\n" +
+        "Telegram ID: " + userId + "\n\n" +
+        "Текст задания:\n" + transcript;
       if (ownerId && String(userId) !== ownerId) {
         const taskId = Date.now().toString(36) + crypto.randomBytes(3).toString("hex");
         const task = { id: taskId, authorId: String(userId), author: ctx.from.username || ctx.from.first_name || "администратор", text: transcript, createdAt: Date.now(), status: "pending" };
@@ -6012,7 +6012,7 @@ bot.on("message:voice", async ctx => {
         const keyboard = new InlineKeyboard()
           .text("✅ Одобрить", "devtask:approve:" + taskId)
           .text("❌ Отклонить", "devtask:reject:" + taskId);
-        await ctx.api.sendMessage(ownerId, taskText + "\\n\\nID задания: " + taskId + "\\nСначала подтверди, что задание можно передавать в разработку.", { reply_markup: keyboard });
+        await ctx.api.sendMessage(ownerId, taskText + "\n\nID задания: " + taskId + "\nСначала подтверди, что задание можно передавать в разработку.", { reply_markup: keyboard });
         await ctx.api.editMessageText(ctx.chat.id, status.message_id,
           "✅ Задание отправлено владельцу. Ожидает его подтверждения.").catch(() => {});
       } else if (ownerId && String(userId) === ownerId) {
@@ -6025,7 +6025,7 @@ bot.on("message:voice", async ctx => {
         const keyboard = new InlineKeyboard()
           .text("✅ Одобрить", "devtask:approve:" + taskId)
           .text("❌ Отклонить", "devtask:reject:" + taskId);
-        await ctx.api.sendMessage(ownerId, taskText + "\\n\\nID задания: " + taskId, { reply_markup: keyboard });
+        await ctx.api.sendMessage(ownerId, taskText + "\n\nID задания: " + taskId, { reply_markup: keyboard });
         await ctx.api.editMessageText(ctx.chat.id, status.message_id, "🛠 Задание отправлено тебе на подтверждение.").catch(() => {});
       }
       return;
@@ -6446,8 +6446,8 @@ bot.on("message", async (ctx, next) => {
   if (customEmojis.length) {
     const uniqueIds = [...new Set(customEmojis.map(entity => entity.custom_emoji_id))];
     await ctx.reply(
-      "💎 <b>ID премиум-эмодзи:</b>\\n" +
-      uniqueIds.map(id => "<code>" + id + "</code>").join("\\n"),
+      "💎 <b>ID премиум-эмодзи:</b>\n" +
+      uniqueIds.map(id => "<code>" + id + "</code>").join("\n"),
       { parse_mode: "HTML", reply_parameters: { message_id: message.message_id } }
     );
     return;
@@ -6743,7 +6743,7 @@ bot.on("message:text", async ctx => {
       ? [repliedMessage.from.first_name, repliedMessage.from.last_name].filter(Boolean).join(" ")
       : "NEXUS / сообщение без имени автора";
     const replyContext = repliedMessage && repliedText
-      ? "ЦЕЛЕВОЕ СООБЩЕНИЕ (автор: " + repliedSender + "):\\n«" + repliedText.slice(0, 3500) + "»"
+      ? "ЦЕЛЕВОЕ СООБЩЕНИЕ (автор: " + repliedSender + "):\n«" + repliedText.slice(0, 3500) + "»"
       : "";
     const askOptions = {
       ...(sharedGroupMode
@@ -6766,7 +6766,7 @@ bot.on("message:text", async ctx => {
     await deliverAnswer(ctx, userId, result);
   } catch (error) {
     await refundQuota(userId, "text");
-    adminRoomSuite.logError(userId, [ctx.from.first_name, ctx.from.last_name].filter(Boolean).join(" ") || "Пользователь", "Запрос: " + addressedQuestion + "\\nОшибка: " + String(error?.stack || error?.message || error).slice(0, 1400)).catch(() => {});
+    adminRoomSuite.logError(userId, [ctx.from.first_name, ctx.from.last_name].filter(Boolean).join(" ") || "Пользователь", "Запрос: " + addressedQuestion + "\nОшибка: " + String(error?.stack || error?.message || error).slice(0, 1400)).catch(() => {});
     await ctx.api.editMessageText(
       ctx.chat.id,
       status.message_id,
