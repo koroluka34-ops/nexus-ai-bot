@@ -191,6 +191,83 @@ async function loadLastProject(userId) {
     return value && typeof value === "object" ? value : null;
   } catch (error) { console.error("NEXUS LAST PROJECT LOAD:", error.message); return null; }
 }
+
+const RENDER_API_KEY = process.env.RENDER_API_KEY || "";
+const RENDER_WORKSPACE_ID = process.env.RENDER_WORKSPACE_ID || "tea-dbk66n7b9u1s73fo3040";
+const PROJECT_BOT_TOKEN = process.env.NEXUS_PROJECT_BOT_TOKEN || "";
+
+async function renderApi(path, options = {}) {
+  if (!RENDER_API_KEY) throw new Error("Не настроен RENDER_API_KEY для автоматического запуска проектов.");
+  const response = await fetch("https://api.render.com/v1" + path, {
+    ...options,
+    headers: { Authorization: "Bearer " + RENDER_API_KEY, Accept: "application/json", "Content-Type": "application/json", ...(options.headers || {}) },
+    signal: AbortSignal.timeout(30000)
+  });
+  const body = await response.text();
+  let data = {};
+  try { data = body ? JSON.parse(body) : {}; } catch {}
+  if (!response.ok) throw new Error("Render API " + response.status + ": " + String(data.message || data.error || body || ("HTTP " + response.status)).slice(0, 500));
+  return data;
+}
+
+function ensureRunnableWebProject(project) {
+  const files = project.files;
+  if (files["package.json"]) {
+    let pkg;
+    try { pkg = JSON.parse(files["package.json"]); }
+    catch { throw new Error("В package.json проекта ошибка JSON."); }
+    if (!pkg.scripts || (!pkg.scripts.start && !files["server.js"] && !files["index.js"] && !files["app.js"])) {
+      throw new Error("Не найден серверный start-скрипт. Автозапуск пока поддерживает Node.js веб-приложения.");
+    }
+    return { runtime: "node", buildCommand: "npm install", startCommand: pkg.scripts.start ? "npm start" : (files["server.js"] ? "node server.js" : files["app.js"] ? "node app.js" : "node index.js") };
+  }
+  if (files["index.html"]) {
+    files["nexus-server.js"] = [
+      '"use strict";',
+      'const http=require("http"),fs=require("fs"),path=require("path");',
+      'const root=__dirname,port=Number(process.env.PORT||10000);',
+      'const types={".html":"text/html; charset=utf-8",".css":"text/css; charset=utf-8",".js":"text/javascript; charset=utf-8",".json":"application/json",".png":"image/png",".jpg":"image/jpeg",".svg":"image/svg+xml",".ico":"image/x-icon"};',
+      'http.createServer((req,res)=>{let pathname=decodeURIComponent((req.url||"/").split("?")[0]);if(pathname==="/")pathname="/index.html";const target=path.resolve(root,"."+pathname);if(!target.startsWith(root+path.sep)&&target!==path.join(root,"index.html")){res.writeHead(403);return res.end("Forbidden");}fs.readFile(target,(err,data)=>{if(err){res.writeHead(404);return res.end("Not found");}res.writeHead(200,{"Content-Type":types[path.extname(target)]||"application/octet-stream"});res.end(data);});}).listen(port,"0.0.0.0",()=>console.log("NEXUS web app listening on "+port));'
+    ].join("\n");
+    files["package.json"] = JSON.stringify({name:"nexus-generated-web-app",version:"1.0.0",private:true,scripts:{start:"node nexus-server.js"}},null,2);
+    return { runtime:"node", buildCommand:"npm install", startCommand:"npm start" };
+  }
+  return null;
+}
+
+async function deployGeneratedProject(project, saved, jobId) {
+  if (!RENDER_API_KEY) return {status:"needs_render_key",message:"Для автозапуска нужно один раз добавить RENDER_API_KEY в Render → Environment."};
+  const isTelegram = /telegram bot/i.test(project.kind) || /telegram|телеграм/i.test(project.title + " " + project.summary);
+  if (isTelegram) {
+    if (!PROJECT_BOT_TOKEN) return {status:"needs_bot_token",message:"Исходники готовы. Для запуска отдельного Telegram-бота нужен его токен от @BotFather; токен NEXUS использовать нельзя."};
+    const service = await renderApi("/services", {
+      method:"POST",
+      body:JSON.stringify({
+        type:"background_worker", name:("nexus-bot-" + jobId).toLowerCase().replace(/[^a-z0-9-]/g,"-").slice(0,50),
+        ownerId:RENDER_WORKSPACE_ID, repo:"https://github.com/" + REPO, branch:saved.branch,
+        rootDir:"generated-projects/" + jobId, autoDeployTrigger:"commit",
+        envVars:[{key:"BOT_TOKEN",value:PROJECT_BOT_TOKEN}],
+        serviceDetails:{runtime:"node",plan:"free",region:"frankfurt",buildCommand:"npm install",startCommand:"npm start"}
+      })
+    });
+    const created=service.service||service;
+    return {status:"deploying",serviceId:created.id||null,serviceName:created.name||null,dashboardUrl:created.dashboardUrl||null,deployId:service.deployId||null};
+  }
+  const launch=ensureRunnableWebProject(project);
+  if (!launch) return {status:"source_only",message:"Этот тип проекта пока не поддерживает автоматический запуск на Render. Исходники сохранены."};
+  const service=await renderApi("/services",{
+    method:"POST",
+    body:JSON.stringify({
+      type:"web_service",name:("nexus-app-"+jobId).toLowerCase().replace(/[^a-z0-9-]/g,"-").slice(0,50),
+      ownerId:RENDER_WORKSPACE_ID,repo:"https://github.com/"+REPO,branch:saved.branch,
+      rootDir:"generated-projects/"+jobId,autoDeployTrigger:"commit",
+      serviceDetails:{runtime:launch.runtime,plan:"free",region:"frankfurt",buildCommand:launch.buildCommand,startCommand:launch.startCommand}
+    })
+  });
+  const created=service.service||service;
+  return {status:"deploying",serviceId:created.id||null,serviceName:created.name||null,url:created.serviceDetails?.url||created.url||null,dashboardUrl:created.dashboardUrl||null,deployId:service.deployId||null};
+}
+
 async function handleProjectFollowup(ctx) {
   const text = String(ctx.message?.text || "").trim();
   if (!text || text.startsWith("/")) return false;
@@ -205,11 +282,13 @@ async function handleProjectFollowup(ctx) {
     "Тип: " + (state?.kind || "Telegram-бот"),
     url ? "📂 Исходный код: " + url : "",
     "",
-    state?.status === "deployed"
-      ? "Проект развёрнут. Ссылка на работающего бота: " + String(state.botUrl || "пока не сохранена")
-      : "Сам Telegram-бот ещё НЕ запущен. Сейчас есть только исходный код. Поэтому ссылки t.me пока нет.",
-    "",
-    "Чтобы бот появился в Telegram, создай его через @BotFather, добавь BOT_TOKEN в отдельный сервис и запусти. Не отправляй токен в чат."
+    state?.status === "deploying"
+      ? "🚀 Render начал запуск проекта. " + (state.appUrl ? "Адрес: " + state.appUrl : "Адрес появится после успешного запуска.") + (state.dashboardUrl ? "\\nПанель: " + state.dashboardUrl : "")
+      : state?.status === "deployed"
+        ? "✅ Проект запущен: " + String(state.appUrl || state.botUrl || "ссылка ещё не сохранена")
+        : state?.status === "needs_bot_token"
+          ? "Исходники готовы, но отдельный Telegram-бот ещё не запущен: нужен токен этого бота от @BotFather."
+          : "Проект пока сохранён как исходный код. Автоматический запуск ещё не завершён."
   ].filter(Boolean).join("\n");
   await ctx.reply(response, { link_preview_options: { is_disabled: true } });
   return true;
@@ -243,16 +322,28 @@ async function handleGameStudioRequest(ctx, prompt) {
       await ctx.api.editMessageText(ctx.chat.id, status.message_id,
         "🛠 " + project.title + "\\n2/3 — сохраняю " + Object.keys(project.files).length + " файлов в отдельную GitHub-ветку…");
       const saved = await saveProjectBranch(jobId, project);
-      await saveLastProject(userId, { title: project.title, kind: project.kind, summary: project.summary, sourceUrl: saved.url, branch: saved.branch, jobId, status: "source_saved", botUrl: null, createdAt: Date.now() });
+      const deployment = await deployGeneratedProject(project, saved, jobId);
+      const projectState = {
+        title:project.title,kind:project.kind,summary:project.summary,sourceUrl:saved.url,
+        branch:saved.branch,jobId,status:deployment.status,serviceId:deployment.serviceId||null,
+        serviceName:deployment.serviceName||null,appUrl:deployment.url||null,
+        dashboardUrl:deployment.dashboardUrl||null,deployId:deployment.deployId||null,
+        botUrl:null,createdAt:Date.now()
+      };
+      await saveLastProject(userId,projectState);
+      const deploymentText = deployment.status==="deploying"
+        ? "\\n🚀 Render создал сервис и начал развёртывание." + (deployment.dashboardUrl ? "\\nПанель запуска: "+deployment.dashboardUrl : "")
+        : deployment.status==="needs_render_key" ? "\\n⚙️ Автозапуск пока не подключён: "+deployment.message
+        : deployment.status==="needs_bot_token" ? "\\n🤖 Для запуска отдельного Telegram-бота: "+deployment.message
+        : "\\nℹ️ "+(deployment.message||"Исходники сохранены; автоматическая публикация этого типа проекта пока не поддерживается.");
       const message =
         "✅ ПРОЕКТ СОЗДАН: " + project.title + "\\n\\n" +
         "Тип: " + project.kind + "\\n" +
         "Файлов: " + Object.keys(project.files).length + "\\n\\n" +
         project.summary + "\\n\\n" +
-        (project.run ? "▶ Запуск: " + project.run + "\\n\\n" : "") +
+        (project.run ? "▶ Команда запуска: " + project.run + "\\n\\n" : "") +
         "📂 Исходники: " + saved.url + "\\n" +
-        "🌿 Ветка: " + saved.branch + "\\n\\n" +
-        "Важно: NEXUS сохранил исходный код, но не утверждает, что собрал APK/EXE или запустил игру. Сборка и тестирование зависят от установленного SDK/движка.";
+        "🌿 Ветка: " + saved.branch + deploymentText;
       await ctx.api.editMessageText(ctx.chat.id, status.message_id, message, {
         link_preview_options: { is_disabled: true }
       });
