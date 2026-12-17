@@ -76,3 +76,6 @@ The compiled APK can be shared directly via file transfer, email or messaging ap
 Support
 
 For questions, bug reports or contribution offers, please open an issue on the GitHub repository. This project is provided as‑is without warranty.
+
+
+APK build workflow repaired on 2026-12-17.
