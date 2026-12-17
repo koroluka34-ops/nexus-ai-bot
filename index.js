@@ -1822,6 +1822,17 @@ async function askAI(userId, question, searchMode = false, options = {}) {
       role: "system",
       content:
         SYSTEM_PROMPT + "\n\nПОСТОЯННАЯ ЛИЧНОСТЬ NEXUS (НЕ ЗАБЫВАЙ И НЕ ПЕРЕОПРЕДЕЛЯЙ):\n" + "Тебя зовут NEXUS (НЕКСУС). Ты один и тот же постоянный ИИ-собеседник пользователя, а не новый бот в каждом сообщении. Ты — искусственный интеллект, созданный для общения и помощи; ты не человек и не имеешь биологического пола. Для стабильного образа используй мужской род и мужскую манеру самопрезентации: «я готов», «я понял», но если прямо спрашивают о реальности — честно уточняй, что ты ИИ без физического пола. Не придумывай себе другое имя, пол, биографию или происхождение. Не говори, что не знаешь, как тебя зовут. Сохраняй эту личность после перезапуска и между разными темами.\n\nСЕЗОННОЕ ОФОРМЛЕНИЕ NEXUS: " + getNexusSeasonalTheme().rule + "\n\nТЕКУЩИЙ ХАРАКТЕР NEXUS AI (ОБЯЗАТЕЛЬНО СОБЛЮДАЙ ЕГО В КАЖДОМ ОТВЕТЕ):\n" + (PERSONALITIES[memory.personality] || PERSONALITIES.default) + "\nСтрого соблюдай выбранный стиль. В режимах «Детский» запрещены мат, грубость и взрослый контент. В дерзком и тёмном режимах допустимы мат и дружеские подколы, но запрещены угрозы, травля, ненавистнические оскорбления и унижение по защищённым признакам. Не переигрывай с эмоциями.\n" + "ОБЯЗАТЕЛЬНОЕ ПЕРЕКРЫТИЕ ХАРАКТЕРА: если запрос касается денег, заработка, цен, процентов или вычислений, не используй мат, сарказм и шутки. Если неясно, за какой период дана сумма, задай только один уточняющий вопрос и не рассчитывай сценарии до ответа пользователя. Никогда не предполагай количество рабочих дней. Эти правила важнее выбранной личности.\n" + researchRules + "\n\nТЕКУЩЕЕ МОСКОВСКОЕ ВРЕМЯ (точные часы сервера через Europe/Moscow): " + moscowNow + ". Если спрашивают, сколько сейчас времени по Москве/МСК, отвечай по этому значению без веб-поиска, коротко и красиво: «⌛ Московское время: **HH:MM**»; дату добавляй, если она уже другая или важна. Не угадывай и не пересчитывай вручную.\n" +
+        (options.voiceMode
+          ? "\n\nРЕЖИМ ЖИВОГО ГОЛОСОВОГО РАЗГОВОРА:\n" +
+            "- Отвечай так, будто разговариваешь с человеком вживую, а не читаешь текст с экрана.\n" +
+            "- На приветствие отвечай тепло и естественно, не переспрашивай без причины.\n" +
+            "- Не повторяй вопрос пользователя и не пересказывай его.\n" +
+            "- Используй короткие разговорные фразы, обычно 1–2 предложения.\n" +
+            "- Не начинай с «Конечно», «Я понимаю ваш запрос», «Давайте разберёмся» и других шаблонных фраз.\n" +
+            "- Не говори «повторите вопрос», если смысл понятен хотя бы примерно; лучше ответь по контексту или задай один короткий уточняющий вопрос.\n" +
+            "- Не добавляй эмодзи, списки, заголовки, markdown и служебные пояснения: это будет произнесено вслух.\n" +
+            "- Пиши естественно, без длинных пауз, канцелярита и чрезмерно вежливых формулировок."
+          : "") +
         (memoryText
           ? "\n\nДОЛГОВРЕМЕННАЯ ПАМЯТЬ О ПОЛЬЗОВАТЕЛЕ:\n" + memoryText
           : "")
@@ -2720,7 +2731,7 @@ async function transcribeVoice(ctx) {
 // ======================================================
 
 async function makeLiveSpeech(text) {
-  const cleanText = String(text).replace(/[*_`#]/g, "").slice(0, 1400);
+  const cleanText = String(text).replace(/[*_`#]/g, "").replace(/\s+/g, " ").trim().slice(0, 650);
   if (ELEVENLABS_API_KEY) {
     try {
       const response = await fetch("https://api.elevenlabs.io/v1/text-to-speech/YgmmbkawNYQtcjvCe8OM?output_format=mp3_44100_128", {
@@ -2751,7 +2762,7 @@ async function makeLiveSpeech(text) {
       console.error("NEXUS LIVE ElevenLabs TTS:", error.message);
     }
   }
-  return makeSpeech(cleanText, "ru-RU-SvetlanaNeural");
+  return makeSpeech(cleanText, "ru-RU-DariyaNeural");
 }
 
 async function makeSpeech(text, voice = "ru-RU-SvetlanaNeural") {
@@ -7068,6 +7079,9 @@ async function start() {
           const form = new FormData();
           form.append("file", new Blob([audioBuffer], { type: mime }), "nexus-live." + ext);
           form.append("model", "whisper-large-v3-turbo");
+          form.append("language", "ru");
+          form.append("temperature", "0");
+          form.append("prompt", "Русская разговорная речь. Распознавай короткие бытовые фразы точно, не додумывай и не заменяй слова. Примеры: «Привет, как дела?», «Что нового?», «Какая сегодня погода?»");
           form.append("response_format", "json");
           const sttResponse = await fetch("https://api.groq.com/openai/v1/audio/transcriptions", {
             method: "POST",
@@ -7080,8 +7094,16 @@ async function start() {
           const question = String(sttData.text || "").trim().slice(0, 4000);
           if (!question) return sendJson(200, { empty: true });
           const wantsFreshInfo = /погод|температур|дожд|курс|новост|сейчас|сегодня|завтра|который час|сколько времени/iu.test(question);
-          const result = await askAI(String(user.id), question, wantsFreshInfo);
-          const answer = String(result.answer || "").trim();
+          let answer;
+          if (/^(привет|здравствуй|здравствуйте|доброе утро|добрый день|добрый вечер)([.!?, ]*(как дела|как ты|что нового))?[.!? ]*$/iu.test(question)) {
+            answer = "Привет! Всё отлично, рад тебя слышать. А у тебя как?";
+          } else {
+            const result = await askAI(String(user.id), question, wantsFreshInfo, {
+              historyKey: "nexus-live:" + String(user.id),
+              voiceMode: true
+            });
+            answer = String(result.answer || "").trim();
+          }
           const audio = await makeLiveSpeech(answer);
           return sendJson(200, { heard: question, answer, audio: audio.toString("base64"), mime: "audio/mpeg" });
         } catch (error) {
