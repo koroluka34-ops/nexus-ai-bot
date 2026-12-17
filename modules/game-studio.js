@@ -382,62 +382,131 @@ async function monitorRenderDeployment(ctx, userId, state, statusMessageId) {
 
 async function monitorAndroidBuild(ctx, userId, state, statusMessageId) {
   const workflowUrl = "https://github.com/" + REPO + "/actions/workflows/nexus-android-apk.yml";
-  let run = null;
-  for (let attempt = 0; attempt < 90; attempt++) {
-    await new Promise(resolve => setTimeout(resolve, 10000));
-    try {
-      const data = await gh("/actions/runs?branch=" + encodeURIComponent(state.branch) + "&per_page=10");
-      const runs = data.workflow_runs || [];
-      run = runs.find(item => String(item.path || "").includes("nexus-android-apk.yml") || item.name === "NEXUS Android APK") || runs[0] || null;
-      if (run && run.status === "completed") break;
-    } catch (error) {
-      console.error("NEXUS ANDROID BUILD CHECK:", error.message);
-    }
-  }
-  if (!run || run.status !== "completed") {
-    await ctx.api.editMessageText(ctx.chat.id, statusMessageId,
-      "⏳ Исходники сохранены, но сборка APK ещё выполняется. Проверить процесс: " + workflowUrl +
-      "\\nИсходники: " + state.sourceUrl,
-      { link_preview_options: { is_disabled: true } }).catch(() => {});
-    return;
-  }
-  if (run.conclusion !== "success") {
-    await ctx.api.editMessageText(ctx.chat.id, statusMessageId,
-      "⚠️ Android APK не собрался. GitHub Actions завершил сборку с ошибкой." +
-      "\\nЛоги сборки: " + (run.html_url || workflowUrl) +
-      "\\nИсходники: " + state.sourceUrl,
-      { link_preview_options: { is_disabled: true }, reply_markup: { inline_keyboard: [
-        [{ text: "🛠 ОТКРЫТЬ ЛОГИ СБОРКИ", url: run.html_url || workflowUrl }],
-        [{ text: "📂 Исходники проекта", url: state.sourceUrl }]
-      ] } }).catch(() => {});
-    return;
-  }
-  let apkUrl = null;
+  const startedAt = Date.now();
+  const formatElapsed = () => {
+    const total = Math.max(0, Math.floor((Date.now() - startedAt) / 1000));
+    const minutes = Math.floor(total / 60);
+    const seconds = total % 60;
+    return minutes >= 60
+      ? String(Math.floor(minutes / 60)).padStart(2, "0") + ":" + String(minutes % 60).padStart(2, "0") + ":" + String(seconds).padStart(2, "0")
+      : String(minutes).padStart(2, "0") + ":" + String(seconds).padStart(2, "0");
+  };
+
+  // Keep the live build timer in its own message so Render deployment updates
+  // cannot overwrite the APK build status.
+  let timerMessage = null;
   try {
-    const release = await gh("/releases/tags/android-build-" + run.id);
-    const asset = (release.assets || []).find(item => /\\.apk$/i.test(item.name || ""));
-    apkUrl = asset?.browser_download_url || null;
+    timerMessage = await ctx.reply(
+      "⏳ СОБИРАЮ APK: " + state.title +
+      "\n⏱ Время сборки: " + formatElapsed() +
+      "\n\nNEXUS собирает Android-приложение. Таймер обновляется автоматически.",
+      { reply_markup: { inline_keyboard: [
+        [{ text: "🛠 ОТКРЫТЬ СБОРКУ", url: workflowUrl }],
+        [{ text: "📂 Исходники проекта", url: state.sourceUrl }]
+      ] } }
+    );
   } catch (error) {
-    console.error("NEXUS ANDROID APK RELEASE:", error.message);
+    console.error("NEXUS APK TIMER MESSAGE:", error.message);
   }
-  if (apkUrl) {
-    const next = { ...state, apkUrl, apkStatus: "built" };
-    await saveLastProject(userId, next);
-    await ctx.api.editMessageText(ctx.chat.id, statusMessageId,
-      "✅ ANDROID APK ГОТОВ: " + state.title +
-      "\\n📱 Скачать APK: " + apkUrl +
-      "\\n📂 Исходники: " + state.sourceUrl,
-      { link_preview_options: { is_disabled: true }, reply_markup: { inline_keyboard: [
-        [{ text: "📱 СКАЧАТЬ APK", url: apkUrl }],
-        [{ text: "📂 Исходники проекта", url: state.sourceUrl }],
-        [{ text: "🛠 Логи сборки", url: run.html_url || workflowUrl }]
-      ] } }).catch(() => {});
-  } else {
-    await ctx.api.editMessageText(ctx.chat.id, statusMessageId,
-      "⚠️ Сборка Android завершилась, но ссылка на APK не найдена." +
-      "\\nПроверить сборку: " + (run.html_url || workflowUrl) +
-      "\\nИсходники: " + state.sourceUrl,
-      { link_preview_options: { is_disabled: true } }).catch(() => {});
+  const timerMessageId = timerMessage?.message_id || statusMessageId;
+  let timerBusy = false;
+  const timer = setInterval(async () => {
+    if (timerBusy || !timerMessageId) return;
+    timerBusy = true;
+    try {
+      await ctx.api.editMessageText(ctx.chat.id, timerMessageId,
+        "⏳ СОБИРАЮ APK: " + state.title +
+        "\n⏱ Время сборки: " + formatElapsed() +
+        "\n\nNEXUS собирает Android-приложение. Таймер обновляется автоматически.",
+        { reply_markup: { inline_keyboard: [
+          [{ text: "🛠 ОТКРЫТЬ СБОРКУ", url: workflowUrl }],
+          [{ text: "📂 Исходники проекта", url: state.sourceUrl }]
+        ] } }
+      );
+    } catch (error) {
+      // Telegram reports "message is not modified" if the same second is rendered twice.
+      if (!String(error.description || error.message || "").includes("message is not modified")) {
+        console.error("NEXUS APK TIMER UPDATE:", error.message);
+      }
+    } finally {
+      timerBusy = false;
+    }
+  }, 1000);
+
+  try {
+    let run = null;
+    for (let attempt = 0; attempt < 90; attempt++) {
+      await new Promise(resolve => setTimeout(resolve, 10000));
+      try {
+        const data = await gh("/actions/runs?branch=" + encodeURIComponent(state.branch) + "&per_page=10");
+        const runs = data.workflow_runs || [];
+        run = runs.find(item =>
+          String(item.path || "").includes("nexus-android-apk.yml") ||
+          item.name === "NEXUS Android APK"
+        ) || runs[0] || null;
+        if (run && run.status === "completed") break;
+      } catch (error) {
+        console.error("NEXUS ANDROID BUILD CHECK:", error.message);
+      }
+    }
+
+    const elapsed = formatElapsed();
+    if (!run || run.status !== "completed") {
+      await ctx.api.editMessageText(ctx.chat.id, timerMessageId,
+        "⏳ APK ВСЁ ЕЩЁ СОБИРАЕТСЯ: " + state.title +
+        "\n⏱ Уже прошло: " + elapsed +
+        "\n\nСборка не завершилась за 15 минут. Она продолжает отображаться в GitHub Actions.",
+        { reply_markup: { inline_keyboard: [
+          [{ text: "🛠 ОТКРЫТЬ СБОРКУ", url: workflowUrl }],
+          [{ text: "📂 Исходники проекта", url: state.sourceUrl }]
+        ] } }).catch(() => {});
+      return;
+    }
+
+    if (run.conclusion !== "success") {
+      await ctx.api.editMessageText(ctx.chat.id, timerMessageId,
+        "❌ НЕ УДАЛОСЬ СОБРАТЬ APK: " + state.title +
+        "\n⏱ Время до завершения: " + elapsed +
+        "\n\nGitHub Actions завершил сборку с ошибкой.",
+        { reply_markup: { inline_keyboard: [
+          [{ text: "🛠 ОТКРЫТЬ ЛОГИ СБОРКИ", url: run.html_url || workflowUrl }],
+          [{ text: "📂 Исходники проекта", url: state.sourceUrl }]
+        ] } }).catch(() => {});
+      return;
+    }
+
+    let apkUrl = null;
+    try {
+      const release = await gh("/releases/tags/android-build-" + run.id);
+      const asset = (release.assets || []).find(item => /\.apk$/i.test(item.name || ""));
+      apkUrl = asset?.browser_download_url || null;
+    } catch (error) {
+      console.error("NEXUS ANDROID APK RELEASE:", error.message);
+    }
+
+    if (apkUrl) {
+      const next = { ...state, apkUrl, apkStatus: "built" };
+      await saveLastProject(userId, next);
+      await ctx.api.editMessageText(ctx.chat.id, timerMessageId,
+        "✅ APK ГОТОВ: " + state.title +
+        "\n⏱ Время сборки: " + elapsed +
+        "\n\n📱 APK уже можно скачать и установить на телефон.",
+        { reply_markup: { inline_keyboard: [
+          [{ text: "📱 СКАЧАТЬ APK", url: apkUrl }],
+          [{ text: "📂 Исходники проекта", url: state.sourceUrl }],
+          [{ text: "🛠 Логи сборки", url: run.html_url || workflowUrl }]
+        ] } }).catch(() => {});
+    } else {
+      await ctx.api.editMessageText(ctx.chat.id, timerMessageId,
+        "⚠️ Сборка завершилась, но ссылка на APK не найдена." +
+        "\n⏱ Время сборки: " + elapsed,
+        { reply_markup: { inline_keyboard: [
+          [{ text: "🛠 ПРОВЕРИТЬ СБОРКУ", url: run.html_url || workflowUrl }],
+          [{ text: "📂 Исходники проекта", url: state.sourceUrl }]
+        ] } }).catch(() => {});
+    }
+  } finally {
+    clearInterval(timer);
   }
 }
 
