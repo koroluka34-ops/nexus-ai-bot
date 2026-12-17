@@ -18,7 +18,6 @@ permissions:
 
 jobs:
   build:
-    if: github.event_name == 'workflow_dispatch' || contains(github.ref, 'nexus-project-')
     runs-on: ubuntu-latest
     steps:
       - name: Checkout project
@@ -31,10 +30,11 @@ jobs:
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             PROJECT_DIR="generated-projects/${{ inputs.project_id }}"
           else
-            PROJECT_DIR="$(find generated-projects -mindepth 1 -maxdepth 2 \( -name settings.gradle -o -name settings.gradle.kts \) -printf '%h\n' | head -n 1)"
+            PROJECT_ID="${GITHUB_REF_NAME#nexus-project-}"
+            PROJECT_DIR="generated-projects/$PROJECT_ID"
           fi
-          if [ -z "$PROJECT_DIR" ] || [ ! -d "$PROJECT_DIR" ]; then
-            echo "Android Gradle project not found."
+          if [ ! -f "$PROJECT_DIR/settings.gradle" ] && [ ! -f "$PROJECT_DIR/settings.gradle.kts" ]; then
+            echo "Android Gradle project not found at $PROJECT_DIR"
             exit 1
           fi
           echo "project_dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
@@ -53,7 +53,13 @@ jobs:
 
       - name: Build debug APK
         working-directory: ${{ steps.locate.outputs.project_dir }}
-        run: gradle assembleDebug --no-daemon
+        run: |
+          if [ -f gradlew ]; then
+            chmod +x gradlew
+            ./gradlew assembleDebug --no-daemon
+          else
+            gradle assembleDebug --no-daemon
+          fi
 
       - name: Find APK
         id: apk
@@ -65,7 +71,6 @@ jobs:
             exit 1
           fi
           echo "path=$APK" >> "$GITHUB_OUTPUT"
-          echo "name=$(basename "$APK")" >> "$GITHUB_OUTPUT"
 
       - name: Publish APK download
         env:
