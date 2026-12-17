@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Простой красивый сайт</title>
+    <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+    <!-- Navigation -->
+    <header class="navbar">
+        <div class="container nav-container">
+            <a href="#" class="logo">MySite</a>
+            <nav class="nav" id="navMenu">
+                <ul>
+                    <li><a href="#hero">Главная</a></li>
+                    <li><a href="#features">Особенности</a></li>
+                    <li><a href="#contact">Контакты</a></li>
+                </ul>
+            </nav>
+            <button class="nav-toggle" aria-label="Переключить меню" id="navToggle">
+                <span class="hamburger"></span>
+            </button>
+        </div>
+    </header>
+
+    <!-- Hero Section -->
+    <section class="hero" id="hero">
+        <div class="container hero-content">
+            <h1>Добро пожаловать на наш сайт</h1>
+            <p>Простой, красивый и полностью адаптивный одностраничный сайт.</p>
+            <a href="#features" class="btn-primary">Узнать больше</a>
+        </div>
+    </section>
+
+    <!-- Features Section -->
+    <section class="features" id="features">
+        <div class="container">
+            <h2>Что мы предлагаем</h2>
+            <div class="grid">
+                <div class="card">
+                    <svg class="icon" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="30" fill="#4CAF50"/></svg>
+                    <h3>Современный дизайн</h3>
+                    <p>Чистый и минималистичный интерфейс, который выглядит отлично на любом устройстве.</p>
+                </div>
+                <div class="card">
+                    <svg class="icon" viewBox="0 0 64 64" aria-hidden="true"><rect x="12" y="12" width="40" height="40" fill="#2196F3"/></svg>
+                    <h3>Быстрая загрузка</h3>
+                    <p>Оптимизированный код без лишних зависимостей обеспечивает мгновенную загрузку.</p>
+                </div>
+                <div class="card">
+                    <svg class="icon" viewBox="0 0 64 64" aria-hidden="true"><polygon points="32,8 56,56 8,56" fill="#FF9800"/></svg>
+                    <h3>Полная адаптивность</h3>
+                    <p>Сайт автоматически подстраивается под любые размеры экрана.</p>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Contact Section -->
+    <section class="contact" id="contact">
+        <div class="container">
+            <h2>Свяжитесь с нами</h2>
+            <form class="contact-form" onsubmit="return false;">
+                <div class="form-group">
+                    <label for="name">Имя</label>
+                    <input type="text" id="name" name="name" required />
+                </div>
+                <div class="form-group">
+                    <label for="email">Email</label>
+                    <input type="email" id="email" name="email" required />
+                </div>
+                <div class="form-group">
+                    <label for="message">Сообщение</label>
+                    <textarea id="message" name="message" rows="4" required></textarea>
+                </div>
+                <button type="submit" class="btn-primary">Отправить</button>
+            </form>
+        </div>
+    </section>
+
+    <!-- Footer -->
+    <footer class="footer">
+        <div class="container">
+            <p>© 2024 MySite. Все права защищены.</p>
+        </div>
+    </footer>
+
+    <script src="js/main.js"></script>
+</body>
+</html>
