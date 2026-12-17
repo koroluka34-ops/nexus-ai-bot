@@ -55,8 +55,64 @@ function chooseProjectKind(prompt) {
   return "Choose the simplest suitable free/open-source stack for the requested product";
 }
 
+async function generateAndroidRpgInParts(prompt) {
+  const paths = [
+    "settings.gradle","build.gradle","gradle.properties","app/build.gradle",
+    "app/src/main/AndroidManifest.xml",
+    "app/src/main/java/com/nexus/rpg/MainActivity.kt",
+    "app/src/main/java/com/nexus/rpg/GameRenderer.kt",
+    "app/src/main/java/com/nexus/rpg/GameWorld.kt",
+    "app/src/main/java/com/nexus/rpg/OnlineClient.kt",
+    "app/src/main/java/com/nexus/rpg/SaveGame.kt",
+    "server/package.json","server/server.js","README.md"
+  ];
+  const roles = {
+    "settings.gradle":"Gradle settings; include :app; repositories google, mavenCentral, gradlePluginPortal.",
+    "build.gradle":"Root Android Gradle Plugin 8.7.3 and Kotlin plugin 2.0.21, apply false.",
+    "gradle.properties":"AndroidX and Jetifier enabled; JVM args.",
+    "app/build.gradle":"Android app module; namespace/applicationId com.nexus.rpg; compileSdk 35, minSdk 23, targetSdk 35, Java/Kotlin 17; OkHttp 4.12.0 dependency.",
+    "app/src/main/AndroidManifest.xml":"Native landscape launcher activity MainActivity and INTERNET permission.",
+    "app/src/main/java/com/nexus/rpg/MainActivity.kt":"Activity using GLSurfaceView and GameRenderer; landscape immersive mode; touch joystick, attack/interact/inventory/quest buttons; Offline/Online selector; HUD; lifecycle and save/load.",
+    "app/src/main/java/com/nexus/rpg/GameRenderer.kt":"OpenGL ES 2.0 renderer, perspective camera, depth test, shaders, vertex/index buffers, lighting, procedural Bitmap textures uploaded via glTexImage2D; draw GameWorld in 3D.",
+    "app/src/main/java/com/nexus/rpg/GameWorld.kt":"Playable fantasy island with village/forest/ruins, terrain/buildings/trees/rocks, connected low-poly player/NPC/monster meshes, movement/collision/animation, combat, NPC interaction, quests, inventory, XP, local AI and offline gameplay.",
+    "app/src/main/java/com/nexus/rpg/OnlineClient.kt":"OkHttp WebSocket client, configurable WSS backend URL, room join, player state sync, remote player map, reconnect/status; must never block offline.",
+    "app/src/main/java/com/nexus/rpg/SaveGame.kt":"SharedPreferences JSON save/load for position, health, XP, level, inventory and quests.",
+    "server/package.json":"Node server package with ws dependency and start script.",
+    "server/server.js":"Working ws multiplayer server, HTTP health route, rooms, server IDs, validated movement, broadcast, disconnect cleanup, listen 0.0.0.0 and process.env.PORT.",
+    "README.md":"Build instructions, controls, real implemented features, offline/online setup, backend deployment; honest limits."
+  };
+  const files = {};
+  for (let i=0;i<paths.length;i++) {
+    const path = paths[i];
+    const system = "You are NEXUS CODE STUDIO. Generate ONE complete source file for a coherent native Android 3D RPG. Package for every Kotlin file: com.nexus.rpg. Stack: Kotlin, Android Gradle Plugin 8.7.3, Kotlin 2.0.21, compileSdk 35, minSdk 23, Java 17, OpenGL ES 2.0, OkHttp 4.12.0. The game is a playable stylized fantasy island RPG with village/forest/ruins, 3D player/NPC/monsters, movement, collision, combat, quests, inventory, XP, local save. Offline must work with airplane mode. Online uses included Node ws server and is optional. Never create a website, HTML, placeholders, TODOs or pseudocode. Return ONLY JSON {\"path\":\""+path+"\",\"content\":\"complete file\"}. Requested file role: "+roles[path]+". Keep this one file concise and compile-compatible.";
+    let content = "";
+    let lastError = "";
+    for (let attempt=0;attempt<2 && !content;attempt++) {
+      try {
+        const res = await fetch("https://api.groq.com/openai/v1/chat/completions",{method:"POST",headers:{Authorization:"Bearer "+GROQ_API_KEY,"Content-Type":"application/json"},body:JSON.stringify({model:MODEL,temperature:0.15,max_tokens:6000,response_format:{type:"json_object"},messages:[{role:"system",content:system},{role:"user",content:"Write the complete file "+path+". User request: "+String(prompt).slice(0,1800)+". File "+(i+1)+" of "+paths.length+". No markdown."}]}),signal:AbortSignal.timeout(180000)});
+        const data=await res.json().catch(()=>({}));
+        if(!res.ok) throw new Error(data.error?.message||data.error?.failed_generation||String(res.status));
+        const choice=data.choices?.[0];
+        if(choice?.finish_reason==="length") throw new Error("Response truncated");
+        const obj=JSON.parse(String(choice?.message?.content||""));
+        if(obj.path!==path||typeof obj.content!=="string"||!obj.content.trim()) throw new Error("Invalid file response");
+        content=obj.content;
+      } catch(e) { lastError=String(e.message||e); console.error("NEXUS FILE",path,attempt+1,lastError); }
+    }
+    if(!content) throw new Error("Не создан файл "+path+": "+lastError);
+    files[path]=content;
+    console.log("NEXUS CODE: файл "+(i+1)+"/"+paths.length+" готов: "+path);
+  }
+  const kt=Object.entries(files).filter(([p])=>p.endsWith(".kt")).map(([,v])=>v).join("\n");
+  if(!kt.includes("GLSurfaceView")||!kt.includes("GLES20")||!kt.includes("glTexImage2D")||!kt.includes("Bitmap")) throw new Error("Проверка: нет полноценного OpenGL 3D-рендерера с текстурами.");
+  if(!files["server/server.js"].includes("WebSocket")||!kt.includes("WebSocket")) throw new Error("Проверка: онлайн-мультиплеер не реализован.");
+  if(!kt.includes("SharedPreferences")) throw new Error("Проверка: локальное сохранение отсутствует.");
+  return {title:"NEXUS RPG — Open World",kind:"Android 3D game (Kotlin, OpenGL ES 2.0, Gradle)",summary:"Нативная 3D RPG: открытая зона с деревней, лесом и руинами, персонаж, NPC, монстры, бой, задания, инвентарь, опыт и сохранение. Офлайн работает без сети; онлайн использует отдельный WebSocket-сервер.",run:"Открой проект в Android Studio и собери app:assembleDebug. Для мультиплеера разверни server/ и укажи WSS адрес сервера.",files};
+}
+
 async function generateProject(prompt, jobId) {
   const kind = chooseProjectKind(prompt);
+  if (kind.startsWith("Android 3D game")) return generateAndroidRpgInParts(prompt);
   const system = [
     "You are NEXUS CODE STUDIO, a senior software architect and implementation team.",
     "Create a complete, coherent, runnable project from the user's request, not merely a tutorial or snippets.",
