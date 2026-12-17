@@ -43,8 +43,9 @@ function chooseProjectKind(prompt) {
   if (/roblox|роблокс/.test(s)) return "Roblox Studio (Luau)";
   if (/unity/.test(s)) return "Unity (C#)";
   if (/godot/.test(s)) return "Godot 4 (GDScript)";
-  if (/android|андроид|apk|мобильн/.test(s)) return "Android app (Kotlin, Gradle)";
   if (/ios|iphone|айфон/.test(s)) return "iOS app (Swift)";
+  if (/(android|андроид|apk|мобильн)/.test(s) && /(игр|game|rpg|рпг|шутер|симулятор|гонк|платформер)/.test(s)) return "Android 3D game (Kotlin, OpenGL ES 3.0, Gradle)";
+  if (/android|андроид|apk|мобильн/.test(s)) return "Android app (Kotlin, Gradle)";
   if (/telegram|телеграм/.test(s)) return "Telegram bot (Node.js)";
   if (/discord|дискорд/.test(s)) return "Discord bot (Node.js)";
   if (/сайт|website|web|лендинг|веб/.test(s)) return "Web app (HTML, CSS, JavaScript; use React only if requested)";
@@ -65,7 +66,10 @@ async function generateProject(prompt, jobId) {
     "Generate complete source files with working implementations, not TODO placeholders, pseudocode, or fake buttons.",
     "For games, implement a genuinely playable game, not a static mockup, landing page, menu-only screen, or decorative shapes. Include a complete gameplay loop, controls, collision/interaction rules, score/progression, pause/restart, clear win/lose conditions, and responsive HUD.",
     "If the request is a game and the user did not explicitly name Roblox, Unity, Godot, iOS, or a website, target a native Android APK. Never silently turn a requested game into a website.",
-    "For Android games, use native Kotlin with Android Canvas/SurfaceView or another native approach. Do not use HTML, CSS, JavaScript, a browser, or WebView. Implement touch controls, a real update/render loop, game rules, start/restart, score, and game-over/win state.",
+    "For Android 3D games, use native Kotlin with OpenGL ES 3.0 through GLSurfaceView. A Canvas-only 2D game is NOT acceptable for a 3D request. Implement a real 3D camera, perspective projection, depth testing, lighting, 3D mesh geometry for world/characters/props, collisions, movement or animation, touch joystick/buttons, HUD, pause/restart, and a complete playable gameplay loop.",
+    "Create real game assets: procedural 3D meshes in Kotlin or valid text-based OBJ/MTL models, and painted/tileable textures as PNG files or procedural Android Bitmaps at runtime. Include distinct terrain, props, characters, materials and lighting. Do not substitute colored rectangles, emoji, flat UI mockups, or empty placeholder scenes for 3D models and textures. Optimize for mid-range Android phones.",
+    "Every Android game must be fully playable OFFLINE without a server, internet connection, login, or account, and save progress locally. When online or multiplayer is requested, also implement ONLINE multiplayer with a real server/WebSocket backend, rooms, player synchronization, server-authoritative state, reconnect/error handling, and a client choice between Offline and Online. Online failure must never block Offline play.",
+    "Do not claim 3D models, textures, online multiplayer, or offline support unless working implementations are present in source.",
     "For Android, generate a complete buildable Kotlin + Gradle project with settings.gradle(.kts), root build.gradle(.kts), app/build.gradle(.kts), AndroidManifest.xml, Kotlin source under app/src/main/java/, resources, and build instructions. Never substitute index.html or a website for Android. Prefer a Gradle wrapper when practical. Do not claim an APK was built; the NEXUS Android workflow will build it.",
     "For an ONLINE Android game/RPG, implement real networking, not a placeholder sync button: create a separate server/ Node.js backend with package.json and server.js, REST endpoints plus WebSocket support, server-authoritative player/game state, room/session handling, input validation, and clear client connection configuration. The backend must listen on 0.0.0.0 and process.env.PORT for Render. Android client must actually call the backend and show connection/error states. Never describe a stub as multiplayer. Keep server files under server/ and Android Gradle files at the project root so CI can build the APK and Render can deploy the server.",
     "For websites, make a responsive, accessible interface with real working interactions and all required assets/source files.",
@@ -148,6 +152,12 @@ async function generateProject(prompt, jobId) {
       String(parsed.run || "See the project files and install the required SDK/toolchain.");
   }
   if (/^Android (?:app|game)/i.test(kind)) {
+    // AndroidX is mandatory for common Android dependencies; CI failed when this was omitted.
+    if (!files["gradle.properties"]) {
+      files["gradle.properties"] = "android.useAndroidX=true\nandroid.enableJetifier=true\norg.gradle.jvmargs=-Xmx3g -Dfile.encoding=UTF-8\n";
+    } else if (!/android\.useAndroidX\s*=\s*true/.test(files["gradle.properties"])) {
+      files["gradle.properties"] += "\nandroid.useAndroidX=true\n";
+    }
     const hasSettings = Boolean(files["settings.gradle"] || files["settings.gradle.kts"]);
     const hasRootBuild = Boolean(files["build.gradle"] || files["build.gradle.kts"]);
     const hasAppBuild = Boolean(files["app/build.gradle"] || files["app/build.gradle.kts"]);
