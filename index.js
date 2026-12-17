@@ -138,6 +138,9 @@ const { installPersonalSuite, installKVCheck } = require("./modules/personal-sui
 installPersonalSuite(bot);
 installKVCheck(bot);
 
+const { installEvolutionSuite } = require("./modules/evolution-suite");
+installEvolutionSuite(bot);
+
 const { installHabitSuite } = require("./modules/habit-suite");
 installHabitSuite(bot);
 
@@ -6727,6 +6730,13 @@ async function start() {
     { command: "autonomy", description: "Включить или выключить инициативу NEXUS" },
     { command: "social", description: "Настроить частоту первых сообщений" },
     { command: "diary", description: "Личный дневник NEXUS" },
+    { command: "timeline", description: "Хронология событий и воспоминаний" },
+    { command: "recall", description: "Найти событие в памяти NEXUS" },
+    { command: "goals", description: "Личные цели и прогресс" },
+    { command: "projects", description: "Список личных проектов" },
+    { command: "avatar", description: "Настроить стиль аватара NEXUS" },
+    { command: "backup", description: "Скачать резервную копию памяти" },
+    { command: "selftest", description: "Проверить основные системы NEXUS" },
     { command: "image", description: "Создать изображение по описанию" },
     { command: "create", description: "Создать контент с помощью ИИ" },
     { command: "sticker", description: "Создать стикер из текста или фото" },
