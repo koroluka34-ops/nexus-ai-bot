@@ -70,30 +70,52 @@ async function generateProject(prompt, jobId) {
     "Keep files reasonably concise and internally consistent. Include tests or a basic validation script when practical.",
     "Return 3 to 20 useful files. Keep total response under 12000 tokens. If request is underspecified, choose sensible defaults and state them in README."
   ].join("\n");
-  const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-    method: "POST",
-    headers: { Authorization: "Bearer " + GROQ_API_KEY, "Content-Type": "application/json" },
-    body: JSON.stringify({
+  const messages = [
+    { role: "system", content: system },
+    { role: "user", content: "Create the complete source project. Job ID: " + jobId + "\\nUser request:\\n" + prompt }
+  ];
+  async function requestGeneration(useJsonMode, retry = false) {
+    const payload = {
       model: MODEL,
-      temperature: 0.2,
+      temperature: retry ? 0.1 : 0.2,
       max_tokens: 12000,
-      response_format: { type: "json_object" },
-      messages: [
-        { role: "system", content: system },
-        { role: "user", content: "Create the complete source project. Job ID: " + jobId + "\nUser request:\n" + prompt }
-      ]
-    }),
-    signal: AbortSignal.timeout(180000)
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error("Groq project generation failed: " + (data.error?.message || res.status));
-  const raw = data.choices?.[0]?.message?.content || "";
+      messages
+    };
+    if (useJsonMode) payload.response_format = { type: "json_object" };
+    else {
+      payload.messages = [
+        { role: "system", content: system + "\\nIMPORTANT: Output ONLY one valid JSON object. No markdown fences, no explanations, no text before or after JSON." },
+        messages[1]
+      ];
+    }
+    const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + GROQ_API_KEY, "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(180000)
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const detail = data.error?.failed_generation || data.error?.message || data.message || response.status;
+      throw new Error("Groq project generation failed: " + String(detail).slice(0, 1000));
+    }
+    return data.choices?.[0]?.message?.content || "";
+  }
+  let raw;
+  try {
+    raw = await requestGeneration(true, false);
+  } catch (firstError) {
+    console.error("NEXUS GROQ JSON MODE RETRY:", firstError.message);
+    raw = await requestGeneration(false, true);
+  }
   let parsed;
   try { parsed = JSON.parse(raw); }
   catch {
-    const match = raw.match(/\{[\s\S]*\}/);
-    if (!match) throw new Error("ИИ не вернул корректный JSON проекта.");
-    parsed = JSON.parse(match[0]);
+    const cleaned = raw.replace(/^﻿/, "").replace(/^\s*```(?:json)?\s*/i, "").replace(/\s*```\s*$/, "");
+    const match = cleaned.match(/\{[\s\S]*\}/);
+    if (!match) throw new Error("Groq не вернул JSON даже после повторной попытки: " + cleaned.slice(0, 500));
+    try { parsed = JSON.parse(match[0]); }
+    catch { throw new Error("Groq вернул повреждённый JSON после повторной попытки: " + match[0].slice(0, 500)); }
   }
   if (!parsed.files || typeof parsed.files !== "object") throw new Error("В ответе ИИ нет файлов проекта.");
   const files = {};
