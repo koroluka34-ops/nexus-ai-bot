@@ -50,7 +50,7 @@ function chooseProjectKind(prompt) {
   if (/discord|дискорд/.test(s)) return "Discord bot (Node.js)";
   if (/сайт|website|web|лендинг|веб/.test(s)) return "Web app (HTML, CSS, JavaScript; use React only if requested)";
   // Unspecified games default to an installable Android APK.
-  if (/игр|шутер|симулятор|rpg|рпг|платформер|гонк|game|gaming/.test(s)) return "Android game (Kotlin, Gradle, native Android Canvas)";
+  if (/игр|шутер|симулятор|rpg|рпг|платформер|гонк|game|gaming/.test(s)) return "Android 3D game (Kotlin, OpenGL ES 3.0, Gradle)";
   if (/python|питон/.test(s)) return "Python application";
   return "Choose the simplest suitable free/open-source stack for the requested product";
 }
@@ -66,12 +66,12 @@ async function generateProject(prompt, jobId) {
     "Generate complete source files with working implementations, not TODO placeholders, pseudocode, or fake buttons.",
     "For games, implement a genuinely playable game, not a static mockup, landing page, menu-only screen, or decorative shapes. Include a complete gameplay loop, controls, collision/interaction rules, score/progression, pause/restart, clear win/lose conditions, and responsive HUD.",
     "If the request is a game and the user did not explicitly name Roblox, Unity, Godot, iOS, or a website, target a native Android APK. Never silently turn a requested game into a website.",
-    "For Android 3D games, use native Kotlin with OpenGL ES 3.0 through GLSurfaceView. A Canvas-only 2D game is NOT acceptable for a 3D request. Implement a real 3D camera, perspective projection, depth testing, lighting, 3D mesh geometry for world/characters/props, collisions, movement or animation, touch joystick/buttons, HUD, pause/restart, and a complete playable gameplay loop.",
-    "Create real game assets: procedural 3D meshes in Kotlin or valid text-based OBJ/MTL models, and painted/tileable textures as PNG files or procedural Android Bitmaps at runtime. Include distinct terrain, props, characters, materials and lighting. Do not substitute colored rectangles, emoji, flat UI mockups, or empty placeholder scenes for 3D models and textures. Optimize for mid-range Android phones.",
-    "Every Android game must be fully playable OFFLINE without a server, internet connection, login, or account, and save progress locally. When online or multiplayer is requested, also implement ONLINE multiplayer with a real server/WebSocket backend, rooms, player synchronization, server-authoritative state, reconnect/error handling, and a client choice between Offline and Online. Online failure must never block Offline play.",
-    "Do not claim 3D models, textures, online multiplayer, or offline support unless working implementations are present in source.",
-    "For Android, generate a complete buildable Kotlin + Gradle project with settings.gradle(.kts), root build.gradle(.kts), app/build.gradle(.kts), AndroidManifest.xml, Kotlin source under app/src/main/java/, resources, and build instructions. Never substitute index.html or a website for Android. Prefer a Gradle wrapper when practical. Do not claim an APK was built; the NEXUS Android workflow will build it.",
-    "For an ONLINE Android game/RPG, implement real networking, not a placeholder sync button: create a separate server/ Node.js backend with package.json and server.js, REST endpoints plus WebSocket support, server-authoritative player/game state, room/session handling, input validation, and clear client connection configuration. The backend must listen on 0.0.0.0 and process.env.PORT for Render. Android client must actually call the backend and show connection/error states. Never describe a stub as multiplayer. Keep server files under server/ and Android Gradle files at the project root so CI can build the APK and Render can deploy the server.",
+    "For EVERY Android game, target a real native 3D game, not a 2D Canvas demo. Use Kotlin + OpenGL ES 3.0 through GLSurfaceView, a perspective camera, depth buffer, shaders, lighting, textured 3D meshes, collision, player movement, animation, touch joystick/action buttons, HUD, pause, save/load, and a complete playable gameplay loop. Canvas may be used only for HUD overlays, never as the game world.",
+    "Build actual visible 3D content: a walkable terrain/map with several distinct areas, buildings/rocks/trees/props, a recognizable player character built from connected 3D meshes, at least 2 NPC/enemy models, and animated movement/attack/idle states. Use reusable mesh/model classes, vertex/index buffers, normals, UV coordinates, and materials. Generate tileable texture bitmaps at runtime with Android Bitmap/Canvas and upload them with OpenGL glTexImage2D; include visibly different ground, stone/wood/metal and character textures. Do not use colored cubes as the entire game, emoji, text-only screens, flat grids, empty scenes, or decorative menu-only mockups. Optimize polygon counts and texture sizes for mid-range Android phones.",
+    "Every Android game must have a real OFFLINE mode that works with airplane mode enabled, with local NPC/gameplay logic and local save data. Also provide an ONLINE mode with a real remote backend, room/session joining, multiple player synchronization, server-authoritative state, reconnect/error handling, and a visible Offline / Online mode choice. Online failure must never block Offline play. Do not fake multiplayer by merely displaying a connection label.",
+    "For an online Android RPG, create a separate server/ Node.js backend with package.json and server.js, REST endpoints plus WebSocket support, server-authoritative player/world state, room/session handling, input validation, and clear client connection configuration. The Android client must actually connect, exchange player movement/state, render remote players in the 3D world, and show connection/error states. Backend must listen on 0.0.0.0 and process.env.PORT for Render. Keep server files under server/ and Android Gradle files at project root.",
+    "For Android, generate a complete buildable Kotlin + Gradle project with settings.gradle(.kts), root build.gradle(.kts) applying the Android application plugin, AndroidManifest.xml, Kotlin source under app/src/main/java/ OR src/main/java/ when the Android plugin is applied at root, resources, and build instructions. Include gradle.properties with android.useAndroidX=true and android.enableJetifier=true whenever AndroidX dependencies are used. Never substitute index.html or a website for Android. Prefer a Gradle wrapper when practical. Do not claim an APK was built; the NEXUS Android workflow will build it.",
+    "Do not claim 3D models, textures, animations, offline play, online multiplayer, remote player rendering, or save/load unless working implementations are present in source. Include a concise asset/gameplay checklist in README describing exactly what is implemented.",
     "For websites, make a responsive, accessible interface with real working interactions and all required assets/source files.",
     "For Telegram/Discord bots, include package/config examples and safe environment-variable handling. Never include real secrets.",
     "For Roblox, use Luau scripts and explain exact Studio placement in README. Do not claim to publish to Roblox.",
@@ -162,12 +162,24 @@ async function generateProject(prompt, jobId) {
     const hasRootBuild = Boolean(files["build.gradle"] || files["build.gradle.kts"]);
     const hasAppBuild = Boolean(files["app/build.gradle"] || files["app/build.gradle.kts"]);
     const hasManifest = Boolean(files["app/src/main/AndroidManifest.xml"]);
-    const hasKotlin = Object.keys(files).some(name => /^app\/src\/main\/java\/.+\.kt$/i.test(name));
-    if (!hasSettings || !hasRootBuild || !hasAppBuild || !hasManifest || !hasKotlin) {
+    const hasKotlin = Object.keys(files).some(name => /^(?:app\/src\/main\/java|src\/main\/java)\/.+\.kt$/i.test(name));
+    if (!hasSettings || !hasRootBuild || (!hasAppBuild && !/com\.android\.application/.test(files["build.gradle"] || files["build.gradle.kts"] || "")) || !hasManifest || !hasKotlin) {
       throw new Error("ИИ не создал полноценный Android-проект: отсутствуют обязательные Gradle/Manifest/Kotlin-файлы. Сайт вместо APK не будет публиковаться.");
     }
     if (files["index.html"] || Object.keys(files).some(name => /\.html?$/i.test(name))) {
       throw new Error("ИИ попытался заменить Android-приложение веб-сайтом. Такая сборка отклонена; нужен нативный Android-проект.");
+    }
+    if (/^Android 3D game/i.test(kind)) {
+      const kotlinSource = Object.entries(files).filter(([name]) => /\.kt$/i.test(name)).map(([,value]) => value).join("\n");
+      if (!/GLSurfaceView/.test(kotlinSource) || !/GLES(?:20|30)/.test(kotlinSource) || !/(?:glDrawElements|glDrawArrays)/.test(kotlinSource)) {
+        throw new Error("ИИ создал не 3D-игру: отсутствует рабочий OpenGL ES рендерер. 2D/текстовые демо отклонены.");
+      }
+      if (!/(?:Bitmap|glTexImage2D)/.test(kotlinSource)) {
+        throw new Error("ИИ не создал текстуры для 3D-мира. Нужны реальные текстуры, а не однотонные фигуры.");
+      }
+      if (!files["server/server.js"] || !files["server/package.json"]) {
+        throw new Error("Для Android-игры с онлайн-режимом не создан сервер server.js и package.json. Проект отклонён.");
+      }
     }
   }
   if (Object.keys(files).length < 2) throw new Error("Слишком мало файлов для полноценного проекта.");
