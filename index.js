@@ -24,7 +24,7 @@ const { spawn } = require("child_process");
 
 const ffmpegPath = require("ffmpeg-static");
 const { routeTask, MODEL_GPT, MODEL_QWEN } = require("./modules/model-router");
-const { handleGameStudioRequest } = require("./modules/game-studio");
+const { handleGameStudioRequest, handleProjectFollowup } = require("./modules/game-studio");
 
 // ======================================================
 // CONFIG
@@ -51,6 +51,18 @@ if (!BOT_TOKEN) {
 }
 
 const bot = new Bot(BOT_TOKEN);
+
+// Resolve short follow-ups ("где бот?", "дай ссылку") against the user's last generated project.
+bot.use(async (ctx, next) => {
+  if (ctx.message?.text && ctx.from?.id) {
+    try {
+      if (await handleProjectFollowup(ctx)) return;
+    } catch (error) {
+      console.error("NEXUS PROJECT FOLLOW-UP:", error.message);
+    }
+  }
+  await next();
+});
 
 bot.command("code", async ctx => {
   const prompt = String(ctx.match || "").trim();
