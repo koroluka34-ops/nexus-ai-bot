@@ -73,7 +73,7 @@ async function generateAndroidRpgInParts(prompt, onProgress) {
     "app/build.gradle":"Android app module; namespace/applicationId com.nexus.rpg; compileSdk 35, minSdk 23, targetSdk 35, Java/Kotlin 17; OkHttp 4.12.0 dependency.",
     "app/src/main/AndroidManifest.xml":"Native landscape launcher activity MainActivity and INTERNET permission.",
     "app/src/main/java/com/nexus/rpg/MainActivity.kt":"Activity using GLSurfaceView and GameRenderer; landscape immersive mode; touch joystick, attack/interact/inventory/quest buttons; Offline/Online selector; HUD; lifecycle and save/load.",
-    "app/src/main/java/com/nexus/rpg/GameRenderer.kt":"OpenGL ES 2.0 renderer, perspective camera, depth test, shaders, vertex/index buffers, lighting, procedural Bitmap textures uploaded via glTexImage2D; draw GameWorld in 3D.",
+    "app/src/main/java/com/nexus/rpg/GameRenderer.kt":"MANDATORY: Kotlin class GameRenderer implementing GLSurfaceView.Renderer. Use literal imports android.graphics.Bitmap and android.opengl.GLES20. Implement onSurfaceCreated/onSurfaceChanged/onDrawFrame, perspective camera, depth test, GLSL shaders, vertex/index buffers, lighting, procedural Bitmap.createBitmap texture uploaded with GLES20.glTexImage2D. The source MUST literally contain the identifiers GLSurfaceView, GLES20, glTexImage2D, Bitmap. Render the 3D GameWorld meshes; no Canvas-only renderer.",
     "app/src/main/java/com/nexus/rpg/GameWorld.kt":"Playable fantasy island with village/forest/ruins, terrain/buildings/trees/rocks, connected low-poly player/NPC/monster meshes, movement/collision/animation, combat, NPC interaction, quests, inventory, XP, local AI and offline gameplay.",
     "app/src/main/java/com/nexus/rpg/OnlineClient.kt":"OkHttp WebSocket client, configurable WSS backend URL, room join, player state sync, remote player map, reconnect/status; must never block offline.",
     "app/src/main/java/com/nexus/rpg/SaveGame.kt":"SharedPreferences JSON save/load for position, health, XP, level, inventory and quests.",
@@ -87,7 +87,7 @@ async function generateAndroidRpgInParts(prompt, onProgress) {
     const system = "You are NEXUS CODE STUDIO. Generate ONE complete source file for a coherent native Android 3D RPG. Package for every Kotlin file: com.nexus.rpg. Stack: Kotlin, Android Gradle Plugin 8.7.3, Kotlin 2.0.21, compileSdk 35, minSdk 23, Java 17, OpenGL ES 2.0, OkHttp 4.12.0. The game is a playable stylized fantasy island RPG with village/forest/ruins, 3D player/NPC/monsters, movement, collision, combat, quests, inventory, XP, local save. Offline must work with airplane mode. Online uses included Node ws server and is optional. Never create a website, HTML, placeholders, TODOs or pseudocode. Return ONLY JSON {\"path\":\""+path+"\",\"content\":\"complete file\"}. Requested file role: "+roles[path]+". Shared Kotlin API: MainActivity creates GameWorld(this), GameRenderer(this), SaveGame(this), OnlineClient(). GameRenderer has setWorld(GameWorld), setInput(Float,Float,Boolean). GameWorld has update(Float), move(Float,Float), attack(), interact(), and render() or equivalent. SaveGame has save(GameWorld), load(GameWorld). OnlineClient has connect(String,String), sendState(Float,Float,Float), disconnect(), status and remotePlayers. Keep these signatures consistent in every Kotlin file. Keep this one file concise and compile-compatible.";
     let content = "";
     let lastError = "";
-    for (let attempt=0;attempt<4 && !content;attempt++) {
+    for (let attempt=0;attempt<6 && !content;attempt++) {
       try {
         const res = await fetch("https://api.groq.com/openai/v1/chat/completions",{method:"POST",headers:{Authorization:"Bearer "+GROQ_API_KEY,"Content-Type":"application/json"},body:JSON.stringify({model:MODEL,temperature:0.15,max_tokens:6000,response_format:{type:"json_object"},messages:[{role:"system",content:system},{role:"user",content:"Write the complete file "+path+". User request: "+String(prompt).slice(0,1800)+". File "+(i+1)+" of "+paths.length+". No markdown."}]}),signal:AbortSignal.timeout(180000)});
         const data=await res.json().catch(()=>({}));
@@ -96,14 +96,19 @@ async function generateAndroidRpgInParts(prompt, onProgress) {
         if(choice?.finish_reason==="length") throw new Error("Response truncated");
         const obj=JSON.parse(String(choice?.message?.content||""));
         if(obj.path!==path||typeof obj.content!=="string"||!obj.content.trim()) throw new Error("Invalid file response");
+        if (path.endsWith("GameRenderer.kt")) {
+          const required=["GLSurfaceView","GLES20","glTexImage2D","Bitmap","onDrawFrame"];
+          const missing=required.filter(token=>!obj.content.includes(token));
+          if(missing.length) throw new Error("Renderer incomplete; missing required OpenGL identifiers: "+missing.join(", "));
+        }
         content=obj.content;
       } catch(e) {
         lastError=String(e.message||e);
         console.error("NEXUS FILE",path,attempt+1,lastError);
         const rateLimited=/rate.?limit|tokens per minute|too many requests|429/i.test(lastError);
-        if (attempt<3 && rateLimited) {
-          const match=lastError.match(/(?:try again in|retry after|in)\\s*([0-9]+(?:\\.[0-9]+)?)\\s*s/i);
-          const waitMs=Math.min(60000,Math.max(12000,Math.ceil((match?Number(match[1]):12)*1000)+1500));
+        if (attempt<5 && rateLimited) {
+          const match=lastError.match(/(?:try again in|retry after|in)\s*([0-9]+(?:\.[0-9]+)?)\s*s/i);
+          const waitMs=Math.min(90000,Math.max(12000,Math.ceil((match?Number(match[1]):15)*1000)+2500));
           console.log("NEXUS RATE LIMIT: ожидание "+Math.ceil(waitMs/1000)+" сек. перед повтором "+path);
           await new Promise(resolve=>setTimeout(resolve,waitMs));
         } else if (attempt<1 && !rateLimited) {
@@ -119,7 +124,9 @@ async function generateAndroidRpgInParts(prompt, onProgress) {
     if (typeof onProgress === "function") await onProgress(i+1, paths.length, path);
   }
   const kt=Object.entries(files).filter(([p])=>p.endsWith(".kt")).map(([,v])=>v).join("\n");
-  if(!kt.includes("GLSurfaceView")||!kt.includes("GLES20")||!kt.includes("glTexImage2D")||!kt.includes("Bitmap")) throw new Error("Проверка: нет полноценного OpenGL 3D-рендерера с текстурами.");
+  const renderer=files["app/src/main/java/com/nexus/rpg/GameRenderer.kt"]||"";
+  const missingRenderer=["GLSurfaceView","GLES20","glTexImage2D","Bitmap","onDrawFrame"].filter(token=>!renderer.includes(token));
+  if(missingRenderer.length) throw new Error("Проверка GameRenderer.kt: отсутствуют обязательные элементы OpenGL: "+missingRenderer.join(", ")+". Файл не сохранён.");
   if(!files["server/server.js"].includes("WebSocket")||!kt.includes("WebSocket")) throw new Error("Проверка: онлайн-мультиплеер не реализован.");
   if(!kt.includes("SharedPreferences")) throw new Error("Проверка: локальное сохранение отсутствует.");
   return {title:"NEXUS RPG — Open World",kind:"Android 3D game (Kotlin, OpenGL ES 2.0, Gradle)",summary:"Нативная 3D RPG: открытая зона с деревней, лесом и руинами, персонаж, NPC, монстры, бой, задания, инвентарь, опыт и сохранение. Офлайн работает без сети; онлайн использует отдельный WebSocket-сервер.",run:"Открой проект в Android Studio и собери app:assembleDebug. Для мультиплеера разверни server/ и укажи WSS адрес сервера.",files};
