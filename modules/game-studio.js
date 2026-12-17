@@ -1,6 +1,7 @@
 "use strict";
 
 const crypto = require("crypto");
+const { InputFile } = require("grammy");
 
 const REPO = process.env.NEXUS_PROJECT_REPO || process.env.NEXUS_GAME_REPO || "koroluka34-ops/nexus-ai-bot";
 const GH_TOKEN = process.env.GITHUB_TOKEN || process.env.GH_TOKEN || "";
@@ -488,14 +489,43 @@ async function monitorAndroidBuild(ctx, userId, state, statusMessageId) {
       const next = { ...state, apkUrl, apkStatus: "built" };
       await saveLastProject(userId, next);
       await ctx.api.editMessageText(ctx.chat.id, timerMessageId,
-        "✅ APK ГОТОВ: " + state.title +
+        "✅ APK СОБРАН: " + state.title +
         "\n⏱ Время сборки: " + elapsed +
-        "\n\n📱 APK уже можно скачать и установить на телефон.",
+        "\n\n📤 Загружаю APK прямо сюда в Telegram...",
         { reply_markup: { inline_keyboard: [
-          [{ text: "📱 СКАЧАТЬ APK", url: apkUrl }],
           [{ text: "📂 Исходники проекта", url: state.sourceUrl }],
           [{ text: "🛠 Логи сборки", url: run.html_url || workflowUrl }]
         ] } }).catch(() => {});
+      try {
+        const apkResponse = await fetch(apkUrl, { redirect: "follow", signal: AbortSignal.timeout(60000) });
+        if (!apkResponse.ok) throw new Error("Не удалось скачать APK: HTTP " + apkResponse.status);
+        const apkBuffer = Buffer.from(await apkResponse.arrayBuffer());
+        if (!apkBuffer.length) throw new Error("GitHub вернул пустой APK.");
+        if (apkBuffer.length > 49 * 1024 * 1024) throw new Error("APK больше лимита Telegram для отправки ботом.");
+        const filename = String(state.title || "NEXUS-App")
+          .replace(/[^a-z0-9а-яё_-]+/giu, "_").slice(0, 60) + ".apk";
+        await ctx.api.sendChatAction(ctx.chat.id, "upload_document").catch(() => {});
+        await ctx.api.sendDocument(ctx.chat.id, new InputFile(apkBuffer, filename), {
+          caption: "📱 " + state.title + "\n✅ APK готов и прикреплён к этому сообщению.\n⏱ Время сборки: " + elapsed
+        });
+        await ctx.api.editMessageText(ctx.chat.id, timerMessageId,
+          "🎉 APK ГОТОВ И ОТПРАВЛЕН В TELEGRAM: " + state.title +
+          "\n⏱ Время сборки: " + elapsed,
+          { reply_markup: { inline_keyboard: [
+            [{ text: "📂 Исходники проекта", url: state.sourceUrl }],
+            [{ text: "🛠 Логи сборки", url: run.html_url || workflowUrl }]
+          ] } }).catch(() => {});
+      } catch (uploadError) {
+        console.error("NEXUS APK TELEGRAM UPLOAD:", uploadError.stack || uploadError.message);
+        await ctx.api.editMessageText(ctx.chat.id, timerMessageId,
+          "⚠️ APK собран, но Telegram не принял файл: " + String(uploadError.message || uploadError).slice(0, 250) +
+          "\n\nМожно скачать APK по кнопке ниже.",
+          { reply_markup: { inline_keyboard: [
+            [{ text: "📱 СКАЧАТЬ APK", url: apkUrl }],
+            [{ text: "📂 Исходники проекта", url: state.sourceUrl }],
+            [{ text: "🛠 Логи сборки", url: run.html_url || workflowUrl }]
+          ] } }).catch(() => {});
+      }
     } else {
       await ctx.api.editMessageText(ctx.chat.id, timerMessageId,
         "⚠️ Сборка завершилась, но ссылка на APK не найдена." +
