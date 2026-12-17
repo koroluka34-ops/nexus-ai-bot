@@ -61,7 +61,8 @@ async function generateProject(prompt, jobId) {
     "Include a useful README.md with prerequisites, exact run/build instructions, controls/features, and honest limitations.",
     "Generate complete source files with working implementations, not TODO placeholders, pseudocode, or fake buttons.",
     "For games, include a playable core loop, input, UI, scoring/state, and original procedural/simple assets when external assets are unavailable.",
-    "For Android, prefer a complete Kotlin + Gradle project with manifest, Activity/UI, resources and build instructions. Do not claim an APK was built.",
+    "For Android, generate a complete buildable Kotlin + Gradle project with settings.gradle(.kts), root build.gradle(.kts), app/build.gradle(.kts), AndroidManifest.xml, source, resources, and build instructions. Prefer a Gradle wrapper when practical. Do not claim an APK was built; the NEXUS Android workflow will build it.",
+    "For an ONLINE Android game/RPG, implement real networking, not a placeholder sync button: create a separate server/ Node.js backend with package.json and server.js, REST endpoints plus WebSocket support, server-authoritative player/game state, room/session handling, input validation, and clear client connection configuration. The backend must listen on 0.0.0.0 and process.env.PORT for Render. Android client must actually call the backend and show connection/error states. Never describe a stub as multiplayer. Keep server files under server/ and Android Gradle files at the project root so CI can build the APK and Render can deploy the server.",
     "For websites, make a responsive, accessible interface with real working interactions and all required assets/source files.",
     "For Telegram/Discord bots, include package/config examples and safe environment-variable handling. Never include real secrets.",
     "For Roblox, use Luau scripts and explain exact Studio placement in README. Do not claim to publish to Roblox.",
@@ -275,14 +276,25 @@ async function deployGeneratedProject(project, saved, jobId) {
     const created=service.service||service;
     return {status:"deploying",serviceId:created.id||null,serviceName:created.name||null,dashboardUrl:created.dashboardUrl||null,deployId:service.deployId||created.deployId||null};
   }
-  const launch=ensureRunnableWebProject(project);
-  if (!launch) return {status:"source_only",message:"Этот тип проекта пока не поддерживает автоматический запуск на Render. Исходники сохранены."};
+  const serverFiles = {};
+  for (const [name, value] of Object.entries(project.files)) {
+    if (name.startsWith("server/")) serverFiles[name.slice(7)] = value;
+  }
+  const isAndroidProject = /android|kotlin/i.test(project.kind);
+  const launchProject = Object.keys(serverFiles).length ? { ...project, files: serverFiles } : project;
+  const launch = ensureRunnableWebProject(launchProject);
+  if (!launch) return {
+    status: "source_only",
+    message: isAndroidProject
+      ? "Android APK отправлен на автоматическую сборку GitHub Actions. Для онлайн-режима нужен каталог server/ с Node.js backend."
+      : "Этот тип проекта пока не поддерживает автоматический запуск. Исходники сохранены."
+  };
   const service=await renderApi("/services",{
     method:"POST",
     body:JSON.stringify({
       type:"web_service",name:("nexus-app-"+jobId).toLowerCase().replace(/[^a-z0-9-]/g,"-").slice(0,50),
       ownerId:RENDER_WORKSPACE_ID,repo:"https://github.com/"+REPO,branch:saved.branch,
-      rootDir:"generated-projects/"+jobId,autoDeployTrigger:"commit",
+      rootDir:"generated-projects/"+jobId+(Object.keys(serverFiles).length ? "/server" : ""),autoDeployTrigger:"commit",
       serviceDetails:{runtime:launch.runtime,plan:"free",region:"frankfurt",envSpecificDetails:{buildCommand:launch.buildCommand,startCommand:launch.startCommand}}
     })
   });
@@ -354,6 +366,65 @@ async function monitorRenderDeployment(ctx, userId, state, statusMessageId) {
       "\\nИсходники сохранены: " + state.sourceUrl,
       {link_preview_options:{is_disabled:true}}
     ).catch(()=>{});
+  }
+}
+
+
+async function monitorAndroidBuild(ctx, userId, state, statusMessageId) {
+  const workflowUrl = "https://github.com/" + REPO + "/actions/workflows/nexus-android-apk.yml";
+  let run = null;
+  for (let attempt = 0; attempt < 90; attempt++) {
+    await new Promise(resolve => setTimeout(resolve, 10000));
+    try {
+      const data = await gh("/actions/runs?branch=" + encodeURIComponent(state.branch) + "&per_page=10");
+      const runs = data.workflow_runs || [];
+      run = runs.find(item => String(item.path || "").endsWith("nexus-android-apk.yml")) || runs[0] || null;
+      if (run && run.status === "completed") break;
+    } catch (error) {
+      console.error("NEXUS ANDROID BUILD CHECK:", error.message);
+    }
+  }
+  if (!run || run.status !== "completed") {
+    await ctx.api.editMessageText(ctx.chat.id, statusMessageId,
+      "⏳ Исходники сохранены, но сборка APK ещё выполняется. Проверить процесс: " + workflowUrl +
+      "\\nИсходники: " + state.sourceUrl,
+      { link_preview_options: { is_disabled: true } }).catch(() => {});
+    return;
+  }
+  if (run.conclusion !== "success") {
+    await ctx.api.editMessageText(ctx.chat.id, statusMessageId,
+      "⚠️ Android APK не собрался. GitHub Actions завершил сборку с ошибкой." +
+      "\\nЛоги сборки: " + (run.html_url || workflowUrl) +
+      "\\nИсходники: " + state.sourceUrl,
+      { link_preview_options: { is_disabled: true } }).catch(() => {});
+    return;
+  }
+  let apkUrl = null;
+  try {
+    const release = await gh("/releases/tags/android-build-" + run.id);
+    const asset = (release.assets || []).find(item => /\\.apk$/i.test(item.name || ""));
+    apkUrl = asset?.browser_download_url || null;
+  } catch (error) {
+    console.error("NEXUS ANDROID APK RELEASE:", error.message);
+  }
+  if (apkUrl) {
+    const next = { ...state, apkUrl, apkStatus: "built" };
+    await saveLastProject(userId, next);
+    await ctx.api.editMessageText(ctx.chat.id, statusMessageId,
+      "✅ ANDROID APK ГОТОВ: " + state.title +
+      "\\n📱 Скачать APK: " + apkUrl +
+      "\\n📂 Исходники: " + state.sourceUrl,
+      { link_preview_options: { is_disabled: true }, reply_markup: { inline_keyboard: [
+        [{ text: "📱 СКАЧАТЬ APK", url: apkUrl }],
+        [{ text: "📂 Исходники проекта", url: state.sourceUrl }],
+        [{ text: "🛠 Логи сборки", url: run.html_url || workflowUrl }]
+      ] } }).catch(() => {});
+  } else {
+    await ctx.api.editMessageText(ctx.chat.id, statusMessageId,
+      "⚠️ Сборка Android завершилась, но ссылка на APK не найдена." +
+      "\\nПроверить сборку: " + (run.html_url || workflowUrl) +
+      "\\nИсходники: " + state.sourceUrl,
+      { link_preview_options: { is_disabled: true } }).catch(() => {});
   }
 }
 
@@ -447,6 +518,9 @@ async function handleGameStudioRequest(ctx, prompt) {
       });
       if (deployment.status === "deploying" && deployment.serviceId && deployment.deployId) {
         monitorRenderDeployment(ctx,userId,projectState,status.message_id).catch(error => console.error("NEXUS RENDER MONITOR:",error.message));
+      }
+      if (/android|kotlin/i.test(project.kind)) {
+        monitorAndroidBuild(ctx,userId,projectState,status.message_id).catch(error => console.error("NEXUS ANDROID MONITOR:",error.message));
       }
     } catch (error) {
       console.error("NEXUS CODE STUDIO:", error);
