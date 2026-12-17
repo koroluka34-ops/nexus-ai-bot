@@ -251,7 +251,7 @@ async function deployGeneratedProject(project, saved, jobId) {
       })
     });
     const created=service.service||service;
-    return {status:"deploying",serviceId:created.id||null,serviceName:created.name||null,dashboardUrl:created.dashboardUrl||null,deployId:service.deployId||null};
+    return {status:"deploying",serviceId:created.id||null,serviceName:created.name||null,dashboardUrl:created.dashboardUrl||null,deployId:service.deployId||created.deployId||null};
   }
   const launch=ensureRunnableWebProject(project);
   if (!launch) return {status:"source_only",message:"Этот тип проекта пока не поддерживает автоматический запуск на Render. Исходники сохранены."};
@@ -265,17 +265,26 @@ async function deployGeneratedProject(project, saved, jobId) {
     })
   });
   const created=service.service||service;
-  return {status:"deploying",serviceId:created.id||null,serviceName:created.name||null,url:created.serviceDetails?.url||created.url||null,dashboardUrl:created.dashboardUrl||null,deployId:service.deployId||null};
+  return {status:"deploying",serviceId:created.id||null,serviceName:created.name||null,url:created.serviceDetails?.url||created.url||null,dashboardUrl:created.dashboardUrl||null,deployId:service.deployId||created.deployId||null};
 }
 
 
 async function monitorRenderDeployment(ctx, userId, state, statusMessageId) {
-  if (!state.serviceId || !state.deployId) return;
+  if (!state.serviceId) return;
+  let deployId = state.deployId || null;
   let finalDeploy = null;
   for (let attempt=0; attempt<24; attempt++) {
     await new Promise(resolve => setTimeout(resolve, 5000));
     try {
-      const result = await renderApi("/services/" + encodeURIComponent(state.serviceId) + "/deploys/" + encodeURIComponent(state.deployId));
+      // Create-service returns deployId beside the service object. If a provider omits it,
+      // resolve the newest deployment from the service's deploy list.
+      if (!deployId) {
+        const list = await renderApi("/services/" + encodeURIComponent(state.serviceId) + "/deploys?limit=1");
+        const first = Array.isArray(list) ? list[0] : null;
+        deployId = first?.deploy?.id || null;
+        if (!deployId) continue;
+      }
+      const result = await renderApi("/services/" + encodeURIComponent(state.serviceId) + "/deploys/" + encodeURIComponent(deployId));
       finalDeploy = result.deploy || result;
       if (finalDeploy.status === "live" || ["build_failed","update_failed","pre_deploy_failed","canceled"].includes(finalDeploy.status)) break;
     } catch (error) {
