@@ -49,6 +49,7 @@ function chooseProjectKind(prompt) {
   if (/(android|андроид|apk|мобильн)/.test(s) && /(игр|game|rpg|рпг|шутер|симулятор|гонк|платформер)/.test(s)) return "Android 3D game (Kotlin, OpenGL ES 3.0, Gradle)";
   if (/android|андроид|apk|мобильн/.test(s)) return "Android app (Kotlin, Gradle)";
   if (/(?:telegram|телеграм|тг|\btg\b|\btelegram\b)/iu.test(s) && /бот|bot/i.test(s)) return "Telegram bot (Node.js)";
+  if (/бот|bot/i.test(s) && !/discord|дискорд|whatsapp|вотсап/i.test(s)) return "Telegram bot (Node.js)";
   if (/discord|дискорд/.test(s)) return "Discord bot (Node.js)";
   if (/магазин|shop|store|e-?commerce|интернет[- ]?торговл/.test(s)) return "Web app (HTML, CSS, JavaScript; use React only if requested)";
   if (/сайт|website|web|лендинг|веб/.test(s)) return "Web app (HTML, CSS, JavaScript; use React only if requested)";
@@ -943,7 +944,7 @@ async function handleGameStudioRequest(ctx, prompt) {
         : deployment.status==="android_build" ? "\n📱 Нативный Android-проект отправлен на сборку APK. Сайт не создаётся."
         : "\nℹ️ "+(deployment.message||"Исходники сохранены; автоматическая публикация этого типа проекта пока не поддерживается.");
       const message =
-        "✅ ПРОЕКТ СОЗДАН: " + project.title + "\n\n" +
+        "📦 ИСХОДНИКИ СОЗДАНЫ: " + project.title + "\n\n" +
         "Тип: " + project.kind + "\n" +
         "Файлов: " + Object.keys(project.files).length + "\n\n" +
         project.summary + "\n\n" +
