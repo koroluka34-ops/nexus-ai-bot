@@ -1056,7 +1056,11 @@ async function handleGameStudioRequest(ctx, prompt) {
 async function handleProjectHostingApproval(ctx, text) {
   const userId = String(ctx.from?.id || "");
   if (!userId || ctx.chat?.type !== "private") return false;
-  const state = await loadLastProject(userId);
+  const repliedText = String(ctx.message?.reply_to_message?.text || ctx.message?.reply_to_message?.caption || "");
+  const repliedProject = repliedText.match(/https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/tree\/(nexus-project-[a-z0-9-]+)\/generated-projects\/([a-z0-9]+-[a-f0-9]{6})/i);
+  const state = repliedProject
+    ? await loadProjectState(userId, repliedProject[2]) || await loadLastProject(userId)
+    : await loadLastProject(userId);
   if (!state || !/telegram bot/i.test(String(state.kind || "")) || state.status !== "needs_bot_token") return false;
   const value = String(text || "").trim();
   if (/^(?:подтверждаю платный запуск|согласен на оплату|да,?\s*запускай платно|подтверждаю)$/iu.test(value)) {
@@ -1081,7 +1085,11 @@ async function handleProjectBotToken(ctx, token) {
     await ctx.reply("🔐 Токен можно подключить только в личном чате с NEXUS.");
     return true;
   }
-  const state = await loadLastProject(userId);
+  const repliedText = String(ctx.message?.reply_to_message?.text || ctx.message?.reply_to_message?.caption || "");
+  const repliedProject = repliedText.match(/https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/tree\/(nexus-project-[a-z0-9-]+)\/generated-projects\/([a-z0-9]+-[a-f0-9]{6})/i);
+  const state = repliedProject
+    ? await loadProjectState(userId, repliedProject[2]) || await loadLastProject(userId)
+    : await loadLastProject(userId);
   if (!state || !/telegram bot/i.test(String(state.kind || ""))) {
     await ctx.reply("Сначала создай Telegram-бота командой /code. Сейчас нет ожидающего проекта Telegram-бота.");
     return true;
