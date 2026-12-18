@@ -468,7 +468,7 @@ async function deployGeneratedProject(project, saved, jobId, suppliedBotToken = 
   const isTelegram = /telegram bot/i.test(project.kind) || /telegram|телеграм/i.test(project.title + " " + project.summary);
   if (isTelegram) {
     const projectToken = suppliedBotToken || PROJECT_BOT_TOKEN;
-    if (!projectToken) return {status:"needs_bot_token",message:"Исходники готовы. Пришли токен нового бота от @BotFather сюда в личный чат NEXUS. Сообщение с токеном будет удалено, токен попадёт только в защищённые переменные Render, не в GitHub."};
+    if (!projectToken) return {status:"needs_bot_token",message:"Исходники готовы. Для постоянно работающего Telegram-бота нужен платный Render Background Worker Starter (0.5 CPU / 512 MB, около $7 в месяц). Сначала напиши «Подтверждаю платный запуск», затем пришли токен нового бота в личный чат. Без согласия платный сервис не создаётся."};
     const service = await renderApi("/services", {
       method:"POST",
       body:JSON.stringify({
@@ -476,7 +476,7 @@ async function deployGeneratedProject(project, saved, jobId, suppliedBotToken = 
         ownerId:RENDER_WORKSPACE_ID, repo:"https://github.com/" + REPO, branch:saved.branch,
         rootDir:"generated-projects/" + jobId, autoDeployTrigger:"commit",
         envVars:[{key:"BOT_TOKEN",value:projectToken},{key:"TELEGRAM_BOT_TOKEN",value:projectToken}],
-        serviceDetails:{runtime:"node",plan:"free",region:"frankfurt",envSpecificDetails:{buildCommand:"npm install",startCommand:"npm start"}}
+        serviceDetails:{runtime:"node",plan:"0.5c-512mb",region:"frankfurt",envSpecificDetails:{buildCommand:"npm install",startCommand:"npm start"}}
       })
     });
     const created=service.service||service;
@@ -1039,6 +1039,29 @@ async function handleGameStudioRequest(ctx, prompt) {
 }
 
 
+
+async function handleProjectHostingApproval(ctx, text) {
+  const userId = String(ctx.from?.id || "");
+  if (!userId || ctx.chat?.type !== "private") return false;
+  const state = await loadLastProject(userId);
+  if (!state || !/telegram bot/i.test(String(state.kind || "")) || state.status !== "needs_bot_token") return false;
+  const value = String(text || "").trim();
+  if (/^(?:подтверждаю платный запуск|согласен на оплату|да,?\s*запускай платно|подтверждаю)$/iu.test(value)) {
+    state.hostingApproved = true;
+    await saveLastProject(userId, state);
+    await ctx.reply(
+      "✅ Согласие на платный хостинг получено. Render Starter стоит около $7/месяц.\n\n" +
+      "Теперь пришли токен отдельного бота от @BotFather. Отправляй его только в личный чат NEXUS: сообщение будет удалено, а токен попадёт только в защищённые переменные Render."
+    );
+    return true;
+  }
+  if (/^(?:нет|не согласен|бесплатно|отмена)$/iu.test(value)) {
+    await ctx.reply("Ок, платный сервис не создаю. Исходники бота останутся в GitHub, но постоянно работать на Render он не будет.");
+    return true;
+  }
+  return false;
+}
+
 async function handleProjectBotToken(ctx, token) {
   const userId = String(ctx.from?.id || "");
   if (!userId || ctx.chat?.type !== "private") {
@@ -1052,6 +1075,10 @@ async function handleProjectBotToken(ctx, token) {
   }
   if (state.serviceId) {
     await ctx.reply("У этого проекта уже есть Render-сервис. Замена токена будет отдельной операцией.");
+    return true;
+  }
+  if (state.hostingApproved !== true) {
+    await ctx.reply("Перед созданием постоянно работающего сервиса подтверди стоимость: напиши «Подтверждаю платный запуск» (около $7/месяц).");
     return true;
   }
   const cleanToken = String(token || "").trim();
@@ -1247,4 +1274,4 @@ async function handleProjectModification(ctx, request) {
   return true;
 }
 
-module.exports = { handleProjectModification, handleProjectBotToken, handleGameStudioRequest, isProjectCreationRequest, handleProjectFollowup, getProjectReplyContext, beginCodeStudioPrompt, handlePendingCodePrompt };
+module.exports = { handleProjectModification, handleProjectHostingApproval, handleProjectBotToken, handleGameStudioRequest, isProjectCreationRequest, handleProjectFollowup, getProjectReplyContext, beginCodeStudioPrompt, handlePendingCodePrompt };
