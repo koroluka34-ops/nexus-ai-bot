@@ -519,8 +519,46 @@ async function monitorRenderDeployment(ctx, userId, state, statusMessageId) {
         const meResponse = await fetch("https://api.telegram.org/bot" + PROJECT_BOT_TOKEN + "/getMe", {signal:AbortSignal.timeout(8000)});
         const me = await meResponse.json();
         if (me.ok && me.result?.username) nextState.botUrl = "https://t.me/" + me.result.username;
-      } catch {}
+      } catch (error) {
+        console.error("NEXUS GENERATED BOT CHECK:", error.message);
+      }
     }
+    // Render's "live" status alone is not enough: verify the actual website or Telegram bot.
+    let launchVerified = false;
+    let launchCheck = "";
+    if (/telegram bot/i.test(state.kind || "")) {
+      launchVerified = Boolean(nextState.botUrl);
+      if (!launchVerified) launchCheck = "Render запустил процесс, но Telegram не подтвердил токен бота.";
+    } else if (nextState.appUrl) {
+      for (let attempt = 0; attempt < 3 && !launchVerified; attempt++) {
+        try {
+          const response = await fetch(nextState.appUrl, {redirect:"follow",signal:AbortSignal.timeout(10000)});
+          launchVerified = response.ok;
+          if (!response.ok) launchCheck = "Сайт ответил HTTP " + response.status + ".";
+        } catch (error) {
+          launchCheck = "Сайт пока не отвечает: " + String(error.message || error).slice(0, 120);
+        }
+        if (!launchVerified && attempt < 2) await new Promise(resolve => setTimeout(resolve, 4000));
+      }
+    } else {
+      launchCheck = "Render не вернул рабочий адрес приложения.";
+    }
+    if (!launchVerified) {
+      nextState.status = "live_unverified";
+      nextState.deployError = launchCheck;
+      await saveLastProject(userId,nextState);
+      await ctx.api.editMessageText(ctx.chat.id,statusMessageId,
+        "⚠️ Render завершил запуск, но проект не прошёл проверку.\n\n" +
+        launchCheck + "\n\n" +
+        "Я не буду называть его готовым. Открой логи Render и исходники проекта.",
+        {link_preview_options:{is_disabled:true},reply_markup:{inline_keyboard:[
+          ...(nextState.dashboardUrl ? [[{text:"⚙️ ОТКРЫТЬ ЛОГИ RENDER",url:nextState.dashboardUrl}]] : []),
+          ...(nextState.sourceUrl ? [[{text:"📂 ИСХОДНИКИ",url:nextState.sourceUrl}]] : [])
+        ]}}
+      ).catch(()=>{});
+      return;
+    }
+    nextState.status = "deployed";
     await saveLastProject(userId,nextState);
     const link = nextState.botUrl || nextState.appUrl;
     await ctx.api.editMessageText(ctx.chat.id,statusMessageId,
