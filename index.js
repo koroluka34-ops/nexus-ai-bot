@@ -1403,6 +1403,7 @@ const EXTRA_COMMANDS = {
     ["mygifts","/mygifts","Посмотреть свои подарки.","/mygifts"]
   ],
   games: [
+    ["minigames","/games","Открыть мини-игры: камень-ножницы-бумага, угадай число, викторина, монетка и кости.","/games"],
     ["roulette","/roulette","Открыть рулетку и посмотреть доступные действия.","/roulette"],
     ["spinadd","/spinadd","Добавить вращения рулетки по доступным правилам.","/spinadd"],
     ["use","/use","Использовать предмет или бонус из инвентаря рулетки.","/use"],
@@ -1507,7 +1508,8 @@ function mainMenu() {
     .text("📄 Создать документ", "menu_create").text("🤖 ИИ-агент", "menu_agent").row()
     .text("⚡ OVERDRIVE", "menu_overdrive").row()
     .text("🧰 Инструменты", "menu_tools").text("🎰 Рулетка", "menu_roulette").row()
-    .text("📚 Каталог функций", "catalog:home").text("💎 Premium", "menu_premium").row()
+    .text("🎮 Мини-игры", "mg:menu").text("📚 Каталог функций", "catalog:home").row()
+    .text("💎 Premium", "menu_premium").row()
     .text("🔄 Сброс истории", "menu_reset");
 }
 
