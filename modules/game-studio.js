@@ -50,7 +50,9 @@ function chooseProjectKind(prompt) {
   if (/android|андроид|apk|мобильн/.test(s)) return "Android app (Kotlin, Gradle)";
   if (/(?:telegram|телеграм|тг|\btg\b|\btelegram\b)/iu.test(s) && /бот|bot/i.test(s)) return "Telegram bot (Node.js)";
   if (/discord|дискорд/.test(s)) return "Discord bot (Node.js)";
+  if (/магазин|shop|store|e-?commerce|интернет[- ]?торговл/.test(s)) return "Web app (HTML, CSS, JavaScript; use React only if requested)";
   if (/сайт|website|web|лендинг|веб/.test(s)) return "Web app (HTML, CSS, JavaScript; use React only if requested)";
+  if (/приложен|app\b/.test(s)) return "Android app (Kotlin, Gradle)";
   // Unspecified games default to an installable Android APK.
   if (/игр|шутер|симулятор|rpg|рпг|платформер|гонк|game|gaming/.test(s)) return "Android 3D game (Kotlin, OpenGL ES 3.0, Gradle)";
   if (/python|питон/.test(s)) return "Python application";
@@ -448,7 +450,7 @@ async function deployGeneratedProject(project, saved, jobId) {
         type:"background_worker", name:("nexus-bot-" + jobId).toLowerCase().replace(/[^a-z0-9-]/g,"-").slice(0,50),
         ownerId:RENDER_WORKSPACE_ID, repo:"https://github.com/" + REPO, branch:saved.branch,
         rootDir:"generated-projects/" + jobId, autoDeployTrigger:"commit",
-        envVars:[{key:"BOT_TOKEN",value:PROJECT_BOT_TOKEN}],
+        envVars:[{key:"BOT_TOKEN",value:PROJECT_BOT_TOKEN},{key:"TELEGRAM_BOT_TOKEN",value:PROJECT_BOT_TOKEN}],
         serviceDetails:{runtime:"node",plan:"free",region:"frankfurt",envSpecificDetails:{buildCommand:"npm install",startCommand:"npm start"}}
       })
     });
