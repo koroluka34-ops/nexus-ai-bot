@@ -24,7 +24,7 @@ const { spawn } = require("child_process");
 
 const ffmpegPath = require("ffmpeg-static");
 const { routeTask, MODEL_GPT, MODEL_QWEN } = require("./modules/model-router");
-const { handleGameStudioRequest, handleProjectBotToken, handleProjectModification, handleProjectFollowup, getProjectReplyContext, beginCodeStudioPrompt, handlePendingCodePrompt } = require("./modules/game-studio");
+const { handleGameStudioRequest, handleProjectHostingApproval, handleProjectBotToken, handleProjectModification, handleProjectFollowup, getProjectReplyContext, beginCodeStudioPrompt, handlePendingCodePrompt } = require("./modules/game-studio");
 
 // ======================================================
 // CONFIG
@@ -6767,6 +6767,7 @@ bot.on("message:text", async ctx => {
   }
 
   if (await handlePendingCodePrompt(ctx, question)) return;
+  if (await handleProjectHostingApproval(ctx, question)) return;
   if (await handleProjectModification(ctx, question)) return;
 
   if (isGroupChat(ctx)) {
