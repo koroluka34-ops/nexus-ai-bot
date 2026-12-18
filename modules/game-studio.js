@@ -1099,4 +1099,152 @@ async function handleProjectBotToken(ctx, token) {
   return true;
 }
 
-module.exports = { handleProjectBotToken, handleGameStudioRequest, isProjectCreationRequest, handleProjectFollowup, getProjectReplyContext, beginCodeStudioPrompt, handlePendingCodePrompt };
+
+async function readProjectFiles(state) {
+  const ref = await gh("/git/ref/heads/" + encodeURIComponent(state.branch));
+  const commit = await gh("/git/commits/" + ref.object.sha);
+  const tree = await gh("/git/trees/" + commit.tree.sha + "?recursive=1");
+  const prefix = "generated-projects/" + state.jobId + "/";
+  const items = (tree.tree || []).filter(item => item.type === "blob" && item.path.startsWith(prefix));
+  if (!items.length) throw new Error("Не нашёл файлы проекта в GitHub-ветке.");
+  if (items.length > 35) throw new Error("В проекте больше 35 файлов. Пока обновление ограничено 35 файлами за одну задачу.");
+  const files = {};
+  let budget = 36000;
+  for (const item of items) {
+    if (budget <= 0) break;
+    const data = await gh("/contents/" + item.path.split("/").map(encodeURIComponent).join("/") + "?ref=" + encodeURIComponent(state.branch));
+    if (!data.content || data.encoding !== "base64") continue;
+    const value = Buffer.from(data.content, "base64").toString("utf8");
+    if (value.length > 16000) continue;
+    files[item.path.slice(prefix.length)] = value;
+    budget -= value.length;
+  }
+  if (!Object.keys(files).length) throw new Error("Не удалось прочитать исходники проекта.");
+  return { files, parentSha: ref.object.sha };
+}
+
+async function commitProjectChanges(state, parentSha, changes) {
+  const parent = await gh("/git/commits/" + parentSha);
+  const entries = [];
+  for (const [path, content] of Object.entries(changes)) {
+    const blob = await gh("/git/blobs", { method: "POST", body: JSON.stringify({ content, encoding: "utf-8" }) });
+    entries.push({ path: "generated-projects/" + state.jobId + "/" + path, mode: "100644", type: "blob", sha: blob.sha });
+  }
+  const tree = await gh("/git/trees", { method: "POST", body: JSON.stringify({ base_tree: parent.tree.sha, tree: entries }) });
+  const commit = await gh("/git/commits", {
+    method: "POST",
+    body: JSON.stringify({
+      message: "NEXUS CODE STUDIO: update " + state.title,
+      tree: tree.sha,
+      parents: [parentSha]
+    })
+  });
+  await gh("/git/refs/heads/" + encodeURIComponent(state.branch), {
+    method: "PATCH",
+    body: JSON.stringify({ sha: commit.sha, force: true })
+  });
+  return commit.sha;
+}
+
+async function generateProjectPatch(state, request, files) {
+  const system = [
+    "Ты ведущий разработчик проекта NEXUS CODE STUDIO.",
+    "Пользователь просит ИЗМЕНИТЬ УЖЕ СУЩЕСТВУЮЩИЙ проект, а не создать новый.",
+    "Верни только JSON: {\"summary\":\"короткое описание изменений\",\"changes\":[{\"path\":\"relative/path\",\"content\":\"полное содержимое файла\"}]}",
+    "Меняй только необходимые файлы. Каждый content должен быть полным новым файлом, не diff.",
+    "Не удаляй существующие функции, не заменяй проект заглушкой, не добавляй TODO/псевдокод.",
+    "Не вставляй секреты, токены или ключи в исходники. Для Telegram используй process.env.BOT_TOKEN.",
+    "Для Telegram-бота сохраняй текущую библиотеку и архитектуру, корректно регистрируй обработчики, не создавай конфликтующие команды и не запускай polling дважды.",
+    "Если просьба неоднозначна или требует внешнего ключа/платёжного аккаунта, не выдумывай его: верни пустой changes и объясни это в summary.",
+    "Сохраняй совместимость с Node.js 20+ и текущим package.json."
+  ].join("\n");
+  const user = "PROJECT TITLE: " + state.title + "\nPROJECT TYPE: " + state.kind +
+    "\nUSER REQUEST: " + request.slice(0, 2500) +
+    "\nEXISTING FILES (JSON):\n" + JSON.stringify(files).slice(0, 38000);
+  let activeModel = MODEL;
+  let lastError = "";
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+        method: "POST",
+        headers: { Authorization: "Bearer " + GROQ_API_KEY, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          model: activeModel, temperature: 0.1, max_tokens: 9000,
+          response_format: { type: "json_object" },
+          messages: [{ role: "system", content: system }, { role: "user", content: user }]
+        }),
+        signal: AbortSignal.timeout(180000)
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error?.message || "HTTP " + response.status);
+      const parsed = JSON.parse(String(data.choices?.[0]?.message?.content || ""));
+      if (!Array.isArray(parsed.changes)) throw new Error("Модель не вернула список изменений.");
+      const changes = {};
+      for (const item of parsed.changes) {
+        const path = String(item.path || "").replace(/\\/g, "/").replace(/^\/+/, "");
+        if (!path || path.split("/").includes("..") || typeof item.content !== "string" || !item.content.trim()) continue;
+        if (item.content.length > 18000) throw new Error("Файл " + path + " слишком большой для безопасного обновления.");
+        if (/\b\d{6,12}:[A-Za-z0-9_-]{25,}\b/.test(item.content)) throw new Error("В сгенерированном файле обнаружен похожий на секрет токен; изменение отклонено.");
+        changes[path] = item.content;
+      }
+      if (!Object.keys(changes).length) throw new Error(String(parsed.summary || "Не получилось подготовить конкретные изменения."));
+      return { summary: String(parsed.summary || "Функция обновлена."), changes };
+    } catch (error) {
+      lastError = String(error.message || error);
+      if (attempt === 0 && /tokens per day|\bTPD\b|daily token/i.test(lastError)) activeModel = MODEL_FALLBACK;
+      else if (!/429|rate.?limit|tokens per minute/i.test(lastError)) break;
+      if (attempt < 2) await new Promise(resolve => setTimeout(resolve, 12000));
+    }
+  }
+  throw new Error("Не удалось подготовить обновление: " + lastError.slice(0, 500));
+}
+
+async function handleProjectModification(ctx, request) {
+  const userId = String(ctx.from?.id || "");
+  const text = String(request || "").trim();
+  if (!userId || !text) return false;
+  if (!/(?:добав(?:ь|ить)|сделай\s+чтобы|измени|поменяй|исправь|убери|удали|доработай|обнови|реализуй|добавить|make it|add |change |fix |update )/iu.test(text)) return false;
+  const state = await loadLastProject(userId);
+  if (!state || !state.jobId || !state.branch || !state.serviceId || !/telegram bot/i.test(String(state.kind || ""))) return false;
+  if (running.has(userId)) {
+    await ctx.reply("⏳ Я уже обновляю этот проект. Дождись завершения текущего изменения.");
+    return true;
+  }
+  running.add(userId);
+  const status = await ctx.reply("🧑‍💻 NEXUS CODE STUDIO\n\nЧитаю текущие файлы бота и готовлю обновление…");
+  (async () => {
+    try {
+      const loaded = await readProjectFiles(state);
+      await ctx.api.editMessageText(ctx.chat.id, status.message_id,
+        "🧑‍💻 NEXUS CODE STUDIO\n\nНашёл " + Object.keys(loaded.files).length + " файлов. Изменяю только то, что ты попросил…");
+      const patch = await generateProjectPatch(state, text, loaded.files);
+      const nextFiles = { ...loaded.files, ...patch.changes };
+      const pkg = JSON.parse(nextFiles["package.json"] || "{}");
+      const entry = ["bot.js", "index.js", "src/bot.js", "src/index.js"].find(name => nextFiles[name]);
+      if (!pkg.scripts?.start || !entry) throw new Error("Проверка проекта не пройдена: package.json или основной файл бота отсутствует.");
+      if (!/process\.env\.(?:BOT_TOKEN|TELEGRAM_BOT_TOKEN)/.test(nextFiles[entry])) throw new Error("Проверка безопасности: основной файл должен получать токен только из переменной окружения.");
+      const commitSha = await commitProjectChanges(state, loaded.parentSha, patch.changes);
+      const next = { ...state, status: "updating", deployId: null, lastUpdate: Date.now(), lastUpdateSummary: patch.summary, lastCommitSha: commitSha };
+      await saveLastProject(userId, next);
+      await ctx.api.editMessageText(ctx.chat.id, status.message_id,
+        "✅ ИЗМЕНЕНИЯ СОХРАНЕНЫ\n\n" + patch.summary +
+        "\n\n📂 Файлы обновлены в GitHub.\n🚀 Render автоматически получает новую версию. Я проверю запуск и сообщу результат.",
+        { reply_markup: { inline_keyboard: [
+          ...(next.botUrl ? [[{ text: "🤖 ОТКРЫТЬ БОТА", url: next.botUrl }]] : []),
+          ...(next.dashboardUrl ? [[{ text: "⚙️ RENDER — ЛОГИ", url: next.dashboardUrl }]] : []),
+          [{ text: "📂 ИСХОДНИКИ", url: next.sourceUrl }]
+        ] } });
+      monitorRenderDeployment(ctx, userId, next, status.message_id).catch(error => console.error("NEXUS PROJECT UPDATE MONITOR:", error.message));
+    } catch (error) {
+      console.error("NEXUS PROJECT UPDATE:", String(error.message || error).slice(0, 500));
+      await ctx.api.editMessageText(ctx.chat.id, status.message_id,
+        "❌ Не удалось обновить бота.\n\n" + String(error.message || error).slice(0, 900) +
+        "\n\nИсходная рабочая версия не перезаписывалась.");
+    } finally {
+      running.delete(userId);
+    }
+  })();
+  return true;
+}
+
+module.exports = { handleProjectModification, handleProjectBotToken, handleGameStudioRequest, isProjectCreationRequest, handleProjectFollowup, getProjectReplyContext, beginCodeStudioPrompt, handlePendingCodePrompt };
