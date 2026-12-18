@@ -24,7 +24,7 @@ const { spawn } = require("child_process");
 
 const ffmpegPath = require("ffmpeg-static");
 const { routeTask, MODEL_GPT, MODEL_QWEN } = require("./modules/model-router");
-const { handleGameStudioRequest, handleProjectFollowup } = require("./modules/game-studio");
+const { handleGameStudioRequest, handleProjectFollowup, getProjectReplyContext } = require("./modules/game-studio");
 
 // ======================================================
 // CONFIG
@@ -6762,10 +6762,18 @@ bot.on("message:text", async ctx => {
   }
   const addressedQuestion = ctx.message.text.trim();
 
-  // If the user replies to a photo with a follow-up question, analyze that
-  // exact replied-to image again instead of losing the visual context.
-  const repliedPhoto = ctx.message.reply_to_message?.photo;
-  if (repliedPhoto?.length) {
+  // Reply to a NEXUS product photo is a product follow-up, not an image-identification task.
+  const repliedMessage = ctx.message.reply_to_message;
+  const repliedPhoto = repliedMessage?.photo;
+  const isBotPhotoReply = Boolean(
+    repliedPhoto?.length && bot.botInfo?.id &&
+    repliedMessage?.from?.id === bot.botInfo.id
+  );
+  const repliedPhotoCaption = String(repliedMessage?.caption || "").trim();
+  const repliedPhotoHasProductLink = isBotPhotoReply &&
+    /https:\/\/[^\s]+/i.test(repliedPhotoCaption) &&
+    /(?:₴|грн|uah|руб|₽|₸|€|\$|товар|пк|компьютер|ноутбук|магазин|product)/iu.test(repliedPhotoCaption);
+  if (repliedPhoto?.length && !isBotPhotoReply) {
     if (busyUsers.has(userId)) {
       await ctx.reply("⏳ Подожди предыдущий запрос.");
       return;
@@ -6927,26 +6935,35 @@ bot.on("message:text", async ctx => {
   try {
     const groupChat = ctx.chat.type === "group" || ctx.chat.type === "supergroup";
     const sharedGroupMode = groupChat && await isGroupModeEnabled(ctx.chat.id);
-    // Telegram reply metadata points to the exact message the user is answering.
-    // Prefer this quoted target over whichever topic happens to be last in chat history.
-    const repliedMessage = ctx.message.reply_to_message;
-    const repliedText = String(repliedMessage?.text || repliedMessage?.caption || "").trim();
+    // Keep the exact Telegram reply target and enrich it with the actual saved project source when relevant.
+    const quotedText = String(repliedMessage?.text || repliedMessage?.caption || "").trim();
     const repliedSender = repliedMessage?.from
       ? [repliedMessage.from.first_name, repliedMessage.from.last_name].filter(Boolean).join(" ")
       : "NEXUS / сообщение без имени автора";
-    const replyContext = repliedMessage && repliedText
-      ? "ЦЕЛЕВОЕ СООБЩЕНИЕ (автор: " + repliedSender + "):\n«" + repliedText.slice(0, 3500) + "»"
+    let replyContext = repliedMessage && quotedText
+      ? "ЦЕЛЕВОЕ СООБЩЕНИЕ (автор: " + repliedSender + "):\n«" + quotedText.slice(0, 5000) + "»"
       : "";
+    if (repliedMessage && /(?:проект|исходник|код|программ|файл|создан|nexus code studio|github\.com)/iu.test(quotedText)) {
+      const projectContext = await getProjectReplyContext(userId, quotedText).catch(error => {
+        console.warn("NEXUS PROJECT REPLY:", error.message);
+        return "";
+      });
+      if (projectContext) replyContext += "\n\n" + projectContext;
+    }
+    if (repliedPhotoHasProductLink) {
+      replyContext += "\n\nЭТО ОТВЕТ НА ФОТОГРАФИЮ ТОВАРА, КОТОРУЮ ТЫ САМ ОТПРАВИЛ. Подпись фотографии содержит название/источник товара. Не анализируй картинку как неизвестный предмет. Открой ссылку из подписи, проверь актуальную цену, наличие, валюту и доставку. Если ссылка недоступна, ищи точную модель по названию в подписи и явно скажи, если цена не подтверждена.";
+    }
     const askOptions = {
       ...(sharedGroupMode
         ? { historyKey: "group:" + ctx.chat.id, includePersonalMemory: false }
         : {}),
       ...(replyContext ? { replyContext } : {})
     };
+    const effectiveSearchMode = searchMode || repliedPhotoHasProductLink;
     const result = await askAI(
       userId,
       modelQuestion,
-      searchMode,
+      effectiveSearchMode,
       askOptions
     );
 
