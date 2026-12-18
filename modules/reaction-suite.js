@@ -8,18 +8,12 @@ function reactionKey(chatId, messageId) {
 
 function pickReaction(text) {
   const value = String(text || "").toLocaleLowerCase("ru");
-  if (/(спасибо|благодар|люблю|обнял|обняла|❤️|💖|🥰)/u.test(value)) return Math.random() < 0.5 ? "❤️" : "🥰";
-  if (/(ахах|хах|лол|смешно|😂|🤣)/u.test(value)) return Math.random() < 0.5 ? "😂" : "🤣";
-  if (/(круто|класс|заебись|отлично|супер|огонь|🔥)/u.test(value)) {
-    const praise = ["🔥", "👏", "💯", "🤩"];
-    return praise[Math.floor(Math.random() * praise.length)];
-  }
-  if (/[?？]/u.test(value)) return Math.random() < 0.5 ? "🤔" : "👀";
-  // Ordinary messages can also get a reaction, but not all of them.
-  if (Math.random() < 0.5) {
-    const casual = ["👍", "🤔", "👀", "😁", "👏", "🔥", "🎉", "🤩"];
-    return casual[Math.floor(Math.random() * casual.length)];
-  }
+  if (/(спасибо|благодар|люблю|обнял|обняла|❤️|💖|🥰)/u.test(value)) return "❤️";
+  if (/(ахах|хах|лол|смешно|😂|🤣)/u.test(value)) return "😂";
+  if (/(круто|класс|заебись|отлично|супер|огонь|🔥)/u.test(value)) return "🔥";
+  if (/(груст|плохо|жаль|печаль|😢|😭)/u.test(value)) return "❤️";
+  if (/[?？]/u.test(value)) return "🤔";
+  // No random reactions to ordinary messages.
   return null;
 }
 
@@ -87,9 +81,7 @@ function installReactionSuite(bot) {
           const allowed = Array.isArray(chatInfo.available_reactions)
             ? chatInfo.available_reactions.filter(item => item.type === "emoji").map(item => item.emoji)
             : null;
-          const candidates = allowed
-            ? [...new Set([desiredEmoji, ...allowed])]
-            : [...new Set([desiredEmoji, "👍", "❤️", "🔥", "🤔", "😂"])];
+          const candidates = allowed ? [desiredEmoji].filter(emoji => allowed.includes(emoji)) : [desiredEmoji];
           for (const emoji of candidates) {
             try {
               await ctx.api.setMessageReaction(ctx.chat.id, message.message_id, [{ type: "emoji", emoji }]);
@@ -120,9 +112,7 @@ function installReactionSuite(bot) {
                 .filter(item => item.type === "emoji")
                 .map(item => item.emoji)
             : null;
-          const candidates = allowed
-            ? [...new Set([desiredEmoji, ...allowed])]
-            : [...new Set([desiredEmoji, "👍", "❤️", "🔥", "🤔", "😂"])];
+          const candidates = allowed ? [desiredEmoji].filter(emoji => allowed.includes(emoji)) : [desiredEmoji];
           if (!candidates.length) {
             await ctx.reply("В этом чате Telegram не сообщил доступных реакций.");
             return;
@@ -168,9 +158,7 @@ function installReactionSuite(bot) {
                   .filter(item => item.type === "emoji")
                   .map(item => item.emoji)
               : null;
-            const candidates = allowed
-              ? [...new Set([desiredEmoji, ...allowed])]
-              : [...new Set([desiredEmoji, "👍", "❤️", "🔥", "🤔", "😂"])];
+            const candidates = allowed ? [desiredEmoji].filter(emoji => allowed.includes(emoji)) : [desiredEmoji];
             let applied = false;
             for (const emoji of candidates) {
               try {
