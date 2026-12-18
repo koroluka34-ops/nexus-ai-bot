@@ -442,7 +442,7 @@ function ensureRunnableWebProject(project) {
   return null;
 }
 
-async function deployGeneratedProject(project, saved, jobId) {
+async function deployGeneratedProject(project, saved, jobId, suppliedBotToken = "") {
   const isAndroidProject = /^Android (?:app|game)/i.test(project.kind);
   // Android projects are built by GitHub Actions and delivered as APKs, never as Render websites.
   if (isAndroidProject) {
@@ -467,14 +467,15 @@ async function deployGeneratedProject(project, saved, jobId) {
   if (!RENDER_API_KEY) return {status:"needs_render_key",message:"Для автозапуска нужно один раз добавить RENDER_API_KEY в Render → Environment."};
   const isTelegram = /telegram bot/i.test(project.kind) || /telegram|телеграм/i.test(project.title + " " + project.summary);
   if (isTelegram) {
-    if (!PROJECT_BOT_TOKEN) return {status:"needs_bot_token",message:"Исходники готовы, но бот ещё не запущен. Создай отдельного бота через @BotFather, затем добавь его новый токен в Render → Environment как NEXUS_PROJECT_BOT_TOKEN. Не отправляй токен сообщением в Telegram. После сохранения переменной запусти создание бота ещё раз."};
+    const projectToken = suppliedBotToken || PROJECT_BOT_TOKEN;
+    if (!projectToken) return {status:"needs_bot_token",message:"Исходники готовы. Пришли токен нового бота от @BotFather сюда в личный чат NEXUS. Сообщение с токеном будет удалено, токен попадёт только в защищённые переменные Render, не в GitHub."};
     const service = await renderApi("/services", {
       method:"POST",
       body:JSON.stringify({
         type:"background_worker", name:("nexus-bot-" + jobId).toLowerCase().replace(/[^a-z0-9-]/g,"-").slice(0,50),
         ownerId:RENDER_WORKSPACE_ID, repo:"https://github.com/" + REPO, branch:saved.branch,
         rootDir:"generated-projects/" + jobId, autoDeployTrigger:"commit",
-        envVars:[{key:"BOT_TOKEN",value:PROJECT_BOT_TOKEN},{key:"TELEGRAM_BOT_TOKEN",value:PROJECT_BOT_TOKEN}],
+        envVars:[{key:"BOT_TOKEN",value:projectToken},{key:"TELEGRAM_BOT_TOKEN",value:projectToken}],
         serviceDetails:{runtime:"node",plan:"free",region:"frankfurt",envSpecificDetails:{buildCommand:"npm install",startCommand:"npm start"}}
       })
     });
@@ -538,7 +539,9 @@ async function monitorRenderDeployment(ctx, userId, state, statusMessageId) {
         nextState.appUrl = service.serviceDetails?.url || service.url || state.appUrl || null;
       } catch {}
     }
-    if (PROJECT_BOT_TOKEN && /telegram bot/i.test(state.kind || "")) {
+    if (/telegram bot/i.test(state.kind || "") && state.botUsername) {
+      nextState.botUrl = "https://t.me/" + state.botUsername;
+    } else if (PROJECT_BOT_TOKEN && /telegram bot/i.test(state.kind || "")) {
       try {
         const meResponse = await fetch("https://api.telegram.org/bot" + PROJECT_BOT_TOKEN + "/getMe", {signal:AbortSignal.timeout(8000)});
         const me = await meResponse.json();
@@ -1035,4 +1038,65 @@ async function handleGameStudioRequest(ctx, prompt) {
   return true;
 }
 
-module.exports = { handleGameStudioRequest, isProjectCreationRequest, handleProjectFollowup, getProjectReplyContext, beginCodeStudioPrompt, handlePendingCodePrompt };
+
+async function handleProjectBotToken(ctx, token) {
+  const userId = String(ctx.from?.id || "");
+  if (!userId || ctx.chat?.type !== "private") {
+    await ctx.reply("🔐 Токен можно подключить только в личном чате с NEXUS.");
+    return true;
+  }
+  const state = await loadLastProject(userId);
+  if (!state || !/telegram bot/i.test(String(state.kind || ""))) {
+    await ctx.reply("Сначала создай Telegram-бота командой /code. Сейчас нет ожидающего проекта Telegram-бота.");
+    return true;
+  }
+  if (state.serviceId) {
+    await ctx.reply("У этого проекта уже есть Render-сервис. Замена токена будет отдельной операцией.");
+    return true;
+  }
+  const cleanToken = String(token || "").trim();
+  if (!/^\d{6,12}:[A-Za-z0-9_-]{25,}$/.test(cleanToken)) {
+    await ctx.reply("❌ Формат токена не похож на токен Telegram от @BotFather.");
+    return true;
+  }
+  const status = await ctx.reply("🔐 Проверяю токен и подключаю отдельного бота…");
+  try {
+    const response = await fetch("https://api.telegram.org/bot" + cleanToken + "/getMe", { signal: AbortSignal.timeout(10000) });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || !data.ok || !data.result?.username) {
+      await ctx.api.editMessageText(ctx.chat.id, status.message_id, "❌ Telegram не подтвердил токен. Создай новый через @BotFather и отправь его в личный чат NEXUS.");
+      return true;
+    }
+    const project = { title: state.title, kind: state.kind, summary: state.summary, files: {} };
+    const saved = { branch: state.branch, url: state.sourceUrl };
+    const deployment = await deployGeneratedProject(project, saved, state.jobId, cleanToken);
+    if (deployment.status !== "deploying" || !deployment.serviceId) {
+      await ctx.api.editMessageText(ctx.chat.id, status.message_id, "❌ Не удалось создать сервис: " + String(deployment.message || deployment.status || "неизвестная ошибка").slice(0, 700));
+      return true;
+    }
+    const next = {
+      ...state, status: "deploying", serviceId: deployment.serviceId,
+      serviceName: deployment.serviceName || null, dashboardUrl: deployment.dashboardUrl || null,
+      deployId: deployment.deployId || null, botUsername: data.result.username,
+      botUrl: "https://t.me/" + data.result.username, botTokenConnectedAt: Date.now()
+    };
+    await saveLastProject(userId, next);
+    await ctx.api.editMessageText(ctx.chat.id, status.message_id,
+      "✅ Токен подтверждён. Бот @" + data.result.username + " передан на запуск.\n\n" +
+      "После запуска сможешь писать мне: «добавь приветствие», «создай /help», «добавь кнопки», «добавь мини-игры».",
+      { reply_markup: { inline_keyboard: [
+        [{ text: "🤖 ОТКРЫТЬ БОТА", url: next.botUrl }],
+        ...(next.dashboardUrl ? [[{ text: "⚙️ Render — управление", url: next.dashboardUrl }]] : []),
+        ...(next.sourceUrl ? [[{ text: "📂 ИСХОДНИКИ", url: next.sourceUrl }]] : [])
+      ] } });
+    monitorRenderDeployment(ctx, userId, next, status.message_id).catch(error => console.error("NEXUS TOKEN DEPLOY MONITOR:", error.message));
+  } catch (error) {
+    console.error("NEXUS PROJECT BOT TOKEN SETUP:", String(error.message || error).slice(0, 300));
+    await ctx.api.editMessageText(ctx.chat.id, status.message_id,
+      "❌ Не удалось подключить бота: " + String(error.message || error).slice(0, 500) +
+      "\nТокен не был записан в GitHub.");
+  }
+  return true;
+}
+
+module.exports = { handleProjectBotToken, handleGameStudioRequest, isProjectCreationRequest, handleProjectFollowup, getProjectReplyContext, beginCodeStudioPrompt, handlePendingCodePrompt };
