@@ -1736,6 +1736,10 @@ function shouldAutoSearch(question) {
   const clockIntent = /(?:сколько\s+(?:сейчас\s+)?времени|который\s+час|время\s+(?:сейчас\s+)?(?:по\s+)?(?:мск|москв|московск)|московское\s+время|время\s+в\s+москве)/iu.test(value);
   if (clockIntent) return false;
 
+  const productSearchIntent =
+    /(?:найди|найти|подбери|подобрать|поищи|ищи|где\s+(?:купить|найти)|посоветуй).{0,100}(?:пк|компьютер\w*|ноутбук\w*|монитор\w*|видеокарт\w*|телефон\w*|смартфон\w*|планшет\w*|телевизор\w*|наушник\w*|клавиатур\w*|процессор\w*|ssd|hdd|товар\w*)/iu.test(value);
+  if (productSearchIntent) return true;
+
   const currencyConversionIntent =
     /(?:переведи|пересчитай|конвертируй|сколько\s+(?:будет|это|получится)).{0,100}(?:рубл\w*|грн|гривн\w*|uah|rub|доллар\w*|usd|евро|eur).{0,60}(?:в|на)\s*(?:рубл\w*|грн|гривн\w*|uah|rub|доллар\w*|usd|евро|eur)|(?:рубл\w*|грн|гривн\w*|uah|rub|доллар\w*|usd|евро|eur).{0,60}(?:в|на)\s*(?:рубл\w*|грн|гривн\w*|uah|rub|доллар\w*|usd|евро|eur)/iu.test(value);
   if (currencyConversionIntent) return true;
