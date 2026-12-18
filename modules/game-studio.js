@@ -437,10 +437,25 @@ function ensureRunnableWebProject(project) {
 async function deployGeneratedProject(project, saved, jobId) {
   const isAndroidProject = /^Android (?:app|game)/i.test(project.kind);
   // Android projects are built by GitHub Actions and delivered as APKs, never as Render websites.
-  if (isAndroidProject) return {
-    status: "android_build",
-    message: "Нативный Android-проект сохранён. GitHub Actions собирает APK; веб-сайт для этой задачи не создаётся."
-  };
+  if (isAndroidProject) {
+    let dispatchError = "";
+    try {
+      await gh("/actions/workflows/nexus-android-apk.yml/dispatches", {
+        method: "POST",
+        body: JSON.stringify({ ref: saved.branch, inputs: { project_id: jobId } })
+      });
+    } catch (error) {
+      dispatchError = String(error.message || error).slice(0, 300);
+      console.error("NEXUS ANDROID WORKFLOW DISPATCH:", dispatchError);
+    }
+    return {
+      status: "android_build",
+      workflowDispatched: !dispatchError,
+      message: dispatchError
+        ? "Исходники сохранены, но не удалось запустить сборку APK. Проверь права GITHUB_TOKEN (Actions: write). Ошибка: " + dispatchError
+        : "Исходники сохранены. Сборка APK запущена для этого проекта; до успешной сборки APK не считается готовым."
+    };
+  }
   if (!RENDER_API_KEY) return {status:"needs_render_key",message:"Для автозапуска нужно один раз добавить RENDER_API_KEY в Render → Environment."};
   const isTelegram = /telegram bot/i.test(project.kind) || /telegram|телеграм/i.test(project.title + " " + project.summary);
   if (isTelegram) {
@@ -647,10 +662,11 @@ async function monitorAndroidBuild(ctx, userId, state, statusMessageId) {
       try {
         const data = await gh("/actions/runs?branch=" + encodeURIComponent(state.branch) + "&per_page=10");
         const runs = data.workflow_runs || [];
-        run = runs.find(item =>
-          String(item.path || "").includes("nexus-android-apk.yml") ||
-          item.name === "NEXUS Android APK"
-        ) || runs[0] || null;
+        const matchingRuns = runs.filter(item =>
+          String(item.head_branch || "") === String(state.branch || "") &&
+          (String(item.path || "").includes("nexus-android-apk.yml") || item.name === "NEXUS Android APK")
+        );
+        if (matchingRuns.length) run = matchingRuns[0];
         if (run && run.status === "completed") break;
       } catch (error) {
         console.error("NEXUS ANDROID BUILD CHECK:", error.message);
@@ -703,7 +719,17 @@ async function monitorAndroidBuild(ctx, userId, state, statusMessageId) {
           [{ text: "🛠 Логи сборки", url: run.html_url || workflowUrl }]
         ] } }).catch(() => {});
       try {
-        const apkResponse = await fetch(apkUrl, { redirect: "follow", signal: AbortSignal.timeout(60000) });
+        const assetApiUrl = "https://api.github.com/repos/" + REPO + "/releases/assets/" + asset.id;
+        const apkResponse = await fetch(assetApiUrl, {
+          headers: {
+            Authorization: "Bearer " + GH_TOKEN,
+            Accept: "application/octet-stream",
+            "X-GitHub-Api-Version": "2022-11-28",
+            "User-Agent": "NEXUS-CODE-STUDIO"
+          },
+          redirect: "follow",
+          signal: AbortSignal.timeout(60000)
+        });
         if (!apkResponse.ok) throw new Error("Не удалось скачать APK: HTTP " + apkResponse.status);
         const apkBuffer = Buffer.from(await apkResponse.arrayBuffer());
         if (!apkBuffer.length) throw new Error("GitHub вернул пустой APK.");
@@ -944,7 +970,7 @@ async function handleGameStudioRequest(ctx, prompt) {
         : deployment.status==="android_build" ? "\n📱 Нативный Android-проект отправлен на сборку APK. Сайт не создаётся."
         : "\nℹ️ "+(deployment.message||"Исходники сохранены; автоматическая публикация этого типа проекта пока не поддерживается.");
       const message =
-        "📦 ИСХОДНИКИ СОЗДАНЫ: " + project.title + "\n\n" +
+        (isAndroid ? "🛠 ANDROID-ПРОЕКТ СОХРАНЁН — APK ЕЩЁ НЕ ГОТОВ: " : "📦 ПРОЕКТ СОХРАНЁН: ") + project.title + "\n\n" +
         "Тип: " + project.kind + "\n" +
         "Файлов: " + Object.keys(project.files).length + "\n\n" +
         project.summary + "\n\n" +
