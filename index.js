@@ -64,7 +64,8 @@ bot.use(async (ctx, next) => {
 
 bot.command("code", async ctx => {
   const prompt = String(ctx.match || "").trim();
-  if (!prompt) return beginCodeStudioPrompt(ctx);  await handleGameStudioRequest(ctx, "создай проект: " + prompt);
+  if (!prompt) return beginCodeStudioPrompt(ctx);
+  await handleGameStudioRequest(ctx, "создай проект: " + prompt);
 });
 
 const { installStreakSuite } = require("./modules/streak-suite");
