@@ -695,6 +695,55 @@ async function monitorAndroidBuild(ctx, userId, state, statusMessageId) {
   }
 }
 
+async function getProjectReplyContext(userId, repliedText = "") {
+  const quoted = String(repliedText || "");
+  const urlMatch = quoted.match(/https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/tree\/([\w.-]+)\/generated-projects\/([\w./-]+)/i);
+  let state = null;
+  try { state = await loadLastProject(String(userId || "")); } catch {}
+  const sourceUrl = urlMatch
+    ? "https://github.com/" + REPO + "/tree/" + urlMatch[1] + "/generated-projects/" + urlMatch[2]
+    : state?.sourceUrl || "";
+  const branch = urlMatch?.[1] || state?.branch || "";
+  const folder = urlMatch?.[2] || (state?.jobId || "");
+  const summary = [
+    state?.title ? "Название: " + state.title : "",
+    state?.kind ? "Тип: " + state.kind : "",
+    state?.summary ? "Описание: " + state.summary : "",
+    state?.run ? "Запуск: " + state.run : "",
+    sourceUrl ? "GitHub: " + sourceUrl : "",
+    branch ? "Ветка: " + branch : ""
+  ].filter(Boolean).join("\n");
+  if (!sourceUrl || !branch || !folder || !GH_TOKEN) {
+    return summary ? "КОНТЕКСТ РАНЕЕ СОЗДАННОГО NEXUS CODE STUDIO ПРОЕКТА:\n" + summary : "";
+  }
+
+  try {
+    const listing = await gh("/contents/generated-projects/" + folder + "?ref=" + encodeURIComponent(branch));
+    const files = Array.isArray(listing) ? listing.filter(item => item.type === "file") : [];
+    const priority = files.sort((a, b) => {
+      const rank = name => /^(README\.md|package\.json|build\.gradle|settings\.gradle|index\.html|index\.js|server\.js|main\.py)$/i.test(name) ? 0 : /\.(kt|java|py|js|ts|html|css|gd|lua)$/i.test(name) ? 1 : 2;
+      return rank(a.name) - rank(b.name);
+    });
+    const chosen = priority.slice(0, 5);
+    const parts = [];
+    let budget = 14000;
+    for (const file of chosen) {
+      if (budget <= 0) break;
+      const data = await gh("/contents/" + file.path.split("/").map(encodeURIComponent).join("/") + "?ref=" + encodeURIComponent(branch));
+      if (!data.content || data.encoding !== "base64") continue;
+      const content = Buffer.from(data.content, "base64").toString("utf8");
+      const clipped = content.slice(0, Math.min(5000, budget));
+      parts.push("ФАЙЛ " + file.path + ":\n" + clipped);
+      budget -= clipped.length;
+    }
+    return "КОНТЕКСТ РАНЕЕ СОЗДАННОГО NEXUS CODE STUDIO ПРОЕКТА:\n" +
+      summary + (parts.length ? "\n\nИСХОДНИКИ ИЗ СОХРАНЁННОЙ GITHUB-ВЕТКИ:\n" + parts.join("\n\n") : "");
+  } catch (error) {
+    console.warn("NEXUS PROJECT REPLY CONTEXT:", error.message);
+    return summary ? "КОНТЕКСТ РАНЕЕ СОЗДАННОГО NEXUS CODE STUDIO ПРОЕКТА:\n" + summary : "";
+  }
+}
+
 async function handleProjectFollowup(ctx) {
   const text = String(ctx.message?.text || "").trim();
   if (!text || text.startsWith("/")) return false;
@@ -826,4 +875,4 @@ async function handleGameStudioRequest(ctx, prompt) {
   return true;
 }
 
-module.exports = { handleGameStudioRequest, isProjectCreationRequest, handleProjectFollowup };
+module.exports = { handleGameStudioRequest, isProjectCreationRequest, handleProjectFollowup, getProjectReplyContext };
