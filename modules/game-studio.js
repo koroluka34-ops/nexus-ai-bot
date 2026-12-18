@@ -159,7 +159,7 @@ async function generateAndroidRpgInParts(prompt, onProgress) {
   if(missingRenderer.length) throw new Error("Проверка 3D-рендера не пройдена: отсутствуют "+missingRenderer.join(", ")+". Файл не сохранён.");
   const missingWorld=["playerHp","playerXp","fun update(","fun move(","fun attack(","fun interact(","fun render(viewProjectionMatrix: FloatArray)"].filter(token=>!world.includes(token));
   if(missingWorld.length) throw new Error("Проверка GameWorld.kt не пройдена: отсутствуют обязательные методы/свойства "+missingWorld.join(", ")+". Файл не сохранён.");
-  const cubeOnly=[/drawCube\\s*\\(/i,/drawGrid\\s*\\(/i,/Matrix\\.orthoM/i,/top[- ]down/i].filter(pattern=>pattern.test(world));
+  const cubeOnly=[/drawCube\s*\(/i,/drawGrid\s*\(/i,/Matrix\.orthoM/i,/top[- ]down/i].filter(pattern=>pattern.test(world));
   if(cubeOnly.length) throw new Error("Проверка графики не пройдена: обнаружена сцена из кубов/плоской сетки. Такой проект не будет выдан за 3D-игру.");
   if(!/Mesh|mesh|vertexBuffer|vertex buffer/i.test(world)) throw new Error("Проверка графики не пройдена: не найдена система 3D-мешей.");
   if(!activity.includes("playerHp")||!activity.includes("playerXp")) throw new Error("Проверка совместимости не пройдена: HUD MainActivity должен читать playerHp и playerXp.");
