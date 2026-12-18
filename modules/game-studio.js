@@ -231,7 +231,7 @@ async function generateProject(prompt, jobId, onProgress) {
     return data.choices?.[0]?.message?.content || "";
   }
   function parseProjectJson(rawText) {
-    const cleaned = String(rawText || "").replace(/^\\uFEFF/, "").replace(/^\\s*```(?:json)?\\s*/i, "").replace(/\\s*```\\s*$/, "");
+    const cleaned = String(rawText || "").replace(/^\\uFEFF/, "").replace(/^\s*```(?:json)?\s*/i, "").replace(/\s*```\s*$/, "");
     try { return JSON.parse(cleaned); } catch {}
     const first = cleaned.indexOf("{");
     const last = cleaned.lastIndexOf("}");
@@ -825,7 +825,7 @@ function validateGeneratedProject(project, prompt) {
     if (!/(?:grammy|telegraf|node-telegram-bot-api)/i.test(JSON.stringify(pkg.dependencies || {}))) {
       throw new Error("Telegram-бот не прошёл проверку: в package.json нет Telegram-библиотеки.");
     }
-    if (!/bot\.(?:start|launch)\\s*\\(/.test(source) && !/startPolling|runPolling/.test(source)) {
+    if (!/bot\.(?:start|launch)\s*\(/.test(source) && !/startPolling|runPolling/.test(source)) {
       throw new Error("Telegram-бот не прошёл проверку: не найден запуск polling.");
     }
     project.run = "Добавь BOT_TOKEN в переменные окружения и запусти npm install, затем npm start.";
