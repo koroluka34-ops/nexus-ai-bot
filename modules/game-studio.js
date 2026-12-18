@@ -987,6 +987,7 @@ async function handleGameStudioRequest(ctx, prompt) {
         buildMessage:deployment.message||"",botUrl:null,createdAt:Date.now()
       };
       await saveLastProject(userId,projectState);
+      const isAndroid = /android|kotlin/i.test(project.kind);
       const deploymentText = deployment.status==="deploying"
         ? "\n🚀 Render создал сервис и начал развёртывание." + (deployment.dashboardUrl ? "\nПанель запуска: "+deployment.dashboardUrl : "")
         : deployment.status==="needs_render_key" ? "\n⚙️ Автозапуск пока не подключён: "+deployment.message
@@ -1001,7 +1002,6 @@ async function handleGameStudioRequest(ctx, prompt) {
         (project.run ? "▶ Команда запуска: " + project.run + "\n\n" : "") +
         "📂 Исходники: " + saved.url + "\n" +
         "🌿 Ветка: " + saved.branch + deploymentText;
-      const isAndroid = /android|kotlin/i.test(project.kind);
       const actionUrl = "https://github.com/" + REPO + "/actions/workflows/nexus-android-apk.yml";
       const resultKeyboard = isAndroid
         ? { inline_keyboard: [
