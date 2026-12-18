@@ -9,6 +9,7 @@ const GROQ_API_KEY = process.env.GROQ_API_KEY || "";
 const MODEL = process.env.NEXUS_CODE_MODEL || "openai/gpt-oss-120b";
 const MODEL_FALLBACK = "qwen/qwen3.8-27b";
 const running = new Set();
+const awaitingCodePrompt = new Set();
 
 function isProjectCreationRequest(text) {
   const s = String(text || "");
@@ -47,7 +48,7 @@ function chooseProjectKind(prompt) {
   if (/ios|iphone|айфон/.test(s)) return "iOS app (Swift)";
   if (/(android|андроид|apk|мобильн)/.test(s) && /(игр|game|rpg|рпг|шутер|симулятор|гонк|платформер)/.test(s)) return "Android 3D game (Kotlin, OpenGL ES 3.0, Gradle)";
   if (/android|андроид|apk|мобильн/.test(s)) return "Android app (Kotlin, Gradle)";
-  if (/telegram|телеграм/.test(s)) return "Telegram bot (Node.js)";
+  if (/(?:telegram|телеграм|тг|\\btg\\b|\\btelegram\\b)/iu.test(s) && /бот|bot/i.test(s)) return "Telegram bot (Node.js)";
   if (/discord|дискорд/.test(s)) return "Discord bot (Node.js)";
   if (/сайт|website|web|лендинг|веб/.test(s)) return "Web app (HTML, CSS, JavaScript; use React only if requested)";
   // Unspecified games default to an installable Android APK.
@@ -176,6 +177,12 @@ async function generateProject(prompt, jobId, onProgress) {
     "Do not claim 3D models, textures, animations, offline play, online multiplayer, remote player rendering, or save/load unless working implementations are present in source. Include a concise asset/gameplay checklist in README describing exactly what is implemented.",
     "For websites, make a responsive, accessible interface with real working interactions and all required assets/source files.",
     "For Telegram/Discord bots, include package/config examples and safe environment-variable handling. Never include real secrets.",
+    ...(kind.startsWith("Telegram bot") ? [
+      "TELEGRAM BOT REQUIREMENTS: Generate a REAL Node.js Telegram bot using grammY (not a website and not Python). Include package.json with a working start script, bot.js, and README.md. Read the token only from process.env.BOT_TOKEN. Implement /start, /help, a useful core feature matching the user's request, unknown-command handling, polling startup, and bot.catch error handling. Do not hardcode any token. State clearly that source code is created but the bot is NOT running until the owner configures BOT_TOKEN and deploys it. Do not output shell commands requiring Linux-only syntax as the only instructions."
+    ] : []),
+    ...(/Web app/i.test(kind) && /магазин|интернет[- ]?магазин|онлайн[- ]?магазин|store|e-?commerce|shop/i.test(prompt) ? [
+      "ONLINE STORE REQUIREMENTS: Build a working MVP storefront, not just a pretty landing page. Include product catalog with sample products, category/search filters, product detail, add/remove/change quantity in cart, cart persistence using localStorage, validated checkout form, and a visible order confirmation. If a backend is included, implement and connect its order endpoint. Do not claim real payment processing, user accounts, inventory sync, or production order storage unless actually implemented. Label demo checkout honestly and explain what is not connected in README."
+    ] : []),
     "For Roblox, use Luau scripts and explain exact Studio placement in README. Do not claim to publish to Roblox.",
     "Do not include binary files, secrets, API keys, tokens, passwords, or destructive deployment scripts.",
     "Paths must be relative, must not begin with slash, and must not contain '..'. Avoid node_modules, .git, build outputs, and huge generated assets.",
@@ -205,7 +212,7 @@ async function generateProject(prompt, jobId, onProgress) {
       temperature: retry ? 0.1 : 0.2,
       max_tokens: retry ? 5200 : 5200,
       messages: [
-        { role: "system", content: system + compactRules + (useJsonMode ? "" : "\\nIMPORTANT: Output ONLY one valid JSON object. No markdown fences or explanations.") },
+        { role: "system", content: effectiveSystem + compactRules + (useJsonMode ? "" : "\\nIMPORTANT: Output ONLY one valid JSON object. No markdown fences or explanations.") },
         messages[1]
       ]
     };
@@ -777,6 +784,68 @@ async function handleProjectFollowup(ctx) {
   return true;
 }
 
+function beginCodeStudioPrompt(ctx) {
+  const userId = String(ctx.from?.id || "");
+  awaitingCodePrompt.add(userId);
+  return ctx.reply(
+    "🧑‍💻 NEXUS CODE STUDIO\\n\\n" +
+    "Напиши одним сообщением, что нужно сделать. Например:\\n" +
+    "• Создай Telegram-бота для заметок\\n" +
+    "• Сделай Android-приложение заметок\\n" +
+    "• Создай интернет-магазин с корзиной\\n" +
+    "• Сделай игру на Python\\n\\n" +
+    "Я сначала подготовлю исходники, затем отдельно покажу, удалось ли запустить приложение."
+  );
+}
+
+async function handlePendingCodePrompt(ctx, text) {
+  const userId = String(ctx.from?.id || "");
+  if (!awaitingCodePrompt.has(userId)) return false;
+  const prompt = String(text || "").trim();
+  if (!prompt || prompt.startsWith("/")) return false;
+  awaitingCodePrompt.delete(userId);
+  return handleGameStudioRequest(ctx, "создай проект: " + prompt);
+}
+
+function validateGeneratedProject(project, prompt) {
+  const files = project.files || {};
+  const names = Object.keys(files);
+  if (names.length < 2) throw new Error("Получилось меньше двух файлов. Проект не сохранён.");
+  if (project.kind.startsWith("Telegram bot")) {
+    let pkg;
+    try { pkg = JSON.parse(files["package.json"] || ""); }
+    catch { throw new Error("Telegram-бот не прошёл проверку: отсутствует корректный package.json."); }
+    if (!pkg.scripts?.start) throw new Error("Telegram-бот не прошёл проверку: в package.json нет команды запуска start.");
+    const entry = ["bot.js","index.js","src/bot.js","src/index.js"].find(name => typeof files[name] === "string");
+    if (!entry) throw new Error("Telegram-бот не прошёл проверку: нет основного файла bot.js или index.js.");
+    const source = files[entry];
+    if (!/process\\.env\\.(?:BOT_TOKEN|TELEGRAM_BOT_TOKEN)/.test(source)) {
+      throw new Error("Telegram-бот не прошёл проверку: токен должен читаться из переменной окружения BOT_TOKEN.");
+    }
+    if (!/(?:grammy|telegraf|node-telegram-bot-api)/i.test(JSON.stringify(pkg.dependencies || {}))) {
+      throw new Error("Telegram-бот не прошёл проверку: в package.json нет Telegram-библиотеки.");
+    }
+    if (!/bot\\.(?:start|launch)\\s*\\(/.test(source) && !/startPolling|runPolling/.test(source)) {
+      throw new Error("Telegram-бот не прошёл проверку: не найден запуск polling.");
+    }
+    project.run = "Добавь BOT_TOKEN в переменные окружения и запусти npm install, затем npm start.";
+    project.summary = String(project.summary || "Telegram-бот на Node.js.") +
+      " Это исходный код; бот начнёт отвечать только после настройки BOT_TOKEN и запуска сервиса.";
+  }
+  if (/магазин|интернет[- ]?магазин|онлайн[- ]?магазин|store|e-?commerce|shop/i.test(prompt)) {
+    if (!files["index.html"]) throw new Error("Интернет-магазин не прошёл проверку: отсутствует главная страница index.html.");
+    const all = Object.values(files).join("\\n");
+    const required = [
+      [/localStorage|sessionStorage/i,"сохранение корзины"],
+      [/addEventListener|onclick|onClick/i,"обработка нажатий"],
+      [/checkout|оформ|заказ/i,"оформление заказа"]
+    ];
+    const missing = required.filter(([pattern]) => !pattern.test(all)).map(([,label]) => label);
+    if (missing.length) throw new Error("Интернет-магазин не прошёл проверку: не найдены функции — " + missing.join(", ") + ". Неполный проект не будет опубликован.");
+  }
+  return project;
+}
+
 async function handleGameStudioRequest(ctx, prompt) {
   if (!isProjectCreationRequest(prompt)) return false;
   const userId = String(ctx.from?.id || "");
@@ -801,14 +870,14 @@ async function handleGameStudioRequest(ctx, prompt) {
   const status = await ctx.reply("🧠 NEXUS CODE STUDIO принял задачу.\\n\\n1/3 — проектирую архитектуру и пишу исходный код…");
   (async () => {
     try {
-      const project = await generateProject(prompt, jobId, async (done, total, filePath) => {
+      const project = validateGeneratedProject(await generateProject(prompt, jobId, async (done, total, filePath) => {
         await ctx.api.editMessageText(ctx.chat.id, status.message_id,
-          "🧠 NEXUS CODE STUDIO — создаю Android RPG\\n\\n" +
+          "🧠 NEXUS CODE STUDIO — создаю проект\\n\\n" +
           "1/3 — исходный код: " + done + "/" + total + " файлов готово\\n" +
           "📄 Сейчас готов файл: " + filePath + "\\n" +
           "⏳ Следующий файл генерируется…"
         ).catch(error => console.error("NEXUS PROGRESS UPDATE:", error.message));
-      });
+      }), prompt);
       await ctx.api.editMessageText(ctx.chat.id, status.message_id,
         "🛠 " + project.title + "\\n2/3 — сохраняю " + Object.keys(project.files).length + " файлов в отдельную GitHub-ветку…");
       const isTelegramProject = /telegram bot/i.test(project.kind) || /telegram|телеграм/i.test(project.title + " " + project.summary);
@@ -875,4 +944,4 @@ async function handleGameStudioRequest(ctx, prompt) {
   return true;
 }
 
-module.exports = { handleGameStudioRequest, isProjectCreationRequest, handleProjectFollowup, getProjectReplyContext };
+module.exports = { handleGameStudioRequest, isProjectCreationRequest, handleProjectFollowup, getProjectReplyContext, beginCodeStudioPrompt, handlePendingCodePrompt };
