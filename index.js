@@ -6772,7 +6772,7 @@ bot.on("message:text", async ctx => {
   const repliedPhotoCaption = String(repliedMessage?.caption || "").trim();
   const repliedPhotoHasProductLink = isBotPhotoReply &&
     /https:\/\/[^\s]+/i.test(repliedPhotoCaption);
-  if (repliedPhoto?.length && !isBotPhotoReply) {
+  if (repliedPhoto?.length && !repliedPhotoHasProductLink) {
     if (busyUsers.has(userId)) {
       await ctx.reply("⏳ Подожди предыдущий запрос.");
       return;
