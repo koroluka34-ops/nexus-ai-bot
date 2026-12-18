@@ -53,9 +53,9 @@ function chooseProjectKind(prompt) {
   if (/магазин|shop|store|e-?commerce|интернет[- ]?торговл/.test(s)) return "Web app (HTML, CSS, JavaScript; use React only if requested)";
   if (/сайт|website|web|лендинг|веб/.test(s)) return "Web app (HTML, CSS, JavaScript; use React only if requested)";
   if (/приложен|app\b/.test(s)) return "Android app (Kotlin, Gradle)";
+  if (/python|питон/.test(s)) return "Python application";
   // Unspecified games default to an installable Android APK.
   if (/игр|шутер|симулятор|rpg|рпг|платформер|гонк|game|gaming/.test(s)) return "Android 3D game (Kotlin, OpenGL ES 3.0, Gradle)";
-  if (/python|питон/.test(s)) return "Python application";
   return "Choose the simplest suitable free/open-source stack for the requested product";
 }
 
