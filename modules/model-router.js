@@ -2,7 +2,7 @@
 
 // Lightweight task router: both models are already used by NEXUS through Groq.
 // No additional API key or paid provider is required.
-const MODEL_GPT = "openai/gpt-oss-120b";
+const MODEL_GPT = "openai/gpt-oss-20b";
 const MODEL_QWEN = "qwen/qwen3.8-27b";
 
 function routeTask(text, preference = "auto") {
