@@ -173,6 +173,9 @@ function queueVoiceAction() { throw new Error("Доступ NEXUS к компь�
 function requestVoiceStoreInstallConfirmation() { throw new Error("Доступ NEXUS к компьютеру полностью удалён."); }
 function requestVoicePcConfirmation() { throw new Error("Доступ NEXUS к компьютеру полностью удалён."); }
 
+const { installMiniGames } = require("./modules/mini-games");
+installMiniGames(bot);
+
 const { installRoulette } = require("./modules/roulette-suite");
 const { installBitcoinSuite } = require("./modules/bitcoin-suite");
 installBitcoinSuite(bot);
