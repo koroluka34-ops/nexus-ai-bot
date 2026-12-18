@@ -24,7 +24,7 @@ const { spawn } = require("child_process");
 
 const ffmpegPath = require("ffmpeg-static");
 const { routeTask, MODEL_GPT, MODEL_QWEN } = require("./modules/model-router");
-const { handleGameStudioRequest, handleProjectFollowup, getProjectReplyContext } = require("./modules/game-studio");
+const { handleGameStudioRequest, handleProjectFollowup, getProjectReplyContext, beginCodeStudioPrompt, handlePendingCodePrompt } = require("./modules/game-studio");
 
 // ======================================================
 // CONFIG
@@ -64,17 +64,7 @@ bot.use(async (ctx, next) => {
 
 bot.command("code", async ctx => {
   const prompt = String(ctx.match || "").trim();
-  if (!prompt) {
-    return ctx.reply(
-      "🧑‍💻 NEXUS CODE STUDIO\n\n" +
-      "Напиши, что создать:\n" +
-      "/code создай игру на Python\n" +
-      "/code сделай Android-приложение заметок\n" +
-      "/code создай сайт портфолио\n" +
-      "/code напиши Telegram-бота"
-    );
-  }
-  await handleGameStudioRequest(ctx, "создай проект: " + prompt);
+  if (!prompt) return beginCodeStudioPrompt(ctx);  await handleGameStudioRequest(ctx, "создай проект: " + prompt);
 });
 
 const { installStreakSuite } = require("./modules/streak-suite");
@@ -6754,6 +6744,8 @@ bot.on("message:text", async ctx => {
   const question = ctx.message.text.trim();
 
   if (!question || question.startsWith("/")) return;
+
+  if (await handlePendingCodePrompt(ctx, question)) return;
 
   if (isGroupChat(ctx)) {
     if (!isAddressedToBot(ctx, question)) return;
