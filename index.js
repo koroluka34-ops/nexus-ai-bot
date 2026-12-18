@@ -1709,19 +1709,37 @@ function hasFutureDatedClaims(value) {
 // SEARCH SOURCES
 // ======================================================
 
+function normalizeGroupedNumbers(question) {
+  const input = String(question || "");
+  let changed = false;
+  const normalized = input.replace(
+    /(?<![\p{L}\p{N}])(\d{1,3}(?:[.\u00a0\u202f ]\d{3})+(?:,\d+)?)(?![\p{L}\p{N}])/gu,
+    raw => {
+      const parts = raw.split(",");
+      const whole = parts[0].replace(/[.\u00a0\u202f ]/g, "");
+      changed = true;
+      return parts.length > 1 ? whole + "." + parts[1] : whole;
+    }
+  );
+  return changed
+    ? normalized + "\n\n[УТОЧНЕНИЕ ЧИСЕЛ: точка или пробел между группами по три цифры — разделитель тысяч. Например, 400.000 означает 400000, а не 400. Не отбрасывай цифры после точки.]"
+    : normalized;
+}
+
 function shouldAutoSearch(question) {
   const value = String(question || "").toLocaleLowerCase("ru").trim();
   if (!value || value.length < 5) return false;
 
-  // Power outage/restoration requests are location-sensitive and must trigger live search.
-  const outageIntent = /(?:когда|во\\s+сколько|через\\s+сколько).{0,45}(?:включат|дадут|появится|восстановят|вернут).{0,60}(?:свет|электр|энерг)|(?:нет|отключили|выключили|пропал).{0,30}(?:свет|электр)|(?:свет|электр).{0,35}(?:нет|отключ|пропал|когда\\s+включ)/iu.test(value);
+  const outageIntent = /(?:когда|во\s+сколько|через\s+сколько).{0,45}(?:включат|дадут|появится|восстановят|вернут).{0,60}(?:свет|электр|энерг)|(?:нет|отключили|выключили|пропал).{0,30}(?:свет|электр)|(?:свет|электр).{0,35}(?:нет|отключ|пропал|когда\s+включ)/iu.test(value);
   if (outageIntent) return true;
 
-  // Current time in a requested timezone comes from the server clock, not web search.
   const clockIntent = /(?:сколько\s+(?:сейчас\s+)?времени|который\s+час|время\s+(?:сейчас\s+)?(?:по\s+)?(?:мск|москв|московск)|московское\s+время|время\s+в\s+москве)/iu.test(value);
   if (clockIntent) return false;
 
-  // Search when the user asks for information that changes over time.
+  const currencyConversionIntent =
+    /(?:переведи|пересчитай|конвертируй|сколько\s+(?:будет|это|получится)).{0,100}(?:рубл\w*|грн|гривн\w*|uah|rub|доллар\w*|usd|евро|eur).{0,60}(?:в|на)\s*(?:рубл\w*|грн|гривн\w*|uah|rub|доллар\w*|usd|евро|eur)|(?:рубл\w*|грн|гривн\w*|uah|rub|доллар\w*|usd|евро|eur).{0,60}(?:в|на)\s*(?:рубл\w*|грн|гривн\w*|uah|rub|доллар\w*|usd|евро|eur)/iu.test(value);
+  if (currencyConversionIntent) return true;
+
   const freshIntent = /сейчас|сегодня|сегодняшн\w*|свеж\w*|последн\w*|актуальн\w*|на\s+данный\s+момент|в\s+реальном\s+времени|на\s+этой\s+неделе|в\s+этом\s+году|новост\w*|курс\s+(?:доллара|евро|валют)|цена\s+(?:биткоина|акций|золота)|сколько\s+стоит|открыто\s+сейчас|работает\s+сейчас/iu.test(value);
   return freshIntent;
 }
@@ -2833,6 +2851,93 @@ function cleanMarkdownBold(text) {
     .replace(/__(.*?)__/gs, "$1");
 }
 
+function isProductPhotoRequest(question) {
+  const value = String(question || "").toLocaleLowerCase("ru");
+  const asksToFind = /(?:найди|найти|подбери|подобрать|покажи|посмотри|ищи|поищи|закажи|купить|куплю|где\s+(?:купить|найти)|посоветуй)/iu.test(value);
+  const product = /(?:пк|компьютер\w*|ноутбук\w*|монитор\w*|видеокарт\w*|телефон\w*|смартфон\w*|планшет\w*|телевизор\w*|наушник\w*|клавиатур\w*|мыш\w*|процессор\w*|материнск\w*|оперативн\w*|ssd|hdd|товар\w*|велосипед\w*|самокат\w*|холодильник\w*|стиральн\w*)/iu.test(value);
+  return product && (asksToFind || /(?:фото|фотограф|картинк|изображен)/iu.test(value));
+}
+
+function safeImageUrl(value, base) {
+  try {
+    const url = new URL(String(value || "").replace(/&amp;/g, "&"), base);
+    if (url.protocol !== "https:" || url.username || url.password ||
+        !url.hostname.includes(".") || /^(?:localhost|127\.|10\.|192\.168\.|169\.254\.)/i.test(url.hostname) ||
+        url.hostname.endsWith(".local") || url.hostname.endsWith(".internal")) return null;
+    return url.toString();
+  } catch { return null; }
+}
+
+async function fetchProductImageFromPage(pageUrl) {
+  const pageResponse = await fetch(pageUrl, {
+    headers: { "User-Agent": "Mozilla/5.0 (compatible; NEXUSAI/1.0; +https://nexus-ai-bot-kt4w.onrender.com)" },
+    signal: AbortSignal.timeout(9000),
+    redirect: "follow"
+  });
+  if (!pageResponse.ok || !String(pageResponse.headers.get("content-type") || "").includes("text/html")) return null;
+  const length = Number(pageResponse.headers.get("content-length") || 0);
+  if (length > 2 * 1024 * 1024) return null;
+  const html = (await pageResponse.text()).slice(0, 2 * 1024 * 1024);
+  const tags = html.match(/<meta\b[^>]*>/gi) || [];
+  let imageUrl = "";
+  for (const tag of tags) {
+    if (!/(?:property|name)\s*=\s*["'](?:og:image|og:image:url|twitter:image)["']/i.test(tag)) continue;
+    const match = tag.match(/content\s*=\s*["']([^"']+)["']/i);
+    if (match?.[1]) { imageUrl = match[1]; break; }
+  }
+  if (!imageUrl) {
+    const link = html.match(/<link\b[^>]*rel=["'][^"']*image_src[^"']*["'][^>]*href=["']([^"']+)["']/i);
+    imageUrl = link?.[1] || "";
+  }
+  const resolved = safeImageUrl(imageUrl, pageResponse.url || pageUrl);
+  if (!resolved) return null;
+
+  const imageResponse = await fetch(resolved, {
+    headers: { "User-Agent": "Mozilla/5.0 (compatible; NEXUSAI/1.0)" },
+    signal: AbortSignal.timeout(12000),
+    redirect: "follow"
+  });
+  const contentType = String(imageResponse.headers.get("content-type") || "").toLowerCase();
+  if (!imageResponse.ok || !contentType.startsWith("image/")) return null;
+  const imageLength = Number(imageResponse.headers.get("content-length") || 0);
+  if (imageLength > 10 * 1024 * 1024) return null;
+  const buffer = Buffer.from(await imageResponse.arrayBuffer());
+  if (buffer.length > 10 * 1024 * 1024 || !isImageBuffer(buffer)) return null;
+  return { buffer, contentType };
+}
+
+async function sendSearchResultPhotos(ctx, question, result) {
+  if (!isProductPhotoRequest(question)) return;
+  const candidates = [];
+  for (const item of Array.isArray(result?.annotations) ? result.annotations : []) {
+    const citation = item?.url_citation || item || {};
+    if (typeof citation.url === "string") candidates.push({
+      url: citation.url,
+      title: String(citation.title || citation.name || "Найденный товар").slice(0, 100)
+    });
+  }
+  const seen = new Set();
+  let sent = 0;
+  for (const candidate of candidates) {
+    if (sent >= 3) break;
+    const pageUrl = safeImageUrl(candidate.url);
+    if (!pageUrl || seen.has(pageUrl)) continue;
+    seen.add(pageUrl);
+    try {
+      const image = await fetchProductImageFromPage(pageUrl);
+      if (!image) continue;
+      const extension = image.contentType.includes("png") ? "png" : image.contentType.includes("webp") ? "webp" : "jpg";
+      await ctx.replyWithPhoto(
+        new InputFile(image.buffer, "nexus-product." + extension),
+        { caption: "📷 " + candidate.title + "\n" + pageUrl }
+      );
+      sent++;
+    } catch (error) {
+      console.warn("NEXUS product photo skipped:", new URL(pageUrl).hostname, String(error?.message || error).slice(0, 180));
+    }
+  }
+}
+
 async function deliverAnswer(ctx, userId, result) {
   let rawAnswer = String(result.answer || "");
   const userQuestion = String(ctx.message?.text || ctx.message?.caption || "");
@@ -2852,6 +2957,9 @@ async function deliverAnswer(ctx, userId, result) {
     ctx,
     answer + sources
   );
+
+  // Для найденных товаров прикладываем реальные фотографии из карточек магазинов.
+  await sendSearchResultPhotos(ctx, userQuestion, result);
 
   // Дополняем ответ стикером из набора владельца; реакции сообщений остаются независимыми.
   await personalStickerPack.maybeSend(ctx, userQuestion, answer);
@@ -6724,8 +6832,9 @@ bot.on("message:text", async ctx => {
   }
 
   // Resolve chat modes before any feature branch that may need them.
+  const modelQuestion = normalizeGroupedNumbers(addressedQuestion);
   const manualSearchMode = searchUsers.has(userId);
-  const automaticSearchMode = !manualSearchMode && shouldAutoSearch(addressedQuestion);
+  const automaticSearchMode = !manualSearchMode && shouldAutoSearch(modelQuestion);
   const searchMode = manualSearchMode || automaticSearchMode;
 
   // Number stream: send finite Telegram-sized chunks and continue on demand.
@@ -6832,7 +6941,7 @@ bot.on("message:text", async ctx => {
     };
     const result = await askAI(
       userId,
-      addressedQuestion,
+      modelQuestion,
       searchMode,
       askOptions
     );
