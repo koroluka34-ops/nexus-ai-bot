@@ -49,6 +49,23 @@ jobs:
           grep -qxF 'android.enableJetifier=true' gradle.properties || echo 'android.enableJetifier=true' >> gradle.properties
           grep -q '^org.gradle.jvmargs=' gradle.properties || echo 'org.gradle.jvmargs=-Xmx3g -Dfile.encoding=UTF-8' >> gradle.properties
 
+      - name: Normalize Gradle repository mode
+        working-directory: ${{ steps.locate.outputs.project_dir }}
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          for filename in ("settings.gradle", "settings.gradle.kts"):
+              path = Path(filename)
+              if path.exists():
+                  text = path.read_text()
+                  text = text.replace(
+                      "RepositoriesMode.FAIL_ON_PROJECT_REPOS",
+                      "RepositoriesMode.PREFER_SETTINGS"
+                  )
+                  path.write_text(text)
+          PY
+
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
