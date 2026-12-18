@@ -24,7 +24,7 @@ const { spawn } = require("child_process");
 
 const ffmpegPath = require("ffmpeg-static");
 const { routeTask, MODEL_GPT, MODEL_QWEN } = require("./modules/model-router");
-const { handleGameStudioRequest, handleProjectFollowup, getProjectReplyContext, beginCodeStudioPrompt, handlePendingCodePrompt } = require("./modules/game-studio");
+const { handleGameStudioRequest, handleProjectBotToken, handleProjectFollowup, getProjectReplyContext, beginCodeStudioPrompt, handlePendingCodePrompt } = require("./modules/game-studio");
 
 // ======================================================
 // CONFIG
@@ -6752,16 +6752,16 @@ bot.on("message:text", async ctx => {
 
   if (!question || question.startsWith("/")) return;
 
-  // Never accept bot credentials in chat; tell the owner to rotate and store them as Render secrets.
-  if (/\b\d{6,12}:[A-Za-z0-9_-]{25,}\b/.test(question)) {
-    await ctx.reply(
-      "🔐 Похоже, ты отправил токен Telegram-бота. Я не сохраняю и не использую секреты из переписки.\n\n" +
-      "1. Отзови этот токен через @BotFather командой /revoke.\n" +
-      "2. Создай новый токен.\n" +
-      "3. Добавь его только в Render → Environment как NEXUS_PROJECT_BOT_TOKEN.\n\n" +
-      "Не отправляй новый токен в чат или GitHub."
-    );
+  // A generated Telegram bot's token is accepted only in a private chat,
+  // verified with Telegram, then passed directly to Render as an env secret.
+  const projectTokenMatch = question.match(/\b\d{6,12}:[A-Za-z0-9_-]{25,}\b/);
+  if (projectTokenMatch) {
     await ctx.api.deleteMessage(ctx.chat.id, ctx.message.message_id).catch(() => {});
+    if (ctx.chat?.type !== "private") {
+      await ctx.reply("🔐 Не отправляй токен в группу. Открой личный чат с NEXUS и отправь его там.");
+      return;
+    }
+    await handleProjectBotToken(ctx, projectTokenMatch[0]);
     return;
   }
 
