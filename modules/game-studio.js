@@ -48,7 +48,7 @@ function chooseProjectKind(prompt) {
   if (/ios|iphone|айфон/.test(s)) return "iOS app (Swift)";
   if (/(android|андроид|apk|мобильн)/.test(s) && /(игр|game|rpg|рпг|шутер|симулятор|гонк|платформер)/.test(s)) return "Android 3D game (Kotlin, OpenGL ES 3.0, Gradle)";
   if (/android|андроид|apk|мобильн/.test(s)) return "Android app (Kotlin, Gradle)";
-  if (/(?:telegram|телеграм|тг|\\btg\\b|\\btelegram\\b)/iu.test(s) && /бот|bot/i.test(s)) return "Telegram bot (Node.js)";
+  if (/(?:telegram|телеграм|тг|\btg\b|\btelegram\b)/iu.test(s) && /бот|bot/i.test(s)) return "Telegram bot (Node.js)";
   if (/discord|дискорд/.test(s)) return "Discord bot (Node.js)";
   if (/сайт|website|web|лендинг|веб/.test(s)) return "Web app (HTML, CSS, JavaScript; use React only if requested)";
   // Unspecified games default to an installable Android APK.
@@ -788,12 +788,12 @@ function beginCodeStudioPrompt(ctx) {
   const userId = String(ctx.from?.id || "");
   awaitingCodePrompt.add(userId);
   return ctx.reply(
-    "🧑‍💻 NEXUS CODE STUDIO\\n\\n" +
-    "Напиши одним сообщением, что нужно сделать. Например:\\n" +
-    "• Создай Telegram-бота для заметок\\n" +
-    "• Сделай Android-приложение заметок\\n" +
-    "• Создай интернет-магазин с корзиной\\n" +
-    "• Сделай игру на Python\\n\\n" +
+    "🧑‍💻 NEXUS CODE STUDIO\n\n" +
+    "Напиши одним сообщением, что нужно сделать. Например:\n" +
+    "• Создай Telegram-бота для заметок\n" +
+    "• Сделай Android-приложение заметок\n" +
+    "• Создай интернет-магазин с корзиной\n" +
+    "• Сделай игру на Python\n\n" +
     "Я сначала подготовлю исходники, затем отдельно покажу, удалось ли запустить приложение."
   );
 }
@@ -819,13 +819,13 @@ function validateGeneratedProject(project, prompt) {
     const entry = ["bot.js","index.js","src/bot.js","src/index.js"].find(name => typeof files[name] === "string");
     if (!entry) throw new Error("Telegram-бот не прошёл проверку: нет основного файла bot.js или index.js.");
     const source = files[entry];
-    if (!/process\\.env\\.(?:BOT_TOKEN|TELEGRAM_BOT_TOKEN)/.test(source)) {
+    if (!/process\.env\.(?:BOT_TOKEN|TELEGRAM_BOT_TOKEN)/.test(source)) {
       throw new Error("Telegram-бот не прошёл проверку: токен должен читаться из переменной окружения BOT_TOKEN.");
     }
     if (!/(?:grammy|telegraf|node-telegram-bot-api)/i.test(JSON.stringify(pkg.dependencies || {}))) {
       throw new Error("Telegram-бот не прошёл проверку: в package.json нет Telegram-библиотеки.");
     }
-    if (!/bot\\.(?:start|launch)\\s*\\(/.test(source) && !/startPolling|runPolling/.test(source)) {
+    if (!/bot\.(?:start|launch)\\s*\\(/.test(source) && !/startPolling|runPolling/.test(source)) {
       throw new Error("Telegram-бот не прошёл проверку: не найден запуск polling.");
     }
     project.run = "Добавь BOT_TOKEN в переменные окружения и запусти npm install, затем npm start.";
@@ -834,7 +834,7 @@ function validateGeneratedProject(project, prompt) {
   }
   if (/магазин|интернет[- ]?магазин|онлайн[- ]?магазин|store|e-?commerce|shop/i.test(prompt)) {
     if (!files["index.html"]) throw new Error("Интернет-магазин не прошёл проверку: отсутствует главная страница index.html.");
-    const all = Object.values(files).join("\\n");
+    const all = Object.values(files).join("\n");
     const required = [
       [/localStorage|sessionStorage/i,"сохранение корзины"],
       [/addEventListener|onclick|onClick/i,"обработка нажатий"],
@@ -859,7 +859,7 @@ async function handleGameStudioRequest(ctx, prompt) {
   }
   if (!GH_TOKEN) {
     await ctx.reply(
-      "🛠 Я могу подготовить проект, но для сохранения исходников нужен GITHUB_TOKEN.\\n\\n" +
+      "🛠 Я могу подготовить проект, но для сохранения исходников нужен GITHUB_TOKEN.\n\n" +
       "Добавь его в Render → Environment с правами Contents: Read and write для репозитория " + REPO + ". " +
       "Не отправляй токен в Telegram и не вставляй его в код."
     );
@@ -867,19 +867,19 @@ async function handleGameStudioRequest(ctx, prompt) {
   }
   running.add(userId);
   const jobId = Date.now().toString(36) + "-" + crypto.randomBytes(3).toString("hex");
-  const status = await ctx.reply("🧠 NEXUS CODE STUDIO принял задачу.\\n\\n1/3 — проектирую архитектуру и пишу исходный код…");
+  const status = await ctx.reply("🧠 NEXUS CODE STUDIO принял задачу.\n\n1/3 — проектирую архитектуру и пишу исходный код…");
   (async () => {
     try {
       const project = validateGeneratedProject(await generateProject(prompt, jobId, async (done, total, filePath) => {
         await ctx.api.editMessageText(ctx.chat.id, status.message_id,
-          "🧠 NEXUS CODE STUDIO — создаю проект\\n\\n" +
-          "1/3 — исходный код: " + done + "/" + total + " файлов готово\\n" +
-          "📄 Сейчас готов файл: " + filePath + "\\n" +
+          "🧠 NEXUS CODE STUDIO — создаю проект\n\n" +
+          "1/3 — исходный код: " + done + "/" + total + " файлов готово\n" +
+          "📄 Сейчас готов файл: " + filePath + "\n" +
           "⏳ Следующий файл генерируется…"
         ).catch(error => console.error("NEXUS PROGRESS UPDATE:", error.message));
       }), prompt);
       await ctx.api.editMessageText(ctx.chat.id, status.message_id,
-        "🛠 " + project.title + "\\n2/3 — сохраняю " + Object.keys(project.files).length + " файлов в отдельную GitHub-ветку…");
+        "🛠 " + project.title + "\n2/3 — сохраняю " + Object.keys(project.files).length + " файлов в отдельную GitHub-ветку…");
       const isTelegramProject = /telegram bot/i.test(project.kind) || /telegram|телеграм/i.test(project.title + " " + project.summary);
       const isAndroidRequest = /^Android (?:app|game)/i.test(project.kind);
       if (!isTelegramProject && !isAndroidRequest) ensureRunnableWebProject(project);
@@ -894,18 +894,18 @@ async function handleGameStudioRequest(ctx, prompt) {
       };
       await saveLastProject(userId,projectState);
       const deploymentText = deployment.status==="deploying"
-        ? "\\n🚀 Render создал сервис и начал развёртывание." + (deployment.dashboardUrl ? "\\nПанель запуска: "+deployment.dashboardUrl : "")
-        : deployment.status==="needs_render_key" ? "\\n⚙️ Автозапуск пока не подключён: "+deployment.message
-        : deployment.status==="needs_bot_token" ? "\\n🤖 Для запуска отдельного Telegram-бота: "+deployment.message
-        : deployment.status==="android_build" ? "\\n📱 Нативный Android-проект отправлен на сборку APK. Сайт не создаётся."
-        : "\\nℹ️ "+(deployment.message||"Исходники сохранены; автоматическая публикация этого типа проекта пока не поддерживается.");
+        ? "\n🚀 Render создал сервис и начал развёртывание." + (deployment.dashboardUrl ? "\nПанель запуска: "+deployment.dashboardUrl : "")
+        : deployment.status==="needs_render_key" ? "\n⚙️ Автозапуск пока не подключён: "+deployment.message
+        : deployment.status==="needs_bot_token" ? "\n🤖 Для запуска отдельного Telegram-бота: "+deployment.message
+        : deployment.status==="android_build" ? "\n📱 Нативный Android-проект отправлен на сборку APK. Сайт не создаётся."
+        : "\nℹ️ "+(deployment.message||"Исходники сохранены; автоматическая публикация этого типа проекта пока не поддерживается.");
       const message =
-        "✅ ПРОЕКТ СОЗДАН: " + project.title + "\\n\\n" +
-        "Тип: " + project.kind + "\\n" +
-        "Файлов: " + Object.keys(project.files).length + "\\n\\n" +
-        project.summary + "\\n\\n" +
-        (project.run ? "▶ Команда запуска: " + project.run + "\\n\\n" : "") +
-        "📂 Исходники: " + saved.url + "\\n" +
+        "✅ ПРОЕКТ СОЗДАН: " + project.title + "\n\n" +
+        "Тип: " + project.kind + "\n" +
+        "Файлов: " + Object.keys(project.files).length + "\n\n" +
+        project.summary + "\n\n" +
+        (project.run ? "▶ Команда запуска: " + project.run + "\n\n" : "") +
+        "📂 Исходники: " + saved.url + "\n" +
         "🌿 Ветка: " + saved.branch + deploymentText;
       const isAndroid = /android|kotlin/i.test(project.kind);
       const actionUrl = "https://github.com/" + REPO + "/actions/workflows/nexus-android-apk.yml";
@@ -935,8 +935,8 @@ async function handleGameStudioRequest(ctx, prompt) {
     } catch (error) {
       console.error("NEXUS CODE STUDIO:", error);
       await ctx.api.editMessageText(ctx.chat.id, status.message_id,
-        "❌ Не удалось сохранить проект.\\n" + String(error.message || error).slice(0, 1500) +
-        "\\n\\nЯ не буду выдавать непроверенный код за готовую сборку.").catch(() => {});
+        "❌ Не удалось сохранить проект.\n" + String(error.message || error).slice(0, 1500) +
+        "\n\nЯ не буду выдавать непроверенный код за готовую сборку.").catch(() => {});
     } finally {
       running.delete(userId);
     }
