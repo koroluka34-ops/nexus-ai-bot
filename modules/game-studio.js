@@ -695,12 +695,25 @@ async function monitorAndroidBuild(ctx, userId, state, statusMessageId) {
     }
 
     if (run.conclusion !== "success") {
+      let failedSteps = [];
+      try {
+        const jobsData = await gh("/actions/runs/" + run.id + "/jobs?per_page=20");
+        failedSteps = (jobsData.jobs || []).flatMap(job =>
+          (job.steps || []).filter(step => step.conclusion === "failure")
+            .map(step => String(step.name || job.name || "Шаг сборки"))
+        ).slice(0, 4);
+      } catch (error) {
+        console.error("NEXUS APK FAILURE DETAILS:", error.message);
+      }
+      const reason = failedSteps.length
+        ? "\n\nПроблемный этап: " + failedSteps.join(", ")
+        : "\n\nОткрой логи сборки — там указана конкретная ошибка.";
       await ctx.api.editMessageText(ctx.chat.id, timerMessageId,
-        "❌ НЕ УДАЛОСЬ СОБРАТЬ APK: " + state.title +
-        "\n⏱ Время до завершения: " + elapsed +
-        "\n\nGitHub Actions завершил сборку с ошибкой.",
+        "❌ APK НЕ СОБРАН: " + state.title +
+        "\n⏱ Время сборки: " + elapsed + reason +
+        "\n\nЯ не буду отправлять пустой или нерабочий APK.",
         { reply_markup: { inline_keyboard: [
-          [{ text: "🛠 ОТКРЫТЬ ЛОГИ СБОРКИ", url: run.html_url || workflowUrl }],
+          [{ text: "🛠 ПОСМОТРЕТЬ ОШИБКУ СБОРКИ", url: run.html_url || workflowUrl }],
           [{ text: "📂 Исходники проекта", url: state.sourceUrl }]
         ] } }).catch(() => {});
       return;
@@ -968,14 +981,14 @@ async function handleGameStudioRequest(ctx, prompt) {
         branch:saved.branch,jobId,status:deployment.status,serviceId:deployment.serviceId||null,
         serviceName:deployment.serviceName||null,appUrl:deployment.url||null,
         dashboardUrl:deployment.dashboardUrl||null,deployId:deployment.deployId||null,
-        botUrl:null,createdAt:Date.now()
+        buildMessage:deployment.message||"",botUrl:null,createdAt:Date.now()
       };
       await saveLastProject(userId,projectState);
       const deploymentText = deployment.status==="deploying"
         ? "\n🚀 Render создал сервис и начал развёртывание." + (deployment.dashboardUrl ? "\nПанель запуска: "+deployment.dashboardUrl : "")
         : deployment.status==="needs_render_key" ? "\n⚙️ Автозапуск пока не подключён: "+deployment.message
         : deployment.status==="needs_bot_token" ? "\n🤖 Для запуска отдельного Telegram-бота: "+deployment.message
-        : deployment.status==="android_build" ? "\n📱 Нативный Android-проект отправлен на сборку APK. Сайт не создаётся."
+        : deployment.status==="android_build" ? "\n📱 " + (deployment.message || "Нативный Android-проект отправлен на сборку APK. Сайт не создаётся.")
         : "\nℹ️ "+(deployment.message||"Исходники сохранены; автоматическая публикация этого типа проекта пока не поддерживается.");
       const message =
         (isAndroid ? "🛠 ANDROID-ПРОЕКТ СОХРАНЁН — APK ЕЩЁ НЕ ГОТОВ: " : "📦 ПРОЕКТ СОХРАНЁН: ") + project.title + "\n\n" +
