@@ -203,12 +203,13 @@ async function generateProject(prompt, jobId, onProgress) {
     { role: "system", content: effectiveSystem },
     { role: "user", content: "Create the complete source project. Job ID: " + jobId + "\\nUser request:\\n" + prompt.slice(0, 3000) }
   ];
+  let activeModel = MODEL;
   async function requestGeneration(useJsonMode, retry = false) {
     const compactRules = retry
       ? "\\nCOMPACT RETRY: Previous output was truncated. Return a SMALLER complete project: maximum 8 files, concise files, no long comments, no embedded base64/assets, no huge HTML/CSS. Keep every file complete. JSON must close correctly. For websites prefer index.html, style.css, script.js, README.md. For Android include only the required compact Gradle/manifest/Kotlin/server files (maximum 9 total). For online games include minimal working server and client integration. Never use placeholders for core requested features."
       : "";
     const payload = {
-      model: MODEL,
+      model: activeModel,
       temperature: retry ? 0.1 : 0.2,
       max_tokens: retry ? 5200 : 5200,
       messages: [
@@ -247,9 +248,11 @@ async function generateProject(prompt, jobId, onProgress) {
     parsed = parseProjectJson(raw);
   } catch (firstError) {
     console.error("NEXUS GROQ JSON MODE RETRY:", firstError.message);
+    if (activeModel !== MODEL_FALLBACK) activeModel = MODEL_FALLBACK;
   }
   if (!parsed || !parsed.files || typeof parsed.files !== "object") {
-    console.warn("NEXUS GROQ: first response invalid/truncated; requesting compact complete project.");
+    if (activeModel === MODEL) activeModel = MODEL_FALLBACK;
+    console.warn("NEXUS GROQ: first response invalid/truncated; retrying compact project with " + activeModel + ".");
     raw = await requestGeneration(false, true);
     parsed = parseProjectJson(raw);
   }
@@ -438,7 +441,7 @@ async function deployGeneratedProject(project, saved, jobId) {
   if (!RENDER_API_KEY) return {status:"needs_render_key",message:"Для автозапуска нужно один раз добавить RENDER_API_KEY в Render → Environment."};
   const isTelegram = /telegram bot/i.test(project.kind) || /telegram|телеграм/i.test(project.title + " " + project.summary);
   if (isTelegram) {
-    if (!PROJECT_BOT_TOKEN) return {status:"needs_bot_token",message:"Исходники готовы. Для запуска отдельного Telegram-бота нужен его токен от @BotFather; токен NEXUS использовать нельзя."};
+    if (!PROJECT_BOT_TOKEN) return {status:"needs_bot_token",message:"Исходники готовы, но бот ещё не запущен. Создай отдельного бота через @BotFather, затем добавь его новый токен в Render → Environment как NEXUS_PROJECT_BOT_TOKEN. Не отправляй токен сообщением в Telegram. После сохранения переменной запусти создание бота ещё раз."};
     const service = await renderApi("/services", {
       method:"POST",
       body:JSON.stringify({
@@ -519,13 +522,13 @@ async function monitorRenderDeployment(ctx, userId, state, statusMessageId) {
     await saveLastProject(userId,nextState);
     const link = nextState.botUrl || nextState.appUrl;
     await ctx.api.editMessageText(ctx.chat.id,statusMessageId,
-      "✅ ПРОЕКТ ЗАПУЩЕН: " + state.title + "\\n\\n" +
-      (link ? "🌐 Рабочая ссылка: " + link + "\\n" : "") +
-      (nextState.dashboardUrl ? "⚙️ Панель Render: " + nextState.dashboardUrl + "\\n" : "") +
+      "✅ ПРОЕКТ ЗАПУЩЕН: " + state.title + "\n\n" +
+      (link ? (nextState.botUrl ? "🤖 Telegram-бот: " : "🌐 Сайт: ") + link + "\n" : "") +
+      (nextState.dashboardUrl ? "⚙️ Панель Render: " + nextState.dashboardUrl + "\n" : "") +
       "📂 Исходники: " + state.sourceUrl,
       {
         link_preview_options:{is_disabled:true},
-        reply_markup: link ? {inline_keyboard:[[{text:"🌐 ОТКРЫТЬ САЙТ",url:link}],...(nextState.sourceUrl ? [[{text:"📂 Исходники проекта",url:nextState.sourceUrl}]] : []),...(nextState.dashboardUrl ? [[{text:"⚙️ Render — управление",url:nextState.dashboardUrl}]] : [])]} : undefined
+        reply_markup: link ? {inline_keyboard:[[{text:nextState.botUrl ? "🤖 ОТКРЫТЬ БОТА" : "🌐 ОТКРЫТЬ САЙТ",url:link}],...(nextState.sourceUrl ? [[{text:"📂 Исходники проекта",url:nextState.sourceUrl}]] : []),...(nextState.dashboardUrl ? [[{text:"⚙️ Render — управление",url:nextState.dashboardUrl}]] : [])]} : undefined
       }
     ).catch(()=>{});
   } else if (["build_failed","update_failed","pre_deploy_failed","canceled"].includes(finalDeploy.status)) {
@@ -533,10 +536,10 @@ async function monitorRenderDeployment(ctx, userId, state, statusMessageId) {
     nextState.deployError = finalDeploy.status;
     await saveLastProject(userId,nextState);
     await ctx.api.editMessageText(ctx.chat.id,statusMessageId,
-      "⚠️ Render не смог запустить проект: " + state.title + "\\n" +
-      "Этап завершился со статусом: " + finalDeploy.status + "\\n" +
+      "⚠️ Render не смог запустить проект: " + state.title + "\n" +
+      "Этап завершился со статусом: " + finalDeploy.status + "\n" +
       (state.dashboardUrl ? "Открой логи: " + state.dashboardUrl : "Проверь настройки Render.") +
-      "\\nИсходники сохранены: " + state.sourceUrl,
+      "\nИсходники сохранены: " + state.sourceUrl,
       {link_preview_options:{is_disabled:true}}
     ).catch(()=>{});
   }
