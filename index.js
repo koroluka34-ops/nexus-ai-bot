@@ -1887,11 +1887,16 @@ async function askAI(userId, question, searchMode = false, options = {}) {
       );
     }
 
-    result = await callProviderWithRetry(
-      "OpenRouter",
-      () => askOpenRouter(messages),
-      2
-    );
+    try {
+      result = await callProviderWithRetry(
+        "OpenRouter",
+        () => askOpenRouter(messages),
+        2
+      );
+    } catch (fallbackError) {
+      console.error("OpenRouter fallback failed:", fallbackError?.stack || fallbackError?.message || String(fallbackError));
+      throw fallbackError;
+    }
   }
 
   if (isThreeMonthDailyEarnings) {
@@ -7001,8 +7006,6 @@ async function start() {
     for (const scope of [
       { type: "all_private_chats" },
       { type: "all_group_chats" },
-      // Explicit group scope takes precedence over all_group_chats.
-      { type: "chat", chat_id: -1004462919324 }
     ]) {
       const menuCommands = fullCommands.slice(0, 100);
       await bot.api.setMyCommands(menuCommands, { scope });
