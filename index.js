@@ -6746,6 +6746,19 @@ bot.on("message:text", async ctx => {
 
   if (!question || question.startsWith("/")) return;
 
+  // Never accept bot credentials in chat; tell the owner to rotate and store them as Render secrets.
+  if (/\\b\\d{6,12}:[A-Za-z0-9_-]{25,}\\b/.test(question)) {
+    await ctx.reply(
+      "🔐 Похоже, ты отправил токен Telegram-бота. Я не сохраняю и не использую секреты из переписки.\\n\\n" +
+      "1. Отзови этот токен через @BotFather командой /revoke.\\n" +
+      "2. Создай новый токен.\\n" +
+      "3. Добавь его только в Render → Environment как NEXUS_PROJECT_BOT_TOKEN.\\n\\n" +
+      "Не отправляй новый токен в чат или GitHub."
+    );
+    await ctx.api.deleteMessage(ctx.chat.id, ctx.message.message_id).catch(() => {});
+    return;
+  }
+
   if (await handlePendingCodePrompt(ctx, question)) return;
 
   if (isGroupChat(ctx)) {
