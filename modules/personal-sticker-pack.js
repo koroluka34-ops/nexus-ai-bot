@@ -14,13 +14,14 @@ const CUES = [
 function chooseSticker(stickers, sourceText) {
   if (!Array.isArray(stickers) || stickers.length === 0) return null;
   const cue = CUES.find(item => item.re.test(sourceText));
-  if (cue) {
+  // Even on a matching emotion, a sticker is occasional, not automatic.
+  if (cue && Math.random() < 0.18) {
     const matched = stickers.filter(sticker => cue.emoji.includes(sticker.emoji));
     const candidates = matched.length ? matched : stickers;
     return candidates[Math.floor(Math.random() * candidates.length)];
   }
-  // Чаще добавляем стикер и к обычным ответам, но не к каждому сообщению.
-  if (Math.random() > 0.35) return null;
+  // For ordinary replies, keep stickers rare.
+  if (Math.random() > 0.07) return null;
   return stickers[Math.floor(Math.random() * stickers.length)];
 }
 
@@ -48,11 +49,22 @@ function installPersonalStickerPack(bot) {
     return loading;
   }
 
+  const lastStickerAt = new Map();
   async function maybeSend(ctx, question, answer) {
     try {
+      const userId = String(ctx.from?.id || ctx.chat?.id || "");
+      const now = Date.now();
+      // At least 45 seconds between automatic stickers for the same user.
+      if (now - Number(lastStickerAt.get(userId) || 0) < 45_000) return;
       const stickers = await getStickers();
       const sticker = chooseSticker(stickers, String(question || "") + "\n" + String(answer || ""));
-      if (sticker) await ctx.api.sendSticker(ctx.chat.id, sticker.file_id);
+      if (!sticker) return;
+      await ctx.api.sendSticker(ctx.chat.id, sticker.file_id);
+      lastStickerAt.set(userId, now);
+      if (lastStickerAt.size > 2000) {
+        const first = lastStickerAt.keys().next().value;
+        if (first) lastStickerAt.delete(first);
+      }
     } catch (error) {
       console.error("NEXUS sticker send:", error.description || error.message);
     }
