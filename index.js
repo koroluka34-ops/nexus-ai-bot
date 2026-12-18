@@ -5487,7 +5487,7 @@ bot.command("kb", async ctx => {
   );
 });
 
-bot.command("start", async ctx => {bot.command("proactive_on", async ctx => {
+bot.command("proactive_on", async ctx => {
   if (ctx.chat.type !== "private") return ctx.reply("Эта настройка работает только в личном чате.");
   if (!kvConfigured()) return ctx.reply("Для автономных сообщений нужно подключить Cloudflare KV в настройках NEXUS.");
   const saved = await setProactivePreference(ctx.from.id, true, ctx.chat.id);
@@ -5512,7 +5512,7 @@ bot.command("proactive", async ctx => {
     : "Самостоятельные сообщения выключены. Включить: /proactive_on");
 });
 
-
+bot.command("start", async ctx => {
   const startMemory = await loadMemory(ctx.from.id);
   const firstStartNeedsPersonality = !startMemory.personalityChosen;
   const referralResult = await rouletteSuite.registerReferral(ctx.from.id, String(ctx.match || ""));
