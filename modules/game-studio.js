@@ -372,31 +372,44 @@ const CF_ACCOUNT = process.env.CLOUDFLARE_ACCOUNT_ID || "";
 const CF_TOKEN = process.env.CLOUDFLARE_API_TOKEN || "";
 const CF_NAMESPACE = process.env.CLOUDFLARE_KV_NAMESPACE_ID || "";
 
-function projectStateUrl(userId) {
+function projectStateUrl(userId, jobId = "") {
+  const key = jobId ? "nexus:project:" + userId + ":" + jobId : "nexus:last-project:" + userId;
   return "https://api.cloudflare.com/client/v4/accounts/" + CF_ACCOUNT +
-    "/storage/kv/namespaces/" + CF_NAMESPACE + "/values/" +
-    encodeURIComponent("nexus:last-project:" + userId);
+    "/storage/kv/namespaces/" + CF_NAMESPACE + "/values/" + encodeURIComponent(key);
 }
-async function saveLastProject(userId, state) {
-  if (!CF_ACCOUNT || !CF_TOKEN || !CF_NAMESPACE) return false;
-  try {
-    const response = await fetch(projectStateUrl(userId), {
-      method: "PUT", headers: { Authorization: "Bearer " + CF_TOKEN, "Content-Type": "application/json" },
-      body: JSON.stringify(state), signal: AbortSignal.timeout(10000)
-    });
-    return response.ok;
-  } catch (error) { console.error("NEXUS LAST PROJECT SAVE:", error.message); return false; }
-}
-async function loadLastProject(userId) {
+async function readProjectStateKey(userId, jobId = "") {
   if (!CF_ACCOUNT || !CF_TOKEN || !CF_NAMESPACE) return null;
   try {
-    const response = await fetch(projectStateUrl(userId), {
+    const response = await fetch(projectStateUrl(userId, jobId), {
       headers: { Authorization: "Bearer " + CF_TOKEN }, signal: AbortSignal.timeout(8000)
     });
     if (response.status === 404 || !response.ok) return null;
     const value = await response.json();
     return value && typeof value === "object" ? value : null;
-  } catch (error) { console.error("NEXUS LAST PROJECT LOAD:", error.message); return null; }
+  } catch (error) {
+    console.error("NEXUS PROJECT STATE LOAD:", error.message);
+    return null;
+  }
+}
+async function saveLastProject(userId, state) {
+  if (!CF_ACCOUNT || !CF_TOKEN || !CF_NAMESPACE) return false;
+  try {
+    const headers = { Authorization: "Bearer " + CF_TOKEN, "Content-Type": "application/json" };
+    const body = JSON.stringify(state);
+    const writes = [fetch(projectStateUrl(userId), { method: "PUT", headers, body, signal: AbortSignal.timeout(10000) })];
+    if (state?.jobId) writes.push(fetch(projectStateUrl(userId, state.jobId), { method: "PUT", headers, body, signal: AbortSignal.timeout(10000) }));
+    const responses = await Promise.all(writes);
+    return responses.every(response => response.ok);
+  } catch (error) {
+    console.error("NEXUS LAST PROJECT SAVE:", error.message);
+    return false;
+  }
+}
+async function loadLastProject(userId) {
+  return readProjectStateKey(userId);
+}
+async function loadProjectState(userId, jobId) {
+  return readProjectStateKey(userId, jobId);
 }
 
 const RENDER_API_KEY = process.env.RENDER_API_KEY || "";
@@ -1231,7 +1244,11 @@ async function handleProjectModification(ctx, request) {
   const text = String(request || "").trim();
   if (!userId || !text) return false;
   if (!/(?:добав(?:ь|ить)|сделай\s+чтобы|измени|поменяй|исправь|убери|удали|доработай|обнови|реализуй|добавить|make it|add |change |fix |update )/iu.test(text)) return false;
-  const state = await loadLastProject(userId);
+  const repliedText = String(ctx.message?.reply_to_message?.text || ctx.message?.reply_to_message?.caption || "");
+  const repliedProject = repliedText.match(/https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/tree\/(nexus-project-[a-z0-9-]+)\/generated-projects\/([a-z0-9]+-[a-f0-9]{6})/i);
+  const state = repliedProject
+    ? await loadProjectState(userId, repliedProject[2]) || await loadLastProject(userId)
+    : await loadLastProject(userId);
   if (!state || !state.jobId || !state.branch || !state.serviceId || !/telegram bot/i.test(String(state.kind || ""))) return false;
   if (running.has(userId)) {
     await ctx.reply("⏳ Я уже обновляю этот проект. Дождись завершения текущего изменения.");
