@@ -697,7 +697,7 @@ async function monitorAndroidBuild(ctx, userId, state, statusMessageId) {
 
 async function getProjectReplyContext(userId, repliedText = "") {
   const quoted = String(repliedText || "");
-  const urlMatch = quoted.match(/https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/tree\/([\w.-]+)\/generated-projects\/([\w./-]+)/i);
+  const urlMatch = quoted.match(/https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/tree\/(nexus-project-[a-z0-9-]+)\/generated-projects\/([a-z0-9]+-[a-f0-9]{6})/i);
   let state = null;
   try { state = await loadLastProject(String(userId || "")); } catch {}
   const sourceUrl = urlMatch
