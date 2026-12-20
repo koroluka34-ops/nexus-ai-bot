@@ -57,6 +57,12 @@ function candidate(text) {
   const s = String(text || "");
   return /(?:создай|сделай|разработай|построй|сгенерируй|смоделируй|напиши|собери|спроектируй|подключи|автоматизируй|обработай|преобразуй|смонтируй|нарисуй|сверстай|почини|разбери|проанализируй|переведи|найди|экспортируй|импортируй|create|build|make|generate|develop|design|automate|convert|render|model|program)/iu.test(s);
 }
+function feedbackKind(text) {
+  const s = String(text || "");
+  if (/(?:неправильно|ошиб(?:ся|ка)|не работает|хуже|сломал|не то|не так|переделай|исправь|ты опять|не получилось)/iu.test(s)) return "failure";
+  if (/(?:работает|получилось|отлично|идеально|спасибо|всё верно|все верно|успешно)/iu.test(s)) return "success";
+  return "";
+}
 async function askPlanner(text, existing) {
   if (!GROQ_API_KEY) return null;
   const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
@@ -144,18 +150,49 @@ function formatSkillContext(skill, fresh = false) {
   ].join("\n");
 }
 async function prepareAutonomousSkill(ctx, text) {
-  if (!candidate(text) || !configured() || !GROQ_API_KEY) return null;
+  if (!configured()) return null;
   const userId = String(ctx.from?.id || "unknown");
+  const feedback = feedbackKind(text);
+  if (feedback) {
+    try {
+      const previous = await read(REGISTRY_KEY) || { skills: {}, lastSkillByUser: {} };
+      previous.skills = previous.skills || {};
+      previous.lastSkillByUser = previous.lastSkillByUser || {};
+      const lastId = previous.lastSkillByUser[userId];
+      const lastSkill = lastId && previous.skills[lastId];
+      if (lastSkill) {
+        lastSkill.uses = Number(lastSkill.uses || 0);
+        if (feedback === "success") lastSkill.successCount = Number(lastSkill.successCount || 0) + 1;
+        else lastSkill.failureCount = Number(lastSkill.failureCount || 0) + 1;
+        lastSkill.lessons = Array.isArray(lastSkill.lessons) ? lastSkill.lessons : [];
+        lastSkill.lessons.push({
+          at: Date.now(),
+          userId,
+          success: feedback === "success",
+          lesson: clean(text, 700)
+        });
+        lastSkill.lessons = lastSkill.lessons.slice(-MAX_LESSONS);
+        lastSkill.updatedAt = Date.now();
+        await write(REGISTRY_KEY, previous);
+      }
+    } catch (error) {
+      console.error("NEXUS SKILL FEEDBACK CAPTURE:", error.message);
+    }
+    return null;
+  }
+  if (!candidate(text) || !GROQ_API_KEY) return null;
   const lockKey = userId + ":" + normalize(text).slice(0, 100);
   if (locks.has(lockKey)) return null;
   locks.add(lockKey);
   try {
     const registry = await read(REGISTRY_KEY) || { version: 1, skills: {}, events: [] };
     registry.skills = registry.skills && typeof registry.skills === "object" ? registry.skills : {};
+    registry.lastSkillByUser = registry.lastSkillByUser && typeof registry.lastSkillByUser === "object" ? registry.lastSkillByUser : {};
     registry.events = Array.isArray(registry.events) ? registry.events : [];
     const match = findSkill(registry, text);
     if (match) {
       match.uses = Number(match.uses || 0) + 1;
+      registry.lastSkillByUser[userId] = match.id;
       match.updatedAt = Date.now();
       registry.events.push({ at: Date.now(), userId, skillId: match.id, event: "reused" });
       registry.events = registry.events.slice(-500);
@@ -171,6 +208,7 @@ async function prepareAutonomousSkill(ctx, text) {
       const found = registry.skills[String(plan.skill_id || "")];
       if (!found) return null;
       found.uses = Number(found.uses || 0) + 1;
+      registry.lastSkillByUser[userId] = found.id;
       found.updatedAt = Date.now();
       await write(REGISTRY_KEY, registry);
       return { context: formatSkillContext(found, false), skillId: found.id, reused: true };
@@ -178,6 +216,7 @@ async function prepareAutonomousSkill(ctx, text) {
     const skill = sanitizePlan(plan, userId);
     if (!skill.procedure || skill.procedure.length < 80) return null;
     registry.skills[skill.id] = skill;
+    registry.lastSkillByUser[userId] = skill.id;
     const ids = Object.keys(registry.skills);
     if (ids.length > MAX_SKILLS) {
       ids.sort((a, b) => Number(registry.skills[a].updatedAt || 0) - Number(registry.skills[b].updatedAt || 0));
@@ -223,7 +262,7 @@ async function recordSkillFeedback(userId, skillId, success, feedback) {
   }
 }
 function installAutonomousSkillForge(bot) {
-  bot.command("skills", async ctx => {
+  bot.command("learnedskills", async ctx => {
     try {
       const registry = await read(REGISTRY_KEY) || { skills: {} };
       const skills = Object.values(registry.skills || {});
