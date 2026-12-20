@@ -1158,7 +1158,7 @@ function allCommandsText() {
 ━━━━━━━━━━━━━━━━━━
 💬 <b>ОБЩЕНИЕ И ИИ</b>
 <code>/start</code> — начать работу и открыть меню.
-<code>/menu</code> — показать кнопки разделов.
+<code>/menu</code> — показать кнопки разделов.\n<code>/web</code> — открыть NEXUS AI в браузере с общей историей.
 <code>/commands</code> — это подробное руководство.
 <code>/reset</code> — очистить контекст текущего диалога (память не удаляется).
 <code>/personality</code> — выбрать характер общения.
@@ -7254,6 +7254,7 @@ async function start() {
   const commonCommands = [
     { command: "start", description: "Запустить бота и открыть приветствие" },
     { command: "code", description: "Создать игру, приложение, сайт или бота" },
+    { command: "web", description: "Открыть NEXUS AI в браузере" },
     { command: "proactive", description: "Статус самостоятельных сообщений NEXUS" },
     { command: "proactive_on", description: "Разрешить NEXUS первым начинать диалог" },
     { command: "proactive_off", description: "Запретить NEXUS первым писать" },
@@ -7445,7 +7446,7 @@ async function start() {
             nexusWebSessions.set(token, { userId: record.userId, name: record.name, expiresAt: Date.now() + 30 * 24 * 60 * 60 * 1000 });
             return sendJson(200, { token, user: { name: record.name } });
           }
-          const token = String((req.headers.authorization || "").replace(/^Bearer\\s+/i, ""));
+          const token = String((req.headers.authorization || "").replace(/^Bearer\s+/i, ""));
           const session = nexusWebSessions.get(token);
           if (!session || session.expiresAt <= Date.now()) {
             nexusWebSessions.delete(token);
