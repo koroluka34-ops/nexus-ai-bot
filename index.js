@@ -7123,9 +7123,10 @@ bot.on("message:text", async ctx => {
   }
 
   const thinkingFrames = searchMode
-    ? ["🌐 Ищу информацию...", "🌐 Ищу информацию.", "🌐 Ищу информацию.."]
-    : ["🤔 Думаю...", "🤔 Думаю.", "🤔 Думаю.."];
-  // Show an animated-looking first frame immediately; do not delay the actual answer.
+    ? ["🌐 Ищу информацию...", "🌐 Ищу информацию.", "🌐 Ищу информацию..", "🌐 Ищу информацию"]
+    : ["🤔 Думаю...", "🤔 Думаю.", "🤔 Думаю..", "🤔 Думаю"];
+  // Keep the visible status long enough to show several animation frames, even for fast answers.
+  const thinkingStartedAt = Date.now();
   const status = await ctx.reply(thinkingFrames[0]);
 
   // Telegram's native typing indicator must start immediately (not after the first 4s pulse).
@@ -7138,7 +7139,7 @@ bot.on("message:text", async ctx => {
     thinkingFrame = (thinkingFrame + 1) % thinkingFrames.length;
     ctx.api.editMessageText(ctx.chat.id, status.message_id, thinkingFrames[thinkingFrame])
       .catch(() => {});
-  }, 500);
+  }, 700);
 
   try {
     const planningStartedAt = Date.now();
@@ -7190,6 +7191,12 @@ bot.on("message:text", async ctx => {
       effectiveSearchMode,
       askOptions
     );
+
+    // Minimum 2.4s display so users can actually see the thinking animation.
+    const remainingThinkingMs = 2400 - (Date.now() - thinkingStartedAt);
+    if (remainingThinkingMs > 0) {
+      await new Promise(resolve => setTimeout(resolve, remainingThinkingMs));
+    }
 
     await ctx.api.deleteMessage(
       ctx.chat.id,
