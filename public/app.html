@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#111318"><title>NEXUS AI</title>
+<meta name="theme-color" content="#111318"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="NEXUS AI"><link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/assets/app-icon.svg"><title>NEXUS AI</title>
 <style>
 :root{color-scheme:dark;font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#111318;color:#ececf1}
 *{box-sizing:border-box}body{margin:0;height:100dvh;overflow:hidden;background:#111318}
@@ -16,7 +16,7 @@ button,textarea{font:inherit}button{cursor:pointer}
 .side-bottom{margin-top:auto;border-top:1px solid #ffffff13;padding-top:12px;color:#8f929c;font-size:12px;line-height:1.6;padding-left:8px}
 .main{min-width:0;flex:1;display:flex;flex-direction:column;height:100dvh}
 .topbar{height:62px;flex:0 0 62px;border-bottom:1px solid #ffffff12;display:flex;align-items:center;justify-content:space-between;padding:0 24px}
-.top-title{font-weight:650;font-size:15px}.user{font-size:12px;color:#b8bac4;background:#22252d;border:1px solid #ffffff14;border-radius:20px;padding:8px 12px}
+.top-title{font-weight:650;font-size:15px}.user{font-size:12px;color:#b8bac4;background:#22252d;border:1px solid #ffffff14;border-radius:20px;padding:8px 12px}.install{display:none;border:1px solid #ffffff25;background:#272b35;color:#ececf1;border-radius:18px;padding:8px 11px;font-size:12px;margin-right:8px}
 .mobile-brand{display:none}
 .messages{flex:1;overflow:auto;padding:30px 20px 22px;scroll-behavior:smooth}
 .thread{width:min(790px,100%);margin:0 auto;display:flex;flex-direction:column;gap:23px}
@@ -42,7 +42,7 @@ textarea::placeholder{color:#858894}.composer-bottom{display:flex;align-items:ce
 <div class="layout" id="layout">
 <aside class="sidebar"><div class="brand"><div class="logo">N</div>NEXUS AI</div><button class="new" id="newChat">＋ Новый диалог</button><div class="side-caption">Общее пространство</div><button class="side-link" id="historyLink">◷ История диалога</button><div class="side-bottom">NEXUS AI CORE<br>Одна история для Telegram и Web<br><span id="expiry"></span></div></aside>
 <main class="main">
-<header class="topbar"><div class="mobile-brand">NEXUS AI</div><div class="top-title">NEXUS AI · Личный помощник</div><div class="user" id="userName">Аккаунт</div></header>
+<header class="topbar"><div class="mobile-brand">NEXUS AI</div><div class="top-title">NEXUS AI · Личный помощник</div><div style="display:flex;align-items:center"><button class="install" id="installApp">Установить</button><div class="user" id="userName">Аккаунт</div></div></header>
 <section class="messages" id="messages"><div class="thread" id="thread"><div class="welcome"><h1>Чем займёмся?</h1><p>Я NEXUS. Напиши вопрос — продолжим наш общий диалог.</p></div></div></section>
 <div class="composer-wrap"><div class="composer"><textarea id="prompt" rows="1" placeholder="Напиши сообщение NEXUS…"></textarea><div class="composer-bottom"><span class="hint">Enter — отправить · Shift + Enter — новая строка</span><button class="send" id="send" disabled>↑</button></div></div><div class="notice">NEXUS может ошибаться. Важные факты и решения проверяй по надёжным источникам.</div></div>
 </main></div>
@@ -50,7 +50,7 @@ textarea::placeholder{color:#858894}.composer-bottom{display:flex;align-items:ce
 (function(){
 const $=id=>document.getElementById(id);
 const layout=$("layout"),login=$("login"),thread=$("thread"),messages=$("messages"),prompt=$("prompt"),send=$("send");
-let token=localStorage.getItem("nexus_web_token")||"",busy=false;
+let token=localStorage.getItem("nexus_web_token")||"",busy=false,deferredInstall=null;\nif("serviceWorker" in navigator){navigator.serviceWorker.register("/sw.js").catch(()=>{});}\nwindow.addEventListener("beforeinstallprompt",e=>{e.preventDefault();deferredInstall=e;$("installApp").style.display="block";});\n$("installApp").addEventListener("click",async()=>{if(!deferredInstall){alert("В меню браузера выбери «Установить приложение» или «Добавить на главный экран».");return;}deferredInstall.prompt();await deferredInstall.userChoice;deferredInstall=null;$("installApp").style.display="none";});
 function showLogin(text){layout.style.display="none";login.style.display="flex";$("loginText").textContent=text||"Для входа отправь боту NEXUS AI команду /web в Telegram и открой персональную ссылку."}
 function addMessage(role,text,annotations){
  const welcome=thread.querySelector(".welcome");if(welcome)welcome.remove();
