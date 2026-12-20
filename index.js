@@ -82,7 +82,7 @@ bot.command("web", async ctx => {
   for (const [key, value] of nexusWebSessions) if (value.expiresAt <= now) nexusWebSessions.delete(key);
   const ticket = crypto.randomBytes(24).toString("hex");
   nexusWebTickets.set(ticket, { userId: String(ctx.from.id), name: String(ctx.from.first_name || "Пользователь").slice(0, 80), expiresAt: now + 5 * 60 * 1000 });
-  const base = String(process.env.RENDER_EXTERNAL_URL || "https://nexus-ai-bot-kt4w.onrender.com").replace(/\\/$/, "");
+  const base = String(process.env.RENDER_EXTERNAL_URL || "https://nexus-ai-bot-kt4w.onrender.com");
   await ctx.reply("🌐 Твоя личная ссылка на NEXUS AI Web. Она одноразовая и действует 5 минут. После входа можно общаться с NEXUS в браузере; история будет общей с Telegram.", { reply_markup: new InlineKeyboard().url("Открыть NEXUS AI Web", base + "/app?ticket=" + ticket) });
 });
 
