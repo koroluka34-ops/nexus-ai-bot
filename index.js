@@ -1832,6 +1832,38 @@ async function callProviderWithRetry(providerName, operation, maxAttempts = 2) {
   throw lastError || new Error(providerName + " не ответил.");
 }
 
+function shouldVerifyNexusAnswer(question) {
+  const value = String(question || "").toLocaleLowerCase("ru");
+  return /(?:посчитай|рассчитай|вычисли|сколько\\s+(?:будет|получится|останется|заработаю)|процент\\w*|совместим\\w*|характеристик\\w*|ошибк\\w*|код\\b|скрипт\\w*|роблокс\\w*|roblox|майнкрафт|minecraft|unity|андроид|android|windows|виндовс|драйвер\\w*|процессор\\w*|видеокарт\\w*|оперативн\\w*\\s+памят|лекарств\\w*|дозиров\\w*|симптом\\w*|закон\\w*|штраф\\w*|налог\\w*|договор\\w*|проверь|перепроверь|точно\\s+ли|не\\s+ошибся)/iu.test(value);
+}
+
+async function independentlyVerifyNexusAnswer(question, answer) {
+  if (!OPENROUTER_API_KEY || !String(answer || "").trim()) return { answer, verdict: "skipped" };
+  const review = await askOpenRouter([
+    {
+      role: "system",
+      content: "Ты независимый проверяющий ответов NEXUS AI. У тебя нет доступа к интернету и внешним базам. Проверяй только арифметику, внутреннюю логику, технические противоречия и очевидные ошибки. Не выдумывай факты и не исправляй верный ответ ради изменений. Если явной ошибки нет, верни строго JSON: {\\"verdict\\":\\"ok\\",\\"answer\\":\\"\\"}. Если нашёл конкретную существенную ошибку, верни {\\"verdict\\":\\"corrected\\",\\"answer\\":\\"полный исправленный ответ\\\"}. Если без актуальных источников проверить нельзя, верни {\\"verdict\\":\\"uncertain\\",\\"answer\\":\\"ответ с короткой честной оговоркой\\\"}. Сохраняй язык и стиль исходного ответа. Не добавляй вступлений, Markdown-блоков или комментариев вне JSON."
+    },
+    {
+      role: "user",
+      content: "ВОПРОС ПОЛЬЗОВАТЕЛЯ:\\n" + String(question || "").slice(0, 2500) + "\\n\\nОТВЕТ NEXUS ДЛЯ ПРОВЕРКИ:\\n" + String(answer || "").slice(0, 6500)
+    }
+  ]);
+  const raw = String(review.answer || "").trim().replace(/^\`\`\`(?:json)?/i, "").replace(/\`\`\`$/, "").trim();
+  const match = raw.match(/\\{[\\s\\S]*\\}/);
+  if (!match) return { answer, verdict: "invalid" };
+  const parsed = JSON.parse(match[0]);
+  if (parsed.verdict === "corrected" && typeof parsed.answer === "string" &&
+      parsed.answer.trim().length >= 20 && parsed.answer.trim().length <= 9000) {
+    return { answer: parsed.answer.trim(), verdict: "corrected" };
+  }
+  if (parsed.verdict === "uncertain" && typeof parsed.answer === "string" &&
+      parsed.answer.trim().length >= 20 && parsed.answer.trim().length <= 9000) {
+    return { answer: parsed.answer.trim(), verdict: "uncertain" };
+  }
+  return { answer, verdict: "ok" };
+}
+
 async function askAI(userId, question, searchMode = false, options = {}) {
   const effectiveSearchMode = searchMode || (
     /(?:minecraft|майнкрафт|roblox|роблокс|android|андроид|windows|виндовс|unity)/iu.test(String(question || "")) &&
@@ -1967,6 +1999,23 @@ async function askAI(userId, question, searchMode = false, options = {}) {
 
   if (isThreeMonthDailyEarnings) {
     result.answer = "Если зарабатывать каждый день по 2–3 тысячи грн, то за 90 дней (примерно 3 месяца) получится 180 000–270 000 грн.";
+  }
+
+  // Independently review calculations and technical/high-impact answers before saving history.
+  if (!effectiveSearchMode && shouldVerifyNexusAnswer(question)) {
+    try {
+      const checked = await independentlyVerifyNexusAnswer(question, result.answer);
+      if (checked.verdict === "corrected") {
+        console.log("NEXUS ANSWER CHECK: material correction applied");
+        result.answer = checked.answer;
+      } else if (checked.verdict === "uncertain") {
+        console.log("NEXUS ANSWER CHECK: uncertainty surfaced");
+        result.answer = checked.answer;
+      }
+    } catch (error) {
+      // A failed reviewer must never block the main answer.
+      console.error("NEXUS ANSWER CHECK:", error.message);
+    }
   }
 
   // Autonomous feedback learning: detect a clear correction in ordinary conversation.
