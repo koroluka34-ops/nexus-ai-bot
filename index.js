@@ -7519,11 +7519,11 @@ async function start() {
       return;
     }
 
-    if (req.method === "POST" && ["/api/web/guest", "/api/web/exchange", "/api/web/history", "/api/web/chat", "/api/web/reset", "/api/web/chats", "/api/web/chat/create", "/api/web/chat/delete", "/api/web/chat/rename", "/api/web/image"].includes(req.url)) {
+    if (req.method === "POST" && ["/api/web/guest", "/api/web/exchange", "/api/web/history", "/api/web/chat", "/api/web/reset", "/api/web/chats", "/api/web/chat/create", "/api/web/chat/delete", "/api/web/chat/rename", "/api/web/image", "/api/web/media"].includes(req.url)) {
       let body = "";
       req.on("data", chunk => {
         body += chunk;
-        if (body.length > 24000) { res.writeHead(413); res.end(JSON.stringify({ error: "Запрос слишком большой" })); req.destroy(); }
+        if (body.length > (req.url === "/api/web/media" ? 17 * 1024 * 1024 : 24000)) { res.writeHead(413); res.end(JSON.stringify({ error: "Файл слишком большой для отправки." })); req.destroy(); }
       });
       req.on("end", async () => {
         const sendJson = (status, payload) => {
@@ -7555,6 +7555,41 @@ async function start() {
           const session = verifyNexusWebToken(token);
           if (!session) {
             return sendJson(401, { error: "Сессия истекла. Получи новую ссылку командой /web в Telegram." });
+          }
+          if (req.url === "/api/web/media") {
+            const mime = String(input.mime || "").toLowerCase().slice(0, 100);
+            const name = String(input.name || "upload").slice(0, 160);
+            const prompt = String(input.prompt || "").trim().slice(0, 3000);
+            const base64 = String(input.data || "");
+            if (!/^image\/(jpeg|png|webp|gif)|^video\/(mp4|webm|quicktime|3gpp)$/i.test(mime)) return sendJson(415, { error: "Поддерживаются изображения и видео MP4, MOV, WebM." });
+            if (!base64 || base64.length > 16 * 1024 * 1024) return sendJson(413, { error: "Файл пустой или слишком большой (максимум около 12 МБ)." });
+            if (nexusWebBusyUsers.has(session.userId)) return sendJson(409, { error: "Дождись завершения предыдущего запроса." });
+            nexusWebBusyUsers.add(session.userId);
+            let inputPath = null, sheetPath = null;
+            try {
+              const buffer = Buffer.from(base64, "base64");
+              if (!buffer.length || buffer.length > 12 * 1024 * 1024) return sendJson(413, { error: "Файл превышает лимит 12 МБ." });
+              let imageBuffer = buffer;
+              let imageMime = mime;
+              let analysisPrompt = prompt || ("Пользователь прикрепил файл: " + name + ". " + (mime.startsWith("video/") ? "Проанализируй видео и расскажи, что происходит." : "Кратко опиши изображение."));
+              if (mime.startsWith("video/")) {
+                const ext = mime.includes("webm") ? "webm" : mime.includes("3gpp") ? "3gp" : mime.includes("quicktime") ? "mov" : "mp4";
+                inputPath = await mediaTempPath(ext);
+                sheetPath = await mediaTempPath("jpg");
+                await fs.writeFile(inputPath, buffer);
+                await runFfmpeg(["-y", "-i", inputPath, "-vf", "fps=1/3,scale=480:480:force_original_aspect_ratio=decrease,pad=480:480:(ow-iw)/2:(oh-ih)/2:color=black,tile=2x2:nb_frames=4:padding=8:margin=8", "-frames:v", "1", "-q:v", "4", sheetPath]);
+                imageBuffer = await fs.readFile(sheetPath);
+                if (!imageBuffer.length) throw new Error("Не удалось извлечь кадры из видео.");
+                imageMime = "image/jpeg";
+                analysisPrompt = "Проанализируй видео по кадрам из разных моментов. Не утверждай, что слышал звук или речь. " + analysisPrompt;
+              }
+              const answer = await analyzeImageWithGroq(session.userId, analysisPrompt, imageBuffer, imageMime);
+              return sendJson(200, { answer, name });
+            } finally {
+              if (inputPath) await fs.unlink(inputPath).catch(() => {});
+              if (sheetPath) await fs.unlink(sheetPath).catch(() => {});
+              nexusWebBusyUsers.delete(session.userId);
+            }
           }
           if (req.url === "/api/web/image") {
             const imagePrompt = String(input.prompt || "").trim().slice(0, 3000);
