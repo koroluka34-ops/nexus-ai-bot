@@ -1,6 +1,7 @@
 "use strict";
 
 const { InputFile } = require("grammy");
+const crypto = require("node:crypto");
 
 const MESHY_KEY = process.env.MESHY_API_KEY || "";
 const GROQ_KEY = process.env.GROQ_API_KEY || "";
@@ -257,7 +258,16 @@ async function recordOutcome(userId, status, details) {
 }
 async function learnFromFailure(userId, error) {
   const message = clean(error?.message || error, 1000);
-  let lesson = "При ошибке генерации не объявлять модель готовой; сохранить причину и проверить конфигурацию провайдера.";
+  const statusMatch = message.match(/Meshy (?:status )?HTTP (401|402|403|429)/i);
+  const providerStatus = statusMatch ? Number(statusMatch[1]) : 0;
+  const knownLessons = {
+    401: "Meshy отклонил ключ авторизации. Не повторять запрос с тем же ключом; сначала владелец должен заменить MESHY_API_KEY.",
+    402: "Meshy вернул Payment Required: проверить план, доступ к API и баланс кредитов до новой генерации.",
+    403: "Meshy заблокировал входной prompt модерацией: изменить описание и убрать запрещённое содержимое.",
+    429: "Meshy ограничил частоту: соблюдать Retry-After и увеличивать паузу между запросами."
+  };
+  let lesson = knownLessons[providerStatus] || "При ошибке генерации не объявлять модель готовой; сохранить причину и проверить конфигурацию провайдера.";
+  let verified = Boolean(knownLessons[providerStatus]);
   if (GROQ_KEY) {
     try {
       const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
@@ -279,7 +289,7 @@ async function learnFromFailure(userId, error) {
       if (response.ok) {
         const raw = data.choices?.[0]?.message?.content || "{}";
         const parsed = JSON.parse(raw);
-        if (parsed.lesson) lesson = clean(parsed.lesson, 500);
+        if (parsed.lesson && !verified) lesson = clean(parsed.lesson, 500);
       }
     } catch (analysisError) {
       console.warn("NEXUS SELF-REVIEW:", analysisError.message);
@@ -296,7 +306,9 @@ async function learnFromFailure(userId, error) {
       skill: "roblox_3d_weapon",
       error: message,
       lesson,
-      verified: false
+      verified,
+      providerStatus,
+      keyFingerprint: providerStatus === 401 && MESHY_KEY ? crypto.createHash("sha256").update(MESHY_KEY).digest("hex").slice(0, 16) : ""
     });
     data.lessons = data.lessons.slice(-100);
     await writeKv(key, data);
@@ -306,6 +318,19 @@ async function learnFromFailure(userId, error) {
 }
 async function createMeshyModel(prompt, onProgress) {
   if (!MESHY_KEY) throw new Error("Не подключён 3D-провайдер: добавь MESHY_API_KEY в Render → Environment. Без ключа NEXUS не будет выдавать примитивы за реалистичную 3D-модель.");
+  if (kvConfigured()) {
+    try {
+      const history = await readKv("nexus:skill-studio:lessons:v1");
+      const fingerprint = crypto.createHash("sha256").update(MESHY_KEY).digest("hex").slice(0, 16);
+      const lastAuthFailure = (history?.lessons || []).slice().reverse().find(item => item.verified && item.providerStatus === 401);
+      if (lastAuthFailure && lastAuthFailure.keyFingerprint === fingerprint) {
+        throw new Error("Ранее Meshy отклонил этот же ключ (HTTP 401). NEXUS запомнил ошибку и не будет повторять заведомо неудачный запрос. Замени MESHY_API_KEY в Render → Environment, затем повтори задачу.");
+      }
+    } catch (error) {
+      if (/ранее Meshy отклонил/i.test(String(error.message || ""))) throw error;
+      console.warn("NEXUS SKILL LESSON LOAD:", error.message);
+    }
+  }
   const response = await fetch(MESHY_BASE + "/text-to-3d", {
     method: "POST",
     headers: { Authorization: "Bearer " + MESHY_KEY, "Content-Type": "application/json" },
