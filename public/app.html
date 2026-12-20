@@ -177,6 +177,11 @@ textarea::placeholder{color:#9b9b9b}
 const $=id=>document.getElementById(id),layout=$("layout"),thread=$("thread"),messages=$("messages"),prompt=$("prompt"),send=$("send");
 let token=localStorage.getItem("nexus_web_token")||"",busy=false,chatId="main",chats=[],attachedText="";
 if("serviceWorker"in navigator)navigator.serviceWorker.register("/sw.js").catch(()=>{});
+let deferredInstall=null;
+window.addEventListener("beforeinstallprompt",e=>{e.preventDefault();deferredInstall=e;const b=$("installApp");if(b)b.style.display="block"});
+$("installApp")?.addEventListener("click",async()=>{if(deferredInstall){try{await deferredInstall.prompt();const choice=await deferredInstall.userChoice;if(choice?.outcome==="accepted")$("installApp").textContent="Установлено"}catch(e){toast("Открой меню браузера и выбери «Установить приложение»")}finally{deferredInstall=null}}else toast("Открой меню браузера ⋮ и выбери «Установить приложение» или «На главный экран»")});
+window.addEventListener("appinstalled",()=>{if($("installApp"))$("installApp").textContent="Установлено"});
+
 async function api(path,data={}){const r=await fetch(path,{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+token},body:JSON.stringify(data)});const j=await r.json().catch(()=>({error:"Сервер вернул неверный ответ"}));if(!r.ok)throw Error(j.error||"Ошибка сервера");return j}
 function toast(text){let t=$("nexusToast");if(!t){t=document.createElement("div");t.id="nexusToast";t.className="nexus-toast";document.body.append(t)}t.textContent=text;t.classList.add("show");clearTimeout(t._timer);t._timer=setTimeout(()=>t.classList.remove("show"),1800)}
 async function copyText(text){try{if(navigator.clipboard&&window.isSecureContext){await navigator.clipboard.writeText(text)}else{const el=document.createElement("textarea");el.value=text;el.style.position="fixed";el.style.opacity="0";document.body.append(el);el.focus();el.select();if(!document.execCommand("copy"))throw Error("copy failed");el.remove()}toast("Скопировано")}catch(e){toast("Не удалось скопировать: разреши доступ к буферу обмена")}}
@@ -369,82 +374,7 @@ textarea::placeholder{color:#9b9b9b}
 <section class="messages" id="messages"><div class="thread" id="thread"><div class="welcome"><h1>NEXUS AI — твой ИИ-помощник</h1><p>Задавай вопросы, решай задачи и создавай проекты прямо в браузере.</p></div></div></section>
 <div class="composer-wrap"><div class="composer"><textarea id="prompt" rows="1" placeholder="Напиши сообщение NEXUS…"></textarea><div class="composer-bottom"><span class="hint">Enter — отправить · Shift + Enter — новая строка</span><button class="send" id="send" disabled>↑</button></div></div><div class="notice">NEXUS может ошибаться. Важные факты и решения проверяй по надёжным источникам.</div></div>
 </main></div>
-<script>
-(function(){
-const $=id=>document.getElementById(id);
-const layout=$("layout"),login=$("login"),thread=$("thread"),messages=$("messages"),prompt=$("prompt"),send=$("send");
-let token=localStorage.getItem("nexus_web_token")||"",busy=false,deferredInstall=null;
-if("serviceWorker" in navigator){navigator.serviceWorker.register("/sw.js").catch(()=>{});}
-window.addEventListener("beforeinstallprompt",e=>{e.preventDefault();deferredInstall=e;$("installApp").style.display="block";});
-function showInstallHelp(){
- const existing=document.getElementById("installHelp");if(existing)existing.remove();
- const wrap=document.createElement("div");wrap.id="installHelp";wrap.className="install-help";
- const card=document.createElement("div");card.className="install-help-card";
- const isIOS=/iphone|ipad|ipod/i.test(navigator.userAgent);
- const isAndroid=/android/i.test(navigator.userAgent);
- const steps=isIOS?"1. Нажми кнопку «Поделиться» в Safari.\\n2. Выбери «На экран Домой».\\n3. Нажми «Добавить».":isAndroid?"1. Открой меню браузера ⋮ в правом верхнем углу.\\n2. Выбери «Установить приложение» или «Добавить на главный экран».\\n3. Подтверди установку.":"Открой меню браузера и выбери «Установить приложение» или «Создать ярлык».";
- const h=document.createElement("h2");h.textContent="Установить NEXUS AI";
- const p=document.createElement("p");p.style.whiteSpace="pre-line";p.textContent=steps;
- const b=document.createElement("button");b.textContent="Понятно";b.onclick=()=>wrap.remove();
- card.append(h,p,b);wrap.append(card);wrap.addEventListener("click",e=>{if(e.target===wrap)wrap.remove()});document.body.append(wrap);
-}
-$("installApp").addEventListener("click",async()=>{
- if(deferredInstall){try{await deferredInstall.prompt();const choice=await deferredInstall.userChoice;if(choice?.outcome==="accepted")$("installApp").textContent="Установлено";}catch(e){showInstallHelp()}finally{deferredInstall=null;}return;}
- if(window.matchMedia("(display-mode: standalone)").matches||window.navigator.standalone){$("installApp").textContent="Уже установлено";return;}
- showInstallHelp();
-});
-window.addEventListener("appinstalled",()=>{$("installApp").textContent="Установлено";deferredInstall=null;});
-function showLogin(text){layout.style.display="none";login.style.display="flex";$("loginText").textContent=text||"Для входа отправь боту NEXUS AI команду /web в Telegram и открой персональную ссылку."}
-function addMessage(role,text,annotations){
- const welcome=thread.querySelector(".welcome");if(welcome)welcome.remove();
- const row=document.createElement("div");row.className="msg "+role;
- const avatar=document.createElement("div");avatar.className="avatar";avatar.textContent=role==="assistant"?"N":"Я";
- const body=document.createElement("div");body.className="content";
- const paragraph=document.createElement("p");paragraph.textContent=text;body.appendChild(paragraph);
- if(Array.isArray(annotations)&&annotations.length){const sources=document.createElement("div");sources.className="sources";sources.textContent="Источники";annotations.forEach(item=>{if(!item||!/^https?:\/\//i.test(item.url||""))return;const a=document.createElement("a");a.href=item.url;a.target="_blank";a.rel="noopener noreferrer";a.textContent=item.title||item.url;sources.appendChild(a)});body.appendChild(sources)}
- row.append(avatar,body);thread.appendChild(row);messages.scrollTop=messages.scrollHeight;return row;
-}
-async function api(path,data){
- const r=await fetch(path,{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+token},body:JSON.stringify(data||{})});
- const payload=await r.json().catch(()=>({error:"Ошибка ответа сервера"}));
- if(!r.ok)throw new Error(payload.error||"Ошибка сервера");return payload;
-}
-async function loadHistory(){
- try{const result=await api("/api/web/history",{});$("userName").textContent=result.user?.name||"NEXUS";thread.innerHTML="";
- if(!result.messages.length){thread.innerHTML='<div class="welcome"><h1>Чем займёмся?</h1><p>Я NEXUS AI. Задавай вопросы, решай задачи и создавай проекты.</p></div>'}
- result.messages.forEach(m=>addMessage(m.role==="assistant"?"assistant":"user",m.content));}
- catch(e){if(/сессия истекла/i.test(e.message)){localStorage.removeItem("nexus_web_token");token="";showLogin(e.message)}else addMessage("assistant",e.message)}
-}
-async function sendMessage(){
- const text=prompt.value.trim();if(!text||busy)return;
- busy=true;send.disabled=true;prompt.value="";prompt.style.height="auto";addMessage("user",text);
- const waiting=addMessage("assistant","🤔 Думаю…");waiting.querySelector(".content").classList.add("typing");
- try{const result=await api("/api/web/chat",{message:text});waiting.remove();addMessage("assistant",result.answer||"Не удалось сформировать ответ.",result.annotations);}
- catch(e){waiting.remove();addMessage("assistant","⚠️ "+e.message)}
- finally{busy=false;send.disabled=!prompt.value.trim();prompt.focus()}
-}
-send.addEventListener("click",sendMessage);
-prompt.addEventListener("input",()=>{prompt.style.height="auto";prompt.style.height=Math.min(prompt.scrollHeight,180)+"px";send.disabled=!prompt.value.trim()||busy});
-prompt.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();sendMessage()}});
-$("newChat").addEventListener("click",async()=>{if(!confirm("Очистить общий контекст диалога NEXUS в Telegram и браузере? Память пользователя не удалится."))return;try{await api("/api/web/reset",{});thread.innerHTML='<div class="welcome"><h1>Новый диалог</h1><p>Контекст очищен. Чем займёмся?</p></div>'}catch(e){alert(e.message)}});
-$("historyLink").addEventListener("click",()=>messages.scrollTo({top:0,behavior:"smooth"}));
-async function start(){
- const params=new URLSearchParams(location.search),ticket=params.get("ticket");
- if(ticket){history.replaceState({},document.title,"/app");try{const r=await fetch("/api/web/exchange",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({ticket})});const data=await r.json();if(!r.ok)throw new Error(data.error||"Не удалось войти");token=data.token;localStorage.setItem("nexus_web_token",token);if(data.user?.name)$("userName").textContent=data.user.name;}catch(e){showLogin(e.message);return}}
- if(!token){
-  try{
-   const r=await fetch("/api/web/guest",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});
-   const data=await r.json().catch(()=>({error:"Сервер вернул неверный ответ"}));
-   if(!r.ok)throw new Error(data.error||"Не удалось открыть NEXUS AI");
-   token=data.token;localStorage.setItem("nexus_web_token",token);
-   if(data.user?.name)$("userName").textContent=data.user.name;
-  }catch(e){showLogin("Не удалось подключиться к NEXUS AI: "+e.message);return}
- }
- await loadHistory();
-}
-start();
-})();
-</script>
+
 <style>
 .menu-toggle{display:inline-grid;place-items:center;width:38px;height:38px;margin-right:12px;border:0;border-radius:9px;background:transparent;color:#eee;font-size:21px}.menu-toggle:hover{background:#ffffff16}
 .message-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;opacity:.72}.message-actions button{border:0;background:transparent;color:#aaa;border-radius:6px;padding:4px 7px;font-size:11px}.message-actions button:hover{background:#ffffff16;color:#fff}.message-actions[data-copied]{color:#9bd6b0;font-size:11px}
