@@ -1798,9 +1798,9 @@ async function callProviderWithRetry(providerName, operation, maxAttempts = 2) {
 }
 
 async function askAI(userId, question, searchMode = false, options = {}) {
-  const effectiveSearchMode = effectiveSearchMode || (
+  const effectiveSearchMode = searchMode || (
     /(?:minecraft|майнкрафт|roblox|роблокс|android|андроид|windows|виндовс|unity)/iu.test(String(question || "")) &&
-    (/(?:\\b\\d+\\.\\d+(?:\\.\\d+){0,2}\\b|последн|актуальн|вышел|релиз|обновлен|совместим|верси)/iu.test(String(question || "")))
+    (/(?:\b\d+\.\d+(?:\.\d+){0,2}\b|последн|актуальн|вышел|релиз|обновлен|совместим|верси)/iu.test(String(question || "")))
   );
   const memory = await loadMemory(userId);
   const historyKey = options.historyKey || userId;
