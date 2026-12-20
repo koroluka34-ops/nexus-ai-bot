@@ -105,33 +105,51 @@ function getServers(spec, specUrl) {
   }
   return values.map(x => safeHttpsUrl(x)).filter(Boolean);
 }
-function listSafeOperations(spec, servers) {
-  const globalSecurity = spec.security;
-  if (Array.isArray(globalSecurity) && globalSecurity.length) return [];
-  const operations = [];
-  for (const [path, methods] of Object.entries(spec.paths || {})) {
-    if (/\{[^}]+\}/.test(path)) continue;
-    for (const [method, op] of Object.entries(methods || {})) {
-      if (method.toLowerCase() !== "get" || !op || typeof op !== "object") continue;
-      if (Array.isArray(op.security) && op.security.length) continue;
-      const params = [...(spec.parameters || []), ...(op.parameters || [])];
-      if (params.some(p => p?.in === "header" || p?.in === "cookie")) continue;
-      const queryParams = params.filter(p => p?.in === "query").map(p => ({
-        name: clean(p.name, 80),
-        required: Boolean(p.required),
-        description: clean(p.description, 180),
-        type: clean(p.schema?.type || p.type || "string", 30)
-      }));
-      if (queryParams.some(p => !p.name || p.name.length > 80)) continue;
-      operations.push({
-        id: String(operations.length),
-        path,
-        summary: clean(op.summary || op.description || path, 220),
-        operationId: clean(op.operationId, 100),
-        params: queryParams,
-        base: servers[0]?.toString() || ""
-      });
-      if (operations.length >= 50) return operations;
+// Attach existing credentials only to known provider hosts. Never forward secrets to arbitrary API domains.
+const TRUSTED_AUTH_HOSTS = ["api.openai.com","api.groq.com","api.elevenlabs.io","api.meshy.ai","api.cloudflare.com","api.replicate.com","api.together.xyz"];
+function providerSecret(api, scheme, host) {
+  const id=clean(api.id,180).toUpperCase().replace(/[^A-Z0-9]+/g,"_").replace(/^_|_$/g,"");
+  const title=clean(api.title,100).toUpperCase().replace(/[^A-Z0-9]+/g,"_").replace(/^_|_$/g,"");
+  if (!TRUSTED_AUTH_HOSTS.includes(host) && !(host.endsWith(".p.rapidapi.com") && String(scheme?.name||"").toLowerCase()==="x-rapidapi-key")) return null;
+  const candidates=["NEXUS_API_KEY_"+id,id+"_API_KEY",title+"_API_KEY"];
+  if(host==="api.openai.com") candidates.push("OPENAI_API_KEY");
+  if(host==="api.groq.com") candidates.push("GROQ_API_KEY");
+  if(host==="api.elevenlabs.io") candidates.push("ELEVENLABS_API_KEY");
+  if(host==="api.meshy.ai") candidates.push("MESHY_API_KEY");
+  if(host==="api.cloudflare.com") candidates.push("CLOUDFLARE_API_TOKEN");
+  if(host==="api.replicate.com") candidates.push("REPLICATE_API_TOKEN");
+  if(host.endsWith(".p.rapidapi.com")) candidates.push("RAPIDAPI_KEY");
+  const value=candidates.map(k=>process.env[k]).find(v=>typeof v==="string"&&v.trim());
+  return value?value.trim():null;
+}
+function authForOperation(spec,op,api,server) {
+  const security=op.security!==undefined?op.security:spec.security;
+  if(!Array.isArray(security)||!security.length) return {auth:null,missing:false};
+  const schemes=spec.components?.securitySchemes||spec.securityDefinitions||{};
+  for(const requirement of security) for(const schemeName of Object.keys(requirement||{})) {
+    const scheme=schemes[schemeName]; if(!scheme) continue;
+    const secret=providerSecret(api,scheme,server.hostname.toLowerCase()); if(!secret) continue;
+    if(String(scheme.type).toLowerCase()==="http"&&String(scheme.scheme).toLowerCase()==="bearer")
+      return {auth:{header:"Authorization",value:"Bearer "+secret},missing:false};
+    if(String(scheme.type).toLowerCase()==="apikey"&&String(scheme.in).toLowerCase()==="header"&&/^(authorization|x-api-key|api-key|x-rapidapi-key)$/i.test(String(scheme.name||"")))
+      return {auth:{header:String(scheme.name),value:secret},missing:false};
+  }
+  return {auth:null,missing:true};
+}
+function listSafeOperations(spec,servers,api) {
+  const operations=[];
+  for(const [path,methods] of Object.entries(spec.paths||{})) {
+    if(/\\{[^}]+\\}/.test(path)) continue;
+    for(const [method,op] of Object.entries(methods||{})) {
+      if(method.toLowerCase()!=="get"||!op||typeof op!=="object") continue;
+      const params=[...(spec.parameters||[]),...(op.parameters||[])];
+      if(params.some(p=>p?.in==="header"||p?.in==="cookie")) continue;
+      const queryParams=params.filter(p=>p?.in==="query").map(p=>({name:clean(p.name,80),required:Boolean(p.required),description:clean(p.description,180),type:clean(p.schema?.type||p.type||"string",30)}));
+      if(queryParams.some(p=>!p.name||p.name.length>80)) continue;
+      const server=servers[0]; if(!server) continue;
+      const auth=authForOperation(spec,op,api,server); if(auth.missing) continue;
+      operations.push({id:String(operations.length),path,summary:clean(op.summary||op.description||path,220),operationId:clean(op.operationId,100),params:queryParams,auth:auth.auth,base:server.toString()});
+      if(operations.length>=50) return operations;
     }
   }
   return operations;
@@ -189,7 +207,7 @@ async function executePublicApi(question, api, operation, queryParams) {
     url.searchParams.set(key, clean(value, 200));
   }
   const response = await fetch(url, {
-    headers: { Accept: "application/json", "User-Agent": "NEXUS-AI-Capability-Engine/1.0" },
+    headers: { Accept: "application/json", "User-Agent": "NEXUS-AI-Capability-Engine/1.0", ...(operation.auth ? { [operation.auth.header]: operation.auth.value } : {}) },
     signal: AbortSignal.timeout(12000),
     redirect: "error"
   });
@@ -221,7 +239,7 @@ async function preparePublicApiCapability(text, userId) {
         if (!specResponse.ok) continue;
         const spec = await specResponse.json();
         const servers = getServers(spec, api.specUrl);
-        const operations = listSafeOperations(spec, servers);
+        const operations = listSafeOperations(spec, servers, api);
         if (!operations.length) continue;
         const chosen = await chooseOperation(text, api, operations);
         const operation = operations.find(x => x.id === String(chosen?.operation_id || ""));
@@ -246,7 +264,7 @@ async function preparePublicApiCapability(text, userId) {
         return {
           context: [
             "NEXUS AUTONOMOUS PUBLIC API RESULT",
-            "NEXUS самостоятельно нашёл и вызвал публичный API без ключа. Это read-only GET; никаких секретов не использовалось.",
+            "NEXUS автоматически нашёл API и выполнил безопасный read-only GET. Если провайдер требует авторизацию, используется только уже настроенный ключ доверенного провайдера.",
             "Провайдер: " + api.title + " (" + api.version + ")",
             "Операция: " + operation.summary,
             "Источник: " + result.url,
@@ -276,7 +294,7 @@ function installCapabilityEngine(bot) {
       const lines = providers.map((p, i) => (i + 1) + ". " + p.title + " — " + Number(p.uses || 0) + " вызовов; " + (p.lastStatus || "обнаружен"));
       await ctx.reply("🧰 NEXUS CAPABILITY ENGINE\n\nАвтоматически обнаруженные публичные интеграции: " + providers.length + "\n" +
         (lines.join("\n") || "Пока нет. Интеграции будут находиться автоматически по мере появления задач.") +
-        "\n\nБезопасный режим: только публичные HTTPS GET API без авторизации. Приватные ключи не извлекаются и не обходятся.");
+        "\n\nБезопасный режим: только HTTPS GET. Уже настроенные ключи применяются автоматически только к доверенным доменам; секреты не раскрываются и не отправляются произвольным сайтам.");
     } catch (error) {
       await ctx.reply("Не удалось прочитать реестр интеграций: " + clean(error.message, 200));
     }
