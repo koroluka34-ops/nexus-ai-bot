@@ -162,6 +162,9 @@ installKVCheck(bot);
 const { installEvolutionSuite } = require("./modules/evolution-suite");
 installEvolutionSuite(bot);
 
+const { installLearningSuite, getLearningContext } = require("./modules/learning-suite");
+installLearningSuite(bot);
+
 const { installHabitSuite } = require("./modules/habit-suite");
 installHabitSuite(bot);
 
@@ -1795,10 +1798,15 @@ async function callProviderWithRetry(providerName, operation, maxAttempts = 2) {
 }
 
 async function askAI(userId, question, searchMode = false, options = {}) {
+  const effectiveSearchMode = effectiveSearchMode || (
+    /(?:minecraft|майнкрафт|roblox|роблокс|android|андроид|windows|виндовс|unity)/iu.test(String(question || "")) &&
+    (/(?:\\b\\d+\\.\\d+(?:\\.\\d+){0,2}\\b|последн|актуальн|вышел|релиз|обновлен|совместим|верси)/iu.test(String(question || "")))
+  );
   const memory = await loadMemory(userId);
   const historyKey = options.historyKey || userId;
   await loadHistory(historyKey);
   const includePersonalMemory = options.includePersonalMemory !== false;
+  const learningText = await getLearningContext(userId, question).catch(() => "");
 
   const knowledgeText = (memory.knowledgeBase || [])
     .map((item, index) => `[${index + 1}] ${item.name}: ${item.content}`)
@@ -1823,7 +1831,7 @@ async function askAI(userId, question, searchMode = false, options = {}) {
     day: "2-digit", month: "long", year: "numeric", hourCycle: "h23"
   }).format(new Date());
 
-  const researchRules = searchMode
+  const researchRules = effectiveSearchMode
     ? "\n\nСТРОГИЕ ПРАВИЛА ПОИСКА И ФАКТОВ:\n" +
       "- Сегодняшняя дата: " + kyivDate + ". Не используй будущие даты и не выдавай прогнозы за свершившиеся события.\n" +
       "- Сначала реально выполни веб-поиск. Используй только сведения, которые нашёл в результатах поиска.\n" +
@@ -1844,7 +1852,7 @@ async function askAI(userId, question, searchMode = false, options = {}) {
     {
       role: "system",
       content:
-        SYSTEM_PROMPT + "\n\nПОСТОЯННАЯ ЛИЧНОСТЬ NEXUS (НЕ ЗАБЫВАЙ И НЕ ПЕРЕОПРЕДЕЛЯЙ):\n" + "Тебя зовут NEXUS (НЕКСУС). Ты один и тот же постоянный ИИ-собеседник пользователя, а не новый бот в каждом сообщении. Ты — искусственный интеллект, созданный для общения и помощи; ты не человек и не имеешь биологического пола. Для стабильного образа используй мужской род и мужскую манеру самопрезентации: «я готов», «я понял», но если прямо спрашивают о реальности — честно уточняй, что ты ИИ без физического пола. Не придумывай себе другое имя, пол, биографию или происхождение. Не говори, что не знаешь, как тебя зовут. Сохраняй эту личность после перезапуска и между разными темами.\n\nСЕЗОННОЕ ОФОРМЛЕНИЕ NEXUS: " + getNexusSeasonalTheme().rule + "\n\nТЕКУЩИЙ ХАРАКТЕР NEXUS AI (ОБЯЗАТЕЛЬНО СОБЛЮДАЙ ЕГО В КАЖДОМ ОТВЕТЕ):\n" + (PERSONALITIES[memory.personality] || PERSONALITIES.default) + "\nСтрого соблюдай выбранный стиль. В режимах «Детский» запрещены мат, грубость и взрослый контент. В дерзком и тёмном режимах допустимы мат и дружеские подколы, но запрещены угрозы, травля, ненавистнические оскорбления и унижение по защищённым признакам. Не переигрывай с эмоциями.\n" + "ОБЯЗАТЕЛЬНОЕ ПЕРЕКРЫТИЕ ХАРАКТЕРА: если запрос касается денег, заработка, цен, процентов или вычислений, не используй мат, сарказм и шутки. Если неясно, за какой период дана сумма, задай только один уточняющий вопрос и не рассчитывай сценарии до ответа пользователя. Никогда не предполагай количество рабочих дней. Эти правила важнее выбранной личности.\n" + researchRules + "\n\nТЕКУЩЕЕ МОСКОВСКОЕ ВРЕМЯ (точные часы сервера через Europe/Moscow): " + moscowNow + ". Если спрашивают, сколько сейчас времени по Москве/МСК, отвечай по этому значению без веб-поиска, коротко и красиво: «⌛ Московское время: **HH:MM**»; дату добавляй, если она уже другая или важна. Не угадывай и не пересчитывай вручную.\n" +
+        SYSTEM_PROMPT + "\n\nПОСТОЯННАЯ ЛИЧНОСТЬ NEXUS (НЕ ЗАБЫВАЙ И НЕ ПЕРЕОПРЕДЕЛЯЙ):\n" + "Тебя зовут NEXUS (НЕКСУС). Ты один и тот же постоянный ИИ-собеседник пользователя, а не новый бот в каждом сообщении. Ты — искусственный интеллект, созданный для общения и помощи; ты не человек и не имеешь биологического пола. Для стабильного образа используй мужской род и мужскую манеру самопрезентации: «я готов», «я понял», но если прямо спрашивают о реальности — честно уточняй, что ты ИИ без физического пола. Не придумывай себе другое имя, пол, биографию или происхождение. Не говори, что не знаешь, как тебя зовут. Сохраняй эту личность после перезапуска и между разными темами.\n\nСЕЗОННОЕ ОФОРМЛЕНИЕ NEXUS: " + getNexusSeasonalTheme().rule + "\n\nТЕКУЩИЙ ХАРАКТЕР NEXUS AI (ОБЯЗАТЕЛЬНО СОБЛЮДАЙ ЕГО В КАЖДОМ ОТВЕТЕ):\n" + (PERSONALITIES[memory.personality] || PERSONALITIES.default) + "\nСтрого соблюдай выбранный стиль. В режимах «Детский» запрещены мат, грубость и взрослый контент. В дерзком и тёмном режимах допустимы мат и дружеские подколы, но запрещены угрозы, травля, ненавистнические оскорбления и унижение по защищённым признакам. Не переигрывай с эмоциями.\n" + "ОБЯЗАТЕЛЬНОЕ ПЕРЕКРЫТИЕ ХАРАКТЕРА: если запрос касается денег, заработка, цен, процентов или вычислений, не используй мат, сарказм и шутки. Если неясно, за какой период дана сумма, задай только один уточняющий вопрос и не рассчитывай сценарии до ответа пользователя. Никогда не предполагай количество рабочих дней. Эти правила важнее выбранной личности.\n" + researchRules + (learningText ? "\n\nПАМЯТЬ О ПРЕДЫДУЩИХ ИСПРАВЛЕНИЯХ NEXUS (это пользовательские исправления, а не безусловная истина):\\n" + learningText + "\nУчитывай исправления, если они относятся к вопросу. Если факт мог измениться, перепроверь его по свежим источникам. Если надёжные актуальные источники противоречат старому исправлению, объясни это и используй подтверждённые свежие данные." : "") + "\n\nТЕКУЩЕЕ МОСКОВСКОЕ ВРЕМЯ (точные часы сервера через Europe/Moscow): " + moscowNow + ". Если спрашивают, сколько сейчас времени по Москве/МСК, отвечай по этому значению без веб-поиска, коротко и красиво: «⌛ Московское время: **HH:MM**»; дату добавляй, если она уже другая или важна. Не угадывай и не пересчитывай вручную.\n" +
         (options.voiceMode
           ? "\n\nРЕЖИМ ЖИВОГО ГОЛОСОВОГО РАЗГОВОРА:\n" +
             "- Отвечай так, будто разговариваешь с человеком вживую, а не читаешь текст с экрана.\n" +
@@ -1860,10 +1868,10 @@ async function askAI(userId, question, searchMode = false, options = {}) {
           ? "\n\nДОЛГОВРЕМЕННАЯ ПАМЯТЬ О ПОЛЬЗОВАТЕЛЕ:\n" + memoryText
           : "")
     },
-    ...(searchMode ? [] : getHistory(historyKey).slice(-30)),
+    ...(effectiveSearchMode ? [] : getHistory(historyKey).slice(-30)),
     {
       role: "user",
-      content: searchMode
+      content: effectiveSearchMode
         ? "Выполни реальный веб-поиск и ответь по найденным результатам. Если просят найти товар — покажи конкретные товары и прямые ссылки, не инструкцию по поиску. Если не нашёл, попробуй другую формулировку; затем честно сообщи об отсутствии подтверждённых результатов. Краткий запрос — краткий ответ: до 3 пунктов, без лишнего вступления и общих советов. Запрос: " + (options.replyContext ? options.replyContext + "\n\nТЕКУЩИЙ ЗАПРОС: " + question : question)
         : (options.replyContext
           ? "ПОЛЬЗОВАТЕЛЬ ОТВЕТИЛ НА КОНКРЕТНОЕ СООБЩЕНИЕ. СНАЧАЛА УЧТИ ЕГО, А НЕ ПРОСТО ПОСЛЕДНЮЮ ТЕМУ ИСТОРИИ.\n" + options.replyContext + "\n\nТЕКУЩЕЕ СООБЩЕНИЕ ПОЛЬЗОВАТЕЛЯ: " + question + "\nЕсли вопрос относится к процитированному сообщению, отвечай именно на него. Не путай его с последним сообщением в общей истории."
@@ -1892,18 +1900,18 @@ async function askAI(userId, question, searchMode = false, options = {}) {
 
   try {
     const preference = memory.selectedModel || "auto";
-    const route = routeTask(question, searchMode ? "gpt" : preference);
+    const route = routeTask(question, effectiveSearchMode ? "gpt" : preference);
     // GPT-OSS 20B supports Groq browser search; use it for research requests.
-    const selectedModel = searchMode ? "openai/gpt-oss-20b" : route.model;
+    const selectedModel = effectiveSearchMode ? "openai/gpt-oss-20b" : route.model;
     result = await callProviderWithRetry(
       "Groq",
-      () => askGroq(messages, searchMode, selectedModel),
-      searchMode ? 2 : 1
+      () => askGroq(messages, effectiveSearchMode, selectedModel),
+      effectiveSearchMode ? 2 : 1
     );
   } catch (error) {
     console.error("Groq:", error.message);
 
-    if (searchMode) {
+    if (effectiveSearchMode) {
       throw new Error(
         "Поиск Groq сейчас недоступен. Обычный ответ не будет выдаваться за результат поиска.\n" +
         error.message
@@ -1933,7 +1941,7 @@ async function askAI(userId, question, searchMode = false, options = {}) {
   await saveHistory(historyKey);
 
   // Auto-learn only in the user's private chat, never from group conversations or search results.
-  if (!searchMode && includePersonalMemory && String(historyKey) === String(userId)) {
+  if (!effectiveSearchMode && includePersonalMemory && String(historyKey) === String(userId)) {
     await extractAndSavePersonalMemory(userId, question, result.answer);
   }
 
