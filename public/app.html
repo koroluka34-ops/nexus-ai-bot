@@ -146,12 +146,222 @@ textarea::placeholder{color:#9b9b9b}
  .install{font-size:11px;padding:7px 9px}
 }
 
+
+.chat-list{display:flex;flex-direction:column;gap:3px;overflow:auto;max-height:48%;min-height:60px}
+.chat-item{display:flex;align-items:center;gap:4px;border-radius:8px;padding:2px;background:transparent}
+.chat-item.active{background:#ffffff18}
+.chat-open{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border:0;background:transparent;color:#d4d4d4;text-align:left;padding:9px 8px;font-size:13px}
+.chat-actions{border:0;background:transparent;color:#999;padding:6px;border-radius:6px}
+.chat-actions:hover{background:#ffffff18;color:#fff}
+.side-link.active{background:#ffffff18}
+.tool-panel{width:min(768px,100%);margin:18px auto;padding:18px;background:#2b2b2b;border:1px solid #ffffff17;border-radius:14px}
+.tool-panel h2{font-size:18px;margin:0 0 8px}.tool-panel p{color:#aaa;font-size:13px}
+.tool-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:14px}
+.tool-card{border:1px solid #ffffff18;border-radius:10px;padding:13px;background:#242424}
+.tool-card b{display:block;font-size:14px;margin-bottom:5px}.tool-card span{font-size:12px;color:#aaa}
+.chat-empty{padding:10px;color:#888;font-size:12px}
+@media(max-width:700px){.chat-list{max-height:30vh}.tool-grid{grid-template-columns:1fr 1fr}}
 </style>
 </head>
 <body>
 <div class="login" id="login"><div class="login-card"><div class="logo" style="margin:auto;width:42px;height:42px">N</div><h1>NEXUS AI</h1><p id="loginText">Для безопасного входа открой Telegram и отправь боту команду <strong>/web</strong>. Он пришлёт персональную одноразовую ссылку.</p></div></div>
 <div class="layout" id="layout">
-<aside class="sidebar"><div class="brand"><div class="logo">N</div>NEXUS AI</div><button class="new" id="newChat">＋ Новый диалог</button><div class="side-caption">Общее пространство</div><button class="side-link" id="historyLink">◷ История диалога</button><div class="side-bottom">NEXUS AI CORE<br>Одна история для Telegram и Web<br><span id="expiry"></span></div></aside>
+<aside class="sidebar"><div class="brand"><div class="logo">N</div>NEXUS AI</div><button class="new" id="newChat">＋ Новый диалог</button><div class="side-caption">Недавние</div><div id="chatList" class="chat-list"></div><div class="side-caption">Инструменты</div><button class="side-link" id="pluginsBtn">▦ Плагины и инструменты</button><button class="side-link" id="filesBtn">＋ Файлы</button><button class="side-link" id="settingsBtn">⚙ Настройки</button><div class="side-bottom">NEXUS AI CORE<br>Одна история для Telegram и Web<br><span id="expiry"></span></div></aside>
+<main class="main">
+<header class="topbar"><div class="mobile-brand">NEXUS AI</div><div class="top-title">NEXUS AI · Личный помощник</div><div style="display:flex;align-items:center"><button class="install" id="installApp">Установить</button><div class="user" id="userName">Аккаунт</div></div></header>
+<section class="messages" id="messages"><div class="thread" id="thread"><div class="welcome"><h1>NEXUS AI — твой ИИ-помощник</h1><p>Задавай вопросы, решай задачи и создавай проекты прямо в браузере.</p></div></div></section>
+<div class="composer-wrap"><div class="composer"><textarea id="prompt" rows="1" placeholder="Напиши сообщение NEXUS…"></textarea><div class="composer-bottom"><span class="hint">Enter — отправить · Shift + Enter — новая строка</span><button class="send" id="send" disabled>↑</button></div></div><div class="notice">NEXUS может ошибаться. Важные факты и решения проверяй по надёжным источникам.</div></div>
+</main></div>
+<script>
+(function(){
+const $=id=>document.getElementById(id),layout=$("layout"),login=$("login"),thread=$("thread"),messages=$("messages"),prompt=$("prompt"),send=$("send");
+let token=localStorage.getItem("nexus_web_token")||"",busy=false,deferredInstall=null,chatId="main",chats=[];
+if("serviceWorker" in navigator)navigator.serviceWorker.register("/sw.js").catch(()=>{});
+window.addEventListener("beforeinstallprompt",e=>{e.preventDefault();deferredInstall=e;$("installApp").style.display="block"});
+function installHelp(){const w=document.createElement("div");w.className="install-help";const c=document.createElement("div");c.className="install-help-card";const h=document.createElement("h2");h.textContent="Установить NEXUS AI";const p=document.createElement("p");p.textContent=/iphone|ipad|ipod/i.test(navigator.userAgent)?"В Safari нажми «Поделиться» → «На экран Домой» → «Добавить».":"Открой меню браузера ⋮ и выбери «Установить приложение» или «Добавить на главный экран».";const b=document.createElement("button");b.textContent="Понятно";b.onclick=()=>w.remove();c.append(h,p,b);w.append(c);document.body.append(w)}
+$("installApp").addEventListener("click",async()=>{if(deferredInstall){await deferredInstall.prompt();const c=await deferredInstall.userChoice;if(c?.outcome==="accepted")$("installApp").textContent="Установлено";deferredInstall=null}else installHelp()});
+window.addEventListener("appinstalled",()=>$("installApp").textContent="Установлено");
+function showLogin(t){layout.style.display="none";login.style.display="flex";$("loginText").textContent=t}
+function addMessage(role,text,annotations){thread.querySelector(".welcome")?.remove();const row=document.createElement("div");row.className="msg "+role;const av=document.createElement("div");av.className="avatar";av.textContent=role==="assistant"?"N":"Я";const body=document.createElement("div");body.className="content";const p=document.createElement("p");p.textContent=text;body.append(p);if(Array.isArray(annotations)&&annotations.length){const src=document.createElement("div");src.className="sources";src.textContent="Источники";annotations.forEach(x=>{if(!x||!/^https?:\/\//i.test(x.url||""))return;const a=document.createElement("a");a.href=x.url;a.target="_blank";a.rel="noopener noreferrer";a.textContent=x.title||x.url;src.append(a)});body.append(src)}row.append(av,body);thread.append(row);messages.scrollTop=messages.scrollHeight;return row}
+async function api(path,data={}){const r=await fetch(path,{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+token},body:JSON.stringify(data)});const j=await r.json().catch(()=>({error:"Ошибка ответа сервера"}));if(!r.ok)throw Error(j.error||"Ошибка сервера");return j}
+function renderChats(){const list=$("chatList");list.innerHTML="";if(!chats.length){list.innerHTML='<div class="chat-empty">Пока нет диалогов</div>';return}chats.forEach(c=>{const row=document.createElement("div");row.className="chat-item"+(c.id===chatId?" active":"");const open=document.createElement("button");open.className="chat-open";open.textContent=c.title||"Новый чат";open.onclick=()=>selectChat(c.id);const menu=document.createElement("button");menu.className="chat-actions";menu.textContent="⋯";menu.title="Действия";menu.onclick=async()=>{const action=prompt("Напиши: переименовать или удалить");if(action==="переименовать"){const title=prompt("Новое название",c.title);if(title){await api("/api/web/chat/rename",{chatId:c.id,title});await refreshChats()}}else if(action==="удалить"&&confirm("Удалить этот чат и его историю?")){await api("/api/web/chat/delete",{chatId:c.id});await refreshChats();if(chatId===c.id)await selectChat(chats[0]?.id||"main")}};row.append(open,menu);list.append(row)})}
+async function refreshChats(){const r=await api("/api/web/chats");chats=r.chats||[];renderChats()}
+async function selectChat(id){chatId=id||"main";$("pluginsBtn").classList.remove("active");$("settingsBtn").classList.remove("active");$("filesBtn").classList.remove("active");const r=await api("/api/web/history",{chatId});thread.innerHTML="";if(!r.messages?.length)thread.innerHTML='<div class="welcome"><h1>Чем займёмся?</h1><p>Я NEXUS AI. Задавай вопросы, решай задачи и создавай проекты.</p></div>';else r.messages.forEach(m=>addMessage(m.role==="assistant"?"assistant":"user",m.content));renderChats()}
+async function sendMessage(){const text=prompt.value.trim();if(!text||busy)return;busy=true;send.disabled=true;prompt.value="";prompt.style.height="auto";addMessage("user",text);const wait=addMessage("assistant","🤔 Думаю…");wait.querySelector(".content").classList.add("typing");try{const r=await api("/api/web/chat",{message:text,chatId});wait.remove();addMessage("assistant",r.answer||"Не удалось сформировать ответ.",r.annotations);const c=chats.find(x=>x.id===chatId);if(c&&c.title==="Новый чат"){c.title=text.slice(0,42);await api("/api/web/chat/rename",{chatId,title:c.title})}await refreshChats()}catch(e){wait.remove();addMessage("assistant","⚠️ "+e.message)}finally{busy=false;send.disabled=!prompt.value.trim();prompt.focus()}}
+send.onclick=sendMessage;prompt.oninput=()=>{prompt.style.height="auto";prompt.style.height=Math.min(prompt.scrollHeight,180)+"px";send.disabled=!prompt.value.trim()||busy};prompt.onkeydown=e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();sendMessage()}};
+$("newChat").onclick=async()=>{try{const r=await api("/api/web/chat/create");await refreshChats();await selectChat(r.chat.id)}catch(e){alert(e.message)}};
+function showPanel(title,items){thread.innerHTML="";const panel=document.createElement("div");panel.className="tool-panel";const h=document.createElement("h2");h.textContent=title;panel.append(h);const p=document.createElement("p");p.textContent="Доступные возможности NEXUS AI";panel.append(p);const grid=document.createElement("div");grid.className="tool-grid";items.forEach(([name,desc])=>{const card=document.createElement("div");card.className="tool-card";const b=document.createElement("b");b.textContent=name;const span=document.createElement("span");span.textContent=desc;card.append(b,span);grid.append(card)});panel.append(grid);thread.append(panel)}
+$("pluginsBtn").onclick=()=>{showPanel("Плагины и инструменты",[["Поиск в интернете","Поиск актуальной информации и источников — включается автоматически по запросу."],["Генерация изображений","Создание изображений по текстовому описанию."],["Голос и аудио","Распознавание голосовых сообщений и голосовые ответы в поддерживаемых сценариях."],["Генерация кода","Создание проектов и программного кода."],["Работа с Roblox","Инструменты генерации игровых ресурсов и помощь с Roblox."],["Память","Сохранение полезного контекста между диалогами."]]);$("pluginsBtn").classList.add("active")};
+$("settingsBtn").onclick=()=>{showPanel("Настройки",[["Модель ИИ","Выбор модели пока управляется сервером NEXUS."],["Память","Долговременная память NEXUS работает на стороне аккаунта."],["Оформление","Тёмная тема интерфейса."],["Уведомления","Настройки уведомлений появятся после подключения аккаунтов."]]);$("settingsBtn").classList.add("active")};
+$("filesBtn").onclick=()=>{showPanel("Файлы",[["Загрузка файлов","Прикрепление файлов в браузерной версии ещё не подключено."],["Документы","Поддержка документов будет подключена отдельно."]]);$("filesBtn").classList.add("active")};
+async function start(){const q=new URLSearchParams(location.search),ticket=q.get("ticket");if(ticket){history.replaceState({},document.title,"/app");try{const r=await fetch("/api/web/exchange",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({ticket})});const d=await r.json();if(!r.ok)throw Error(d.error);token=d.token;localStorage.setItem("nexus_web_token",token)}catch(e){showLogin(e.message);return}}if(!token){try{const r=await fetch("/api/web/guest",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});const d=await r.json();if(!r.ok)throw Error(d.error);token=d.token;localStorage.setItem("nexus_web_token",token)}catch(e){showLogin(e.message);return}}try{const u=await api("/api/web/history",{chatId:"main"});$("userName").textContent=u.user?.name||"NEXUS";await refreshChats();await selectChat(chats[0]?.id||"main")}catch(e){showLogin("Не удалось загрузить аккаунт: "+e.message)}}
+start();
+})();
+</script>
+<style>
+:root{color-scheme:dark;font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#111318;color:#ececf1}
+*{box-sizing:border-box}body{margin:0;height:100dvh;overflow:hidden;background:#111318}
+button,textarea{font:inherit}button{cursor:pointer}
+.layout{display:flex;height:100dvh;width:100%}
+.sidebar{width:270px;flex:0 0 270px;background:#17191f;border-right:1px solid #ffffff12;padding:18px 13px;display:flex;flex-direction:column;gap:16px}
+.brand{display:flex;align-items:center;gap:10px;padding:5px 8px;font-weight:800;letter-spacing:2px;font-size:15px}.logo{width:29px;height:29px;border-radius:10px;background:linear-gradient(140deg,#a7b9ff,#566eea);display:grid;place-items:center;color:#101323;font-weight:900}
+.new{border:1px solid #ffffff24;background:#22252d;color:#f4f4f6;border-radius:12px;padding:12px;text-align:left}.new:hover,.side-link:hover{background:#292d37}
+.side-caption{font-size:11px;color:#858894;padding:5px 8px;text-transform:uppercase;letter-spacing:1px}
+.side-link{border:0;background:transparent;color:#c8c9d0;text-align:left;border-radius:9px;padding:10px 9px;font-size:13px}
+.side-bottom{margin-top:auto;border-top:1px solid #ffffff13;padding-top:12px;color:#8f929c;font-size:12px;line-height:1.6;padding-left:8px}
+.main{min-width:0;flex:1;display:flex;flex-direction:column;height:100dvh}
+.topbar{height:62px;flex:0 0 62px;border-bottom:1px solid #ffffff12;display:flex;align-items:center;justify-content:space-between;padding:0 24px}
+.top-title{font-weight:650;font-size:15px}.user{font-size:12px;color:#b8bac4;background:#22252d;border:1px solid #ffffff14;border-radius:20px;padding:8px 12px}.install{display:none;border:1px solid #ffffff25;background:#272b35;color:#ececf1;border-radius:18px;padding:8px 11px;font-size:12px;margin-right:8px}
+.mobile-brand{display:none}
+.messages{flex:1;overflow:auto;padding:30px 20px 22px;scroll-behavior:smooth}
+.thread{width:min(790px,100%);margin:0 auto;display:flex;flex-direction:column;gap:23px}
+.welcome{text-align:center;margin:auto;padding:12vh 10px 8vh}.welcome h1{font-size:30px;margin:0 0 10px;font-weight:650}.welcome p{color:#9b9da7;font-size:14px}
+.msg{display:flex;gap:13px;align-items:flex-start;line-height:1.65;font-size:15px;white-space:pre-wrap;overflow-wrap:anywhere}
+.avatar{width:30px;height:30px;flex:0 0 30px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:800;background:#2d303a;color:#dfe3ff}.msg.assistant .avatar{background:#7188f7;color:#101525}
+.content{min-width:0;flex:1;padding-top:2px}.content p{margin:0 0 10px}.content p:last-child{margin-bottom:0}.content a{color:#9eb2ff}
+.sources{margin-top:12px;padding-top:10px;border-top:1px solid #ffffff18;font-size:12px;color:#a9adba}.sources a{display:block;margin-top:6px;color:#9eb2ff;text-decoration:none;overflow-wrap:anywhere}
+.typing{color:#aeb3c5;font-size:13px;animation:pulse 1s infinite alternate}@keyframes pulse{to{opacity:.4}}
+.composer-wrap{padding:10px 20px calc(20px + env(safe-area-inset-bottom));}
+.composer{width:min(790px,100%);margin:auto;border:1px solid #ffffff25;background:#202229;border-radius:20px;padding:11px 12px 9px;box-shadow:0 12px 45px #0003}
+textarea{display:block;width:100%;resize:none;max-height:180px;min-height:34px;border:0;outline:0;background:transparent;color:#f4f4f6;padding:7px 6px;font-size:15px;line-height:1.5}
+textarea::placeholder{color:#858894}.composer-bottom{display:flex;align-items:center;justify-content:space-between;padding:4px 2px 0}.hint{font-size:11px;color:#777b86}
+.send{border:0;background:#e8e9ee;color:#181a20;border-radius:12px;width:36px;height:36px;font-size:18px;font-weight:800}.send:disabled{opacity:.4;cursor:default}
+.notice{text-align:center;color:#777b86;font-size:11px;padding-top:8px}
+.login{height:100dvh;display:none;align-items:center;justify-content:center;padding:24px;background:radial-gradient(ellipse at center,#242b46,#111318 65%)}
+.login-card{width:min(420px,100%);background:#1b1e27;border:1px solid #ffffff1c;border-radius:22px;padding:28px;text-align:center}.login-card h1{font-size:24px;margin:8px 0}.login-card p{color:#a6a9b4;line-height:1.6;font-size:14px}.login-card strong{color:#fff}
+@media(max-width:700px){.sidebar{display:none}.topbar{height:56px;flex-basis:56px;padding:0 15px}.mobile-brand{display:block;font-weight:800;letter-spacing:1px;font-size:13px}.top-title{display:none}.messages{padding:22px 15px}.composer-wrap{padding:8px 12px calc(12px + env(safe-area-inset-bottom))}.welcome{padding:10vh 8px}.welcome h1{font-size:25px}.msg{font-size:14px;gap:10px}.avatar{width:27px;height:27px;flex-basis:27px}}
+
+/* NEXUS STRIKE / Counter-Strike-inspired tactical interface */
+:root{color-scheme:dark;font-family:"Arial Narrow",Arial,system-ui,sans-serif;background:#0b0e12;color:#e8e9e7}
+body{background:#0b0e12;background-image:linear-gradient(90deg,#ffffff05 1px,transparent 1px),linear-gradient(#ffffff04 1px,transparent 1px),radial-gradient(ellipse at 72% 18%,#39414b35,transparent 48%);background-size:48px 48px,48px 48px,auto}
+.layout{position:relative}
+.sidebar{width:258px;flex-basis:258px;background:linear-gradient(180deg,#171b20f5,#101318f8);border-right:1px solid #bd793b55;padding:22px 16px;gap:19px;box-shadow:12px 0 40px #0005}
+.brand{font-size:17px;letter-spacing:3px;color:#f0f0ed;padding:7px 5px 20px;border-bottom:1px solid #ffffff17}
+.logo{width:34px;height:34px;border-radius:3px;background:linear-gradient(145deg,#f1a34d,#a95320);color:#17191c;clip-path:polygon(0 0,100% 0,100% 72%,72% 100%,0 100%);font-size:18px}
+.new{border:1px solid #e18a3c;background:linear-gradient(110deg,#bd682b,#8d481f);color:#fff;border-radius:2px;padding:14px 13px;font-weight:800;letter-spacing:1px;text-transform:uppercase;box-shadow:0 4px 18px #b75f2730}
+.new:hover{background:#d47b35}
+.side-caption{color:#c17c43;letter-spacing:2px;font-weight:800;font-size:10px}
+.side-link{border-radius:2px;border-left:2px solid transparent;color:#bfc2c3;text-transform:uppercase;letter-spacing:1px;font-size:11px;font-weight:700}
+.side-link:hover{background:#ffffff0c;border-left-color:#dc843b}
+.side-bottom{border-top:1px solid #ffffff1a;color:#858c91;font-size:10px;letter-spacing:1px;text-transform:uppercase}
+.main{background:linear-gradient(135deg,#14191fdb,#0e1218f2)}
+.topbar{height:68px;flex-basis:68px;border-bottom:1px solid #d17b3b55;background:#11161cdd;padding:0 30px}
+.top-title{font-size:12px;letter-spacing:2px;text-transform:uppercase;font-weight:800;color:#d9d9d3}
+.user{border-radius:2px;border:1px solid #b76d3755;background:#20252b;color:#e4a266;font-size:10px;letter-spacing:1px;text-transform:uppercase}
+.messages{padding:34px 24px 24px;background-image:linear-gradient(135deg,#ffffff03 25%,transparent 25%,transparent 50%,#ffffff03 50%,#ffffff03 75%,transparent 75%);background-size:6px 6px}
+.thread{width:min(850px,100%);gap:25px}
+.welcome{position:relative;text-align:left;margin:auto 0;padding:28px 30px;border-left:3px solid #d17a36;background:linear-gradient(100deg,#252b31d9,#171c22aa);clip-path:polygon(0 0,calc(100% - 22px) 0,100% 22px,100% 100%,0 100%)}
+.welcome:before{content:"NEXUS AI / TACTICAL ASSISTANT";display:block;color:#d78a4b;font-size:10px;font-weight:800;letter-spacing:2.5px;margin-bottom:18px}
+.welcome h1{font-size:clamp(23px,4vw,36px);font-weight:900;letter-spacing:1px;text-transform:uppercase;margin:0 0 10px;color:#f0f0e9}
+.welcome p{color:#aeb4b7;font-size:13px;letter-spacing:.3px}
+.msg{gap:14px;font-size:14px;line-height:1.7;padding:15px 17px;background:#171d24c9;border:1px solid #ffffff12;border-left:2px solid #555e65;clip-path:polygon(0 0,calc(100% - 12px) 0,100% 12px,100% 100%,0 100%)}
+.msg.user{background:#28251f;border-left-color:#df8a40}
+.avatar{border-radius:2px;background:#343a40;color:#e2a064;font-size:11px}
+.msg.assistant .avatar{background:#b86b32;color:#14171a}
+.content{color:#e5e6e2}
+.content a,.sources a{color:#e49a58}
+.sources{border-top:1px solid #ffffff1b;color:#b3a18f}
+.typing{color:#e3a064}
+.composer-wrap{padding:12px 24px calc(18px + env(safe-area-inset-bottom));background:linear-gradient(0deg,#0c1015,#0c1015e8);border-top:1px solid #b76d3744}
+.composer{width:min(850px,100%);border:1px solid #a75f315e;background:#1a2026;border-radius:2px;padding:12px 14px 10px;box-shadow:0 12px 35px #0007}
+textarea{color:#f1f0e9;font-size:14px}
+textarea::placeholder{color:#81888b}
+.hint{color:#858b8e;text-transform:uppercase;letter-spacing:.7px;font-size:9px}
+.send{border-radius:2px;background:#c97936;color:#151719;width:40px;height:36px}
+.send:hover{background:#e3914b}
+.notice{color:#6f777b;font-size:9px;letter-spacing:.5px;text-transform:uppercase}
+.login{background:radial-gradient(ellipse at 50% 35%,#3a3028,#0b0e12 68%)}
+.login-card{border:1px solid #b96f3a77;border-radius:2px;background:linear-gradient(145deg,#20262c,#11161c);clip-path:polygon(0 0,calc(100% - 18px) 0,100% 18px,100% 100%,0 100%);box-shadow:0 20px 70px #0009}
+.login-card h1{text-transform:uppercase;letter-spacing:3px}.login-card p{color:#aeb4b7}
+@media(max-width:700px){.topbar{height:58px;flex-basis:58px;padding:0 15px}.mobile-brand{letter-spacing:2px;color:#e4a064}.messages{padding:18px 12px}.welcome{padding:23px 19px}.msg{padding:12px 11px;gap:9px}.composer-wrap{padding:9px 11px calc(12px + env(safe-area-inset-bottom))}.hint{font-size:8px}.sidebar{display:none}}
+
+/* Clean ChatGPT-like NEXUS interface */
+:root{color-scheme:dark;font-family:ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#212121;color:#ececec}
+body{background:#212121;background-image:none}
+.sidebar{width:260px;flex-basis:260px;background:#171717;border:0;padding:16px 12px;gap:14px;box-shadow:none}
+.brand{font-size:16px;letter-spacing:0;font-weight:650;padding:7px 9px 18px;border:0;color:#f5f5f5}
+.logo{width:30px;height:30px;border-radius:50%;background:#f4f4f4;color:#171717;clip-path:none;font-size:17px}
+.new{background:transparent;border:1px solid #ffffff2b;color:#f1f1f1;border-radius:9px;padding:11px 12px;font-weight:500;letter-spacing:0;text-transform:none;box-shadow:none}
+.new:hover,.side-link:hover{background:#ffffff12}
+.side-caption{font-size:12px;color:#9b9b9b;letter-spacing:0;text-transform:none;font-weight:500}
+.side-link{border:0;border-radius:8px;color:#d1d1d1;padding:10px 11px;font-size:13px;text-transform:none;letter-spacing:0;font-weight:400}
+.side-bottom{border-color:#ffffff17;color:#9b9b9b;font-size:11px;letter-spacing:0;text-transform:none}
+.main{background:#212121}
+.topbar{height:56px;flex-basis:56px;border:0;background:#212121;padding:0 22px}
+.top-title{font-size:14px;letter-spacing:0;text-transform:none;font-weight:600;color:#ececec}
+.user{border:1px solid #ffffff26;background:#2f2f2f;color:#e6e6e6;border-radius:18px;font-size:12px;letter-spacing:0;text-transform:none}
+.install{display:block;border:1px solid #ffffff2b;background:#2f2f2f;color:#ededed;border-radius:8px;padding:7px 10px;font-size:12px}
+.install:hover{background:#414141}
+.messages{padding:30px 22px 24px;background:none}
+.thread{width:min(768px,100%);gap:26px}
+.welcome{position:relative;text-align:center;margin:auto;padding:10vh 12px 8vh;background:none;border:0;clip-path:none}
+.welcome:before{display:none}
+.welcome h1{font-size:28px;font-weight:600;letter-spacing:0;text-transform:none;color:#ececec;margin-bottom:12px}
+.welcome p{color:#a1a1a1;font-size:14px}
+.msg{display:flex;gap:12px;align-items:flex-start;line-height:1.65;font-size:15px;padding:0;background:none;border:0;clip-path:none}
+.msg.user{align-self:flex-end;max-width:82%;background:#303030;border:0;border-radius:20px;padding:10px 16px}
+.msg.user .avatar{display:none}
+.msg.assistant{max-width:100%;padding:0}
+.avatar{border-radius:50%;background:#303030;color:#e6e6e6;font-size:11px}
+.msg.assistant .avatar{background:#10a37f;color:#fff}
+.content{color:#ececec;padding-top:2px}
+.sources{border-top:1px solid #ffffff20;color:#aaa}
+.content a,.sources a{color:#8ab4f8}
+.typing{color:#aaa}
+.composer-wrap{padding:10px 22px calc(16px + env(safe-area-inset-bottom));background:#212121;border:0}
+.composer{width:min(768px,100%);border:1px solid #ffffff26;background:#303030;border-radius:26px;padding:10px 13px 9px;box-shadow:none}
+textarea{font-size:15px;color:#ececec}
+textarea::placeholder{color:#9b9b9b}
+.hint{color:#9b9b9b;text-transform:none;letter-spacing:0;font-size:11px}
+.send{border:0;border-radius:50%;background:#f4f4f4;color:#202020;width:34px;height:34px}
+.send:hover{background:#d7d7d7}
+.notice{color:#888;font-size:11px;letter-spacing:0;text-transform:none}
+.login{background:#212121}
+.login-card{border:1px solid #ffffff20;border-radius:18px;background:#2a2a2a;clip-path:none;box-shadow:none}
+.login-card h1{text-transform:none;letter-spacing:0}
+.login-card p{color:#aaa}
+.install-help{position:fixed;inset:0;z-index:1000;background:#0009;display:flex;align-items:center;justify-content:center;padding:20px}
+.install-help-card{width:min(390px,100%);background:#2b2b2b;border:1px solid #ffffff20;border-radius:16px;padding:22px;color:#eee;box-shadow:0 16px 60px #0008}
+.install-help-card h2{font-size:19px;margin:0 0 12px}
+.install-help-card p,.install-help-card li{font-size:14px;line-height:1.6;color:#c7c7c7}
+.install-help-card button{margin-top:12px;background:#eee;color:#222;border:0;border-radius:9px;padding:10px 16px;font-weight:600}
+@media(max-width:700px){
+ .sidebar{display:none}
+ .topbar{height:56px;flex-basis:56px;padding:0 13px}
+ .mobile-brand{display:block;font-weight:650;letter-spacing:0;color:#eee;font-size:15px}
+ .top-title{display:none}
+ .messages{padding:20px 14px}
+ .thread{gap:22px}
+ .welcome{padding:12vh 8px 8vh}
+ .welcome h1{font-size:24px}
+ .msg{font-size:14px;gap:9px}
+ .msg.user{max-width:88%;padding:9px 13px}
+ .composer-wrap{padding:8px 10px calc(10px + env(safe-area-inset-bottom))}
+ .hint{font-size:10px}
+ .install{font-size:11px;padding:7px 9px}
+}
+
+
+.chat-list{display:flex;flex-direction:column;gap:3px;overflow:auto;max-height:48%;min-height:60px}
+.chat-item{display:flex;align-items:center;gap:4px;border-radius:8px;padding:2px;background:transparent}
+.chat-item.active{background:#ffffff18}
+.chat-open{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border:0;background:transparent;color:#d4d4d4;text-align:left;padding:9px 8px;font-size:13px}
+.chat-actions{border:0;background:transparent;color:#999;padding:6px;border-radius:6px}
+.chat-actions:hover{background:#ffffff18;color:#fff}
+.side-link.active{background:#ffffff18}
+.tool-panel{width:min(768px,100%);margin:18px auto;padding:18px;background:#2b2b2b;border:1px solid #ffffff17;border-radius:14px}
+.tool-panel h2{font-size:18px;margin:0 0 8px}.tool-panel p{color:#aaa;font-size:13px}
+.tool-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:14px}
+.tool-card{border:1px solid #ffffff18;border-radius:10px;padding:13px;background:#242424}
+.tool-card b{display:block;font-size:14px;margin-bottom:5px}.tool-card span{font-size:12px;color:#aaa}
+.chat-empty{padding:10px;color:#888;font-size:12px}
+@media(max-width:700px){.chat-list{max-height:30vh}.tool-grid{grid-template-columns:1fr 1fr}}
+</style>
+</head>
+<body>
+<div class="login" id="login"><div class="login-card"><div class="logo" style="margin:auto;width:42px;height:42px">N</div><h1>NEXUS AI</h1><p id="loginText">Для безопасного входа открой Telegram и отправь боту команду <strong>/web</strong>. Он пришлёт персональную одноразовую ссылку.</p></div></div>
+<div class="layout" id="layout">
+<aside class="sidebar"><div class="brand"><div class="logo">N</div>NEXUS AI</div><button class="new" id="newChat">＋ Новый диалог</button><div class="side-caption">Недавние</div><div id="chatList" class="chat-list"></div><div class="side-caption">Инструменты</div><button class="side-link" id="pluginsBtn">▦ Плагины и инструменты</button><button class="side-link" id="filesBtn">＋ Файлы</button><button class="side-link" id="settingsBtn">⚙ Настройки</button><div class="side-bottom">NEXUS AI CORE<br>Одна история для Telegram и Web<br><span id="expiry"></span></div></aside>
 <main class="main">
 <header class="topbar"><div class="mobile-brand">NEXUS AI</div><div class="top-title">NEXUS AI · Личный помощник</div><div style="display:flex;align-items:center"><button class="install" id="installApp">Установить</button><div class="user" id="userName">Аккаунт</div></div></header>
 <section class="messages" id="messages"><div class="thread" id="thread"><div class="welcome"><h1>NEXUS AI — твой ИИ-помощник</h1><p>Задавай вопросы, решай задачи и создавай проекты прямо в браузере.</p></div></div></section>
