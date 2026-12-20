@@ -7511,7 +7511,7 @@ async function start() {
       return;
     }
 
-    if (req.method === "GET" && (req.url === "/" || req.url === "/app")) {
+    if (req.method === "GET" && ["/", "/app"].includes(new URL(req.url, "http://localhost").pathname)) {
       fs.readFile(path.join(__dirname, "public", "app.html")).then(data => {
         res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
         res.end(data);
