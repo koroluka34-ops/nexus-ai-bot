@@ -7519,7 +7519,7 @@ async function start() {
       return;
     }
 
-    if (req.method === "POST" && ["/api/web/guest", "/api/web/exchange", "/api/web/history", "/api/web/chat", "/api/web/reset", "/api/web/chats", "/api/web/chat/create", "/api/web/chat/delete", "/api/web/chat/rename"].includes(req.url)) {
+    if (req.method === "POST" && ["/api/web/guest", "/api/web/exchange", "/api/web/history", "/api/web/chat", "/api/web/reset", "/api/web/chats", "/api/web/chat/create", "/api/web/chat/delete", "/api/web/chat/rename", "/api/web/image"].includes(req.url)) {
       let body = "";
       req.on("data", chunk => {
         body += chunk;
@@ -7555,6 +7555,23 @@ async function start() {
           const session = verifyNexusWebToken(token);
           if (!session) {
             return sendJson(401, { error: "Сессия истекла. Получи новую ссылку командой /web в Telegram." });
+          }
+          if (req.url === "/api/web/image") {
+            const imagePrompt = String(input.prompt || "").trim().slice(0, 3000);
+            if (!imagePrompt) return sendJson(400, { error: "Опиши изображение, которое нужно создать." });
+            if (nexusWebBusyUsers.has(session.userId)) return sendJson(409, { error: "Дождись завершения предыдущего запроса." });
+            const quota = await consumeQuota(session.userId, "image");
+            if (!quota.ok) return sendJson(429, { error: quota.storageError ? "Не удалось проверить лимит генерации." : "Лимит генерации изображений исчерпан." });
+            nexusWebBusyUsers.add(session.userId);
+            try {
+              const image = await enqueueGeneration(session.userId, () => generateImage(imagePrompt));
+              return sendJson(200, { image: image.toString("base64"), mime: "image/jpeg" });
+            } catch (imageError) {
+              await refundQuota(session.userId, "image").catch(() => {});
+              throw imageError;
+            } finally {
+              nexusWebBusyUsers.delete(session.userId);
+            }
           }
           const chatsKey = "nexus:web:chats:" + session.userId;
           const readChats = async () => {
