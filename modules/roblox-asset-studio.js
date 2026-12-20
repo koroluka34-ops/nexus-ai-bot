@@ -377,7 +377,7 @@ function createProceduralAk47Glb() {
       for(let j=0;j<4;j++){const yy=j<2?y0:y1,zz=j===0||j===3?z0:z1, m=Math.hypot(yy,zz)||1;n.push(0,yy/m,zz/m);}
       idx.push(base,base+1,base+2,base,base+2,base+3);
     }
-    const rot=axis==="x"?[0,0,-Math.SQRT1_2,Math.SQRT1_2]:[0,0,0,1];
+    const rot=axis==="z"?[0,Math.SQRT1_2,0,Math.SQRT1_2]:[0,0,0,1];
     addMesh(name,p,n,idx,material,center,rot);
   }
   function polygonExtrude(name, points, thickness, material, center) {
@@ -446,9 +446,9 @@ function createProceduralAk47Glb() {
   const bh=Buffer.alloc(8);bh.writeUInt32LE(bin.length,0);bh.writeUInt32LE(0x004E4942,4);
   const bytes=Buffer.concat([header,jh,json,bh,bin]);
   if(bytes.length>MAX_MODEL_BYTES)throw new Error("Процедурная GLB-модель превысила лимит размера.");
-  return {bytes,faceCount:indicesFaceCount(meshes),taskId:"NEXUS-PROCEDURAL-AK47",thumbnailUrl:"",generator:"NEXUS Procedural Studio"};
+  return {bytes,faceCount:indicesFaceCount(meshes,accessors),taskId:"NEXUS-PROCEDURAL-AK47",thumbnailUrl:"",generator:"NEXUS Procedural Studio"};
 }
-function indicesFaceCount(meshes){return meshes.reduce((sum,m)=>sum+m.primitives.reduce((s,p)=>s+Number(p.indices>=0?1:0),0),0)*0+meshes.length*12;}
+function indicesFaceCount(meshes,accessors){return meshes.reduce((sum,m)=>sum+m.primitives.reduce((s,p)=>s+Math.floor((accessors[p.indices]?.count||0)/3),0),0);}
 function isAk47Request(text){return /ak\s*[-–]?\s*47|ак\s*[-–]?\s*47|калашник|калаш/iu.test(String(text||""));}
 
 async function createMeshyModel(prompt, onProgress) {
@@ -605,7 +605,8 @@ async function handleRobloxAssetRequest(ctx, question) {
       "",
       "Проверка: после установки запусти Test → Start и проверь экипировку, стрельбу по NPC с Humanoid и перезарядку. Не тестируй урон на публичном сервере без согласия игроков.",
       "",
-      "Generator: " + (generated.generator || "Meshy AI") ,\n      "Task: " + generated.taskId,
+      "Generator: " + (generated.generator || "Meshy AI"),
+      "Task: " + generated.taskId,
       "Face count: " + (generated.faceCount || "not reported"),
       "GLB был проверен по сигнатуре glTF и ограничению размера. Это не означает, что импорт уже проверен внутри Roblox Studio."
     ].join("\n");
