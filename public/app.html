@@ -50,7 +50,10 @@ textarea::placeholder{color:#858894}.composer-bottom{display:flex;align-items:ce
 (function(){
 const $=id=>document.getElementById(id);
 const layout=$("layout"),login=$("login"),thread=$("thread"),messages=$("messages"),prompt=$("prompt"),send=$("send");
-let token=localStorage.getItem("nexus_web_token")||"",busy=false,deferredInstall=null;\nif("serviceWorker" in navigator){navigator.serviceWorker.register("/sw.js").catch(()=>{});}\nwindow.addEventListener("beforeinstallprompt",e=>{e.preventDefault();deferredInstall=e;$("installApp").style.display="block";});\n$("installApp").addEventListener("click",async()=>{if(!deferredInstall){alert("В меню браузера выбери «Установить приложение» или «Добавить на главный экран».");return;}deferredInstall.prompt();await deferredInstall.userChoice;deferredInstall=null;$("installApp").style.display="none";});
+let token=localStorage.getItem("nexus_web_token")||"",busy=false,deferredInstall=null;
+if("serviceWorker" in navigator){navigator.serviceWorker.register("/sw.js").catch(()=>{});}
+window.addEventListener("beforeinstallprompt",e=>{e.preventDefault();deferredInstall=e;$("installApp").style.display="block";});
+$("installApp").addEventListener("click",async()=>{if(!deferredInstall){alert("В меню браузера выбери «Установить приложение» или «Добавить на главный экран».");return;}deferredInstall.prompt();await deferredInstall.userChoice;deferredInstall=null;$("installApp").style.display="none";});
 function showLogin(text){layout.style.display="none";login.style.display="flex";$("loginText").textContent=text||"Для входа отправь боту NEXUS AI команду /web в Telegram и открой персональную ссылку."}
 function addMessage(role,text,annotations){
  const welcome=thread.querySelector(".welcome");if(welcome)welcome.remove();
