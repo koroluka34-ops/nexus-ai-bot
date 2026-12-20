@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#111318"><title>NEXUS AI</title>
+<style>
+:root{color-scheme:dark;font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#111318;color:#ececf1}
+*{box-sizing:border-box}body{margin:0;height:100dvh;overflow:hidden;background:#111318}
+button,textarea{font:inherit}button{cursor:pointer}
+.layout{display:flex;height:100dvh;width:100%}
+.sidebar{width:270px;flex:0 0 270px;background:#17191f;border-right:1px solid #ffffff12;padding:18px 13px;display:flex;flex-direction:column;gap:16px}
+.brand{display:flex;align-items:center;gap:10px;padding:5px 8px;font-weight:800;letter-spacing:2px;font-size:15px}.logo{width:29px;height:29px;border-radius:10px;background:linear-gradient(140deg,#a7b9ff,#566eea);display:grid;place-items:center;color:#101323;font-weight:900}
+.new{border:1px solid #ffffff24;background:#22252d;color:#f4f4f6;border-radius:12px;padding:12px;text-align:left}.new:hover,.side-link:hover{background:#292d37}
+.side-caption{font-size:11px;color:#858894;padding:5px 8px;text-transform:uppercase;letter-spacing:1px}
+.side-link{border:0;background:transparent;color:#c8c9d0;text-align:left;border-radius:9px;padding:10px 9px;font-size:13px}
+.side-bottom{margin-top:auto;border-top:1px solid #ffffff13;padding-top:12px;color:#8f929c;font-size:12px;line-height:1.6;padding-left:8px}
+.main{min-width:0;flex:1;display:flex;flex-direction:column;height:100dvh}
+.topbar{height:62px;flex:0 0 62px;border-bottom:1px solid #ffffff12;display:flex;align-items:center;justify-content:space-between;padding:0 24px}
+.top-title{font-weight:650;font-size:15px}.user{font-size:12px;color:#b8bac4;background:#22252d;border:1px solid #ffffff14;border-radius:20px;padding:8px 12px}
+.mobile-brand{display:none}
+.messages{flex:1;overflow:auto;padding:30px 20px 22px;scroll-behavior:smooth}
+.thread{width:min(790px,100%);margin:0 auto;display:flex;flex-direction:column;gap:23px}
+.welcome{text-align:center;margin:auto;padding:12vh 10px 8vh}.welcome h1{font-size:30px;margin:0 0 10px;font-weight:650}.welcome p{color:#9b9da7;font-size:14px}
+.msg{display:flex;gap:13px;align-items:flex-start;line-height:1.65;font-size:15px;white-space:pre-wrap;overflow-wrap:anywhere}
+.avatar{width:30px;height:30px;flex:0 0 30px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:800;background:#2d303a;color:#dfe3ff}.msg.assistant .avatar{background:#7188f7;color:#101525}
+.content{min-width:0;flex:1;padding-top:2px}.content p{margin:0 0 10px}.content p:last-child{margin-bottom:0}.content a{color:#9eb2ff}
+.sources{margin-top:12px;padding-top:10px;border-top:1px solid #ffffff18;font-size:12px;color:#a9adba}.sources a{display:block;margin-top:6px;color:#9eb2ff;text-decoration:none;overflow-wrap:anywhere}
+.typing{color:#aeb3c5;font-size:13px;animation:pulse 1s infinite alternate}@keyframes pulse{to{opacity:.4}}
+.composer-wrap{padding:10px 20px calc(20px + env(safe-area-inset-bottom));}
+.composer{width:min(790px,100%);margin:auto;border:1px solid #ffffff25;background:#202229;border-radius:20px;padding:11px 12px 9px;box-shadow:0 12px 45px #0003}
+textarea{display:block;width:100%;resize:none;max-height:180px;min-height:34px;border:0;outline:0;background:transparent;color:#f4f4f6;padding:7px 6px;font-size:15px;line-height:1.5}
+textarea::placeholder{color:#858894}.composer-bottom{display:flex;align-items:center;justify-content:space-between;padding:4px 2px 0}.hint{font-size:11px;color:#777b86}
+.send{border:0;background:#e8e9ee;color:#181a20;border-radius:12px;width:36px;height:36px;font-size:18px;font-weight:800}.send:disabled{opacity:.4;cursor:default}
+.notice{text-align:center;color:#777b86;font-size:11px;padding-top:8px}
+.login{height:100dvh;display:none;align-items:center;justify-content:center;padding:24px;background:radial-gradient(ellipse at center,#242b46,#111318 65%)}
+.login-card{width:min(420px,100%);background:#1b1e27;border:1px solid #ffffff1c;border-radius:22px;padding:28px;text-align:center}.login-card h1{font-size:24px;margin:8px 0}.login-card p{color:#a6a9b4;line-height:1.6;font-size:14px}.login-card strong{color:#fff}
+@media(max-width:700px){.sidebar{display:none}.topbar{height:56px;flex-basis:56px;padding:0 15px}.mobile-brand{display:block;font-weight:800;letter-spacing:1px;font-size:13px}.top-title{display:none}.messages{padding:22px 15px}.composer-wrap{padding:8px 12px calc(12px + env(safe-area-inset-bottom))}.welcome{padding:10vh 8px}.welcome h1{font-size:25px}.msg{font-size:14px;gap:10px}.avatar{width:27px;height:27px;flex-basis:27px}}
+</style>
+</head>
+<body>
+<div class="login" id="login"><div class="login-card"><div class="logo" style="margin:auto;width:42px;height:42px">N</div><h1>NEXUS AI</h1><p id="loginText">Для безопасного входа открой Telegram и отправь боту команду <strong>/web</strong>. Он пришлёт персональную одноразовую ссылку.</p></div></div>
+<div class="layout" id="layout">
+<aside class="sidebar"><div class="brand"><div class="logo">N</div>NEXUS AI</div><button class="new" id="newChat">＋ Новый диалог</button><div class="side-caption">Общее пространство</div><button class="side-link" id="historyLink">◷ История диалога</button><div class="side-bottom">NEXUS AI CORE<br>Одна история для Telegram и Web<br><span id="expiry"></span></div></aside>
+<main class="main">
+<header class="topbar"><div class="mobile-brand">NEXUS AI</div><div class="top-title">NEXUS AI · Личный помощник</div><div class="user" id="userName">Аккаунт</div></header>
+<section class="messages" id="messages"><div class="thread" id="thread"><div class="welcome"><h1>Чем займёмся?</h1><p>Я NEXUS. Напиши вопрос — продолжим наш общий диалог.</p></div></div></section>
+<div class="composer-wrap"><div class="composer"><textarea id="prompt" rows="1" placeholder="Напиши сообщение NEXUS…"></textarea><div class="composer-bottom"><span class="hint">Enter — отправить · Shift + Enter — новая строка</span><button class="send" id="send" disabled>↑</button></div></div><div class="notice">NEXUS может ошибаться. Важные факты и решения проверяй по надёжным источникам.</div></div>
+</main></div>
+<script>
+(function(){
+const $=id=>document.getElementById(id);
+const layout=$("layout"),login=$("login"),thread=$("thread"),messages=$("messages"),prompt=$("prompt"),send=$("send");
+let token=localStorage.getItem("nexus_web_token")||"",busy=false;
+function showLogin(text){layout.style.display="none";login.style.display="flex";$("loginText").textContent=text||"Для входа отправь боту NEXUS AI команду /web в Telegram и открой персональную ссылку."}
+function addMessage(role,text,annotations){
+ const welcome=thread.querySelector(".welcome");if(welcome)welcome.remove();
+ const row=document.createElement("div");row.className="msg "+role;
+ const avatar=document.createElement("div");avatar.className="avatar";avatar.textContent=role==="assistant"?"N":"Я";
+ const body=document.createElement("div");body.className="content";
+ const paragraph=document.createElement("p");paragraph.textContent=text;body.appendChild(paragraph);
+ if(Array.isArray(annotations)&&annotations.length){const sources=document.createElement("div");sources.className="sources";sources.textContent="Источники";annotations.forEach(item=>{if(!item||!/^https?:\/\//i.test(item.url||""))return;const a=document.createElement("a");a.href=item.url;a.target="_blank";a.rel="noopener noreferrer";a.textContent=item.title||item.url;sources.appendChild(a)});body.appendChild(sources)}
+ row.append(avatar,body);thread.appendChild(row);messages.scrollTop=messages.scrollHeight;return row;
+}
+async function api(path,data){
+ const r=await fetch(path,{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+token},body:JSON.stringify(data||{})});
+ const payload=await r.json().catch(()=>({error:"Ошибка ответа сервера"}));
+ if(!r.ok)throw new Error(payload.error||"Ошибка сервера");return payload;
+}
+async function loadHistory(){
+ try{const result=await api("/api/web/history",{});$("userName").textContent=result.user?.name||"NEXUS";thread.innerHTML="";
+ if(!result.messages.length){thread.innerHTML='<div class="welcome"><h1>Чем займёмся?</h1><p>Я NEXUS. Напиши вопрос — продолжим наш общий диалог.</p></div>'}
+ result.messages.forEach(m=>addMessage(m.role==="assistant"?"assistant":"user",m.content));}
+ catch(e){if(/сессия истекла/i.test(e.message)){localStorage.removeItem("nexus_web_token");token="";showLogin(e.message)}else addMessage("assistant",e.message)}
+}
+async function sendMessage(){
+ const text=prompt.value.trim();if(!text||busy)return;
+ busy=true;send.disabled=true;prompt.value="";prompt.style.height="auto";addMessage("user",text);
+ const waiting=addMessage("assistant","🤔 Думаю…");waiting.querySelector(".content").classList.add("typing");
+ try{const result=await api("/api/web/chat",{message:text});waiting.remove();addMessage("assistant",result.answer||"Не удалось сформировать ответ.",result.annotations);}
+ catch(e){waiting.remove();addMessage("assistant","⚠️ "+e.message)}
+ finally{busy=false;send.disabled=!prompt.value.trim();prompt.focus()}
+}
+send.addEventListener("click",sendMessage);
+prompt.addEventListener("input",()=>{prompt.style.height="auto";prompt.style.height=Math.min(prompt.scrollHeight,180)+"px";send.disabled=!prompt.value.trim()||busy});
+prompt.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();sendMessage()}});
+$("newChat").addEventListener("click",async()=>{if(!confirm("Очистить общий контекст диалога NEXUS в Telegram и браузере? Память пользователя не удалится."))return;try{await api("/api/web/reset",{});thread.innerHTML='<div class="welcome"><h1>Новый диалог</h1><p>Контекст очищен. Чем займёмся?</p></div>'}catch(e){alert(e.message)}});
+$("historyLink").addEventListener("click",()=>messages.scrollTo({top:0,behavior:"smooth"}));
+async function start(){
+ const params=new URLSearchParams(location.search),ticket=params.get("ticket");
+ if(ticket){history.replaceState({},document.title,"/app");try{const r=await fetch("/api/web/exchange",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({ticket})});const data=await r.json();if(!r.ok)throw new Error(data.error||"Не удалось войти");token=data.token;localStorage.setItem("nexus_web_token",token);if(data.user?.name)$("userName").textContent=data.user.name;}catch(e){showLogin(e.message);return}}
+ if(!token){showLogin();return}
+ await loadHistory();
+}
+start();
+})();
+</script>
+</body></html>
