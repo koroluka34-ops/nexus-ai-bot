@@ -53,6 +53,12 @@ const WEBHOOK_PATH = "/telegram";
 const pendingWebhookUpdates = new Map();
 const completedWebhookUpdates = new Set();
 
+// One-time browser sign-in tickets and short-lived server-side sessions for NEXUS Web.
+const nexusWebTickets = new Map();
+const nexusWebSessions = new Map();
+const nexusWebBusyUsers = new Set();
+const nexusWebRateLimits = new Map();
+
 if (!BOT_TOKEN) {
   console.error("BOT_TOKEN не настроен!");
   process.exit(1);
@@ -67,6 +73,17 @@ bot.use(async (ctx, next) => {
     catch (error) { console.error("NEXUS PROJECT FOLLOW-UP:", error.message); }
   }
   await next();
+});
+
+bot.command("web", async ctx => {
+  if (ctx.chat?.type !== "private") return ctx.reply("Открой личный чат со мной и напиши /web.");
+  const now = Date.now();
+  for (const [key, value] of nexusWebTickets) if (value.expiresAt <= now) nexusWebTickets.delete(key);
+  for (const [key, value] of nexusWebSessions) if (value.expiresAt <= now) nexusWebSessions.delete(key);
+  const ticket = crypto.randomBytes(24).toString("hex");
+  nexusWebTickets.set(ticket, { userId: String(ctx.from.id), name: String(ctx.from.first_name || "Пользователь").slice(0, 80), expiresAt: now + 5 * 60 * 1000 });
+  const base = String(process.env.RENDER_EXTERNAL_URL || "https://nexus-ai-bot-kt4w.onrender.com").replace(/\\/$/, "");
+  await ctx.reply("🌐 Твоя личная ссылка на NEXUS AI Web. Она одноразовая и действует 5 минут. После входа можно общаться с NEXUS в браузере; история будет общей с Telegram.", { reply_markup: new InlineKeyboard().url("Открыть NEXUS AI Web", base + "/app?ticket=" + ticket) });
 });
 
 bot.command("code", async ctx => {
@@ -7397,6 +7414,74 @@ async function start() {
       });
       return;
     }
+    if (req.method === "GET" && req.url === "/app") {
+      fs.readFile(path.join(__dirname, "public", "app.html")).then(data => {
+        res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
+        res.end(data);
+      }).catch(() => { res.writeHead(404); res.end("NEXUS Web page not found"); });
+      return;
+    }
+
+    if (req.method === "POST" && ["/api/web/exchange", "/api/web/history", "/api/web/chat", "/api/web/reset"].includes(req.url)) {
+      let body = "";
+      req.on("data", chunk => {
+        body += chunk;
+        if (body.length > 24000) { res.writeHead(413); res.end(JSON.stringify({ error: "Запрос слишком большой" })); req.destroy(); }
+      });
+      req.on("end", async () => {
+        const sendJson = (status, payload) => {
+          if (res.headersSent) return;
+          res.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
+          res.end(JSON.stringify(payload));
+        };
+        try {
+          const input = JSON.parse(body || "{}");
+          if (req.url === "/api/web/exchange") {
+            const ticket = String(input.ticket || "");
+            const record = nexusWebTickets.get(ticket);
+            nexusWebTickets.delete(ticket);
+            if (!record || record.expiresAt <= Date.now()) return sendJson(401, { error: "Ссылка устарела или уже использована. Получи новую командой /web в Telegram." });
+            const token = crypto.randomBytes(32).toString("hex");
+            nexusWebSessions.set(token, { userId: record.userId, name: record.name, expiresAt: Date.now() + 30 * 24 * 60 * 60 * 1000 });
+            return sendJson(200, { token, user: { name: record.name } });
+          }
+          const token = String((req.headers.authorization || "").replace(/^Bearer\\s+/i, ""));
+          const session = nexusWebSessions.get(token);
+          if (!session || session.expiresAt <= Date.now()) {
+            nexusWebSessions.delete(token);
+            return sendJson(401, { error: "Сессия истекла. Получи новую ссылку командой /web в Telegram." });
+          }
+          if (req.url === "/api/web/history") {
+            const history = await loadHistory(session.userId);
+            return sendJson(200, { user: { name: session.name }, messages: history.slice(-100) });
+          }
+          if (req.url === "/api/web/reset") {
+            await clearHistory(session.userId);
+            return sendJson(200, { ok: true, messages: [] });
+          }
+          const message = String(input.message || "").trim();
+          if (!message || message.length > 6000) return sendJson(400, { error: "Сообщение должно содержать от 1 до 6000 символов." });
+          const now = Date.now();
+          const recent = (nexusWebRateLimits.get(session.userId) || []).filter(time => now - time < 60000);
+          if (recent.length >= 20) return sendJson(429, { error: "Слишком много запросов. Подожди минуту." });
+          recent.push(now);
+          nexusWebRateLimits.set(session.userId, recent);
+          if (nexusWebBusyUsers.has(session.userId)) return sendJson(409, { error: "NEXUS ещё отвечает на предыдущий запрос. Подожди немного." });
+          nexusWebBusyUsers.add(session.userId);
+          try {
+            const result = await askAI(session.userId, message, shouldAutoSearch(message), { historyKey: session.userId });
+            return sendJson(200, { answer: String(result.answer || ""), annotations: Array.isArray(result.annotations) ? result.annotations.slice(0, 5) : [] });
+          } finally {
+            nexusWebBusyUsers.delete(session.userId);
+          }
+        } catch (error) {
+          console.error("NEXUS WEB API:", error?.stack || error?.message || String(error));
+          return sendJson(500, { error: error?.message || "Не удалось обработать запрос." });
+        }
+      });
+      return;
+    }
+
     if (req.method === "GET" && req.url === "/live") {
       fs.readFile(path.join(__dirname, "public", "live.html")).then(data => {
         res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
