@@ -25,6 +25,7 @@ const { spawn } = require("child_process");
 const ffmpegPath = require("ffmpeg-static");
 const { routeTask, MODEL_GPT, MODEL_QWEN } = require("./modules/model-router");
 const { installRobloxAssetStudio, handleRobloxAssetRequest } = require("./modules/roblox-asset-studio");
+const { prepareAutonomousSkill, installAutonomousSkillForge } = require("./modules/autonomous-skill-forge");
 const { handleGameStudioRequest, handleProjectHostingApproval, handleProjectBotToken, handleProjectModification, handleProjectFollowup, getProjectReplyContext, beginCodeStudioPrompt, handlePendingCodePrompt } = require("./modules/game-studio");
 
 // ======================================================
@@ -166,6 +167,7 @@ installEvolutionSuite(bot);
 const { installLearningSuite, getLearningContext, remember: rememberLearning } = require("./modules/learning-suite");
 installLearningSuite(bot);
 installRobloxAssetStudio(bot);
+installAutonomousSkillForge(bot);
 
 const { installHabitSuite } = require("./modules/habit-suite");
 installHabitSuite(bot);
@@ -7020,6 +7022,9 @@ bot.on("message:text", async ctx => {
   // Route game-creation requests to the cloud Godot agent before the normal chat model.
   if (await handleGameStudioRequest(ctx, addressedQuestion)) return;
 
+  // If no dedicated handler matched, NEXUS can create and persist a reusable workflow skill.
+  const autonomousSkill = await prepareAutonomousSkill(ctx, addressedQuestion);
+
   const rememberMatch = addressedQuestion.match(/^(?:запомни|сохрани в памяти)\s*[:,]?\s*(?:что\s+)?([\s\S]{2,1500})$/iu);
   if (rememberMatch) {
     const saved = await addLongTermFact(userId, rememberMatch[1].trim());
@@ -7103,7 +7108,7 @@ bot.on("message:text", async ctx => {
       ...(sharedGroupMode
         ? { historyKey: "group:" + ctx.chat.id, includePersonalMemory: false }
         : {}),
-      ...(replyContext ? { replyContext } : {})
+      ...((replyContext || autonomousSkill?.context) ? { replyContext: [replyContext, autonomousSkill?.context].filter(Boolean).join("\n\n") } : {})
     };
     const effectiveSearchMode = searchMode || repliedPhotoHasProductLink;
     const result = await askAI(
