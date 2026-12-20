@@ -26,6 +26,7 @@ const ffmpegPath = require("ffmpeg-static");
 const { routeTask, MODEL_GPT, MODEL_QWEN } = require("./modules/model-router");
 const { installRobloxAssetStudio, handleRobloxAssetRequest } = require("./modules/roblox-asset-studio");
 const { prepareAutonomousSkill, installAutonomousSkillForge } = require("./modules/autonomous-skill-forge");
+const { preparePublicApiCapability, installCapabilityEngine } = require("./modules/autonomous-capability-engine");
 const { handleGameStudioRequest, handleProjectHostingApproval, handleProjectBotToken, handleProjectModification, handleProjectFollowup, getProjectReplyContext, beginCodeStudioPrompt, handlePendingCodePrompt } = require("./modules/game-studio");
 
 // ======================================================
@@ -168,6 +169,7 @@ const { installLearningSuite, getLearningContext, remember: rememberLearning } =
 installLearningSuite(bot);
 installRobloxAssetStudio(bot);
 installAutonomousSkillForge(bot);
+installCapabilityEngine(bot);
 
 const { installHabitSuite } = require("./modules/habit-suite");
 installHabitSuite(bot);
@@ -7023,6 +7025,7 @@ bot.on("message:text", async ctx => {
   if (await handleGameStudioRequest(ctx, addressedQuestion)) return;
 
   // If no dedicated handler matched, NEXUS can create and persist a reusable workflow skill.
+  const publicApiCapability = await preparePublicApiCapability(addressedQuestion, userId);
   const autonomousSkill = await prepareAutonomousSkill(ctx, addressedQuestion);
 
   const rememberMatch = addressedQuestion.match(/^(?:запомни|сохрани в памяти)\s*[:,]?\s*(?:что\s+)?([\s\S]{2,1500})$/iu);
@@ -7108,7 +7111,7 @@ bot.on("message:text", async ctx => {
       ...(sharedGroupMode
         ? { historyKey: "group:" + ctx.chat.id, includePersonalMemory: false }
         : {}),
-      ...((replyContext || autonomousSkill?.context) ? { replyContext: [replyContext, autonomousSkill?.context].filter(Boolean).join("\n\n") } : {})
+      ...((replyContext || autonomousSkill?.context || publicApiCapability?.context) ? { replyContext: [replyContext, publicApiCapability?.context, autonomousSkill?.context].filter(Boolean).join("\n\n") } : {})
     };
     const effectiveSearchMode = searchMode || repliedPhotoHasProductLink;
     const result = await askAI(
