@@ -79,6 +79,73 @@ textarea::placeholder{color:#81888b}
 .login-card{border:1px solid #b96f3a77;border-radius:2px;background:linear-gradient(145deg,#20262c,#11161c);clip-path:polygon(0 0,calc(100% - 18px) 0,100% 18px,100% 100%,0 100%);box-shadow:0 20px 70px #0009}
 .login-card h1{text-transform:uppercase;letter-spacing:3px}.login-card p{color:#aeb4b7}
 @media(max-width:700px){.topbar{height:58px;flex-basis:58px;padding:0 15px}.mobile-brand{letter-spacing:2px;color:#e4a064}.messages{padding:18px 12px}.welcome{padding:23px 19px}.msg{padding:12px 11px;gap:9px}.composer-wrap{padding:9px 11px calc(12px + env(safe-area-inset-bottom))}.hint{font-size:8px}.sidebar{display:none}}
+
+/* Clean ChatGPT-like NEXUS interface */
+:root{color-scheme:dark;font-family:ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#212121;color:#ececec}
+body{background:#212121;background-image:none}
+.sidebar{width:260px;flex-basis:260px;background:#171717;border:0;padding:16px 12px;gap:14px;box-shadow:none}
+.brand{font-size:16px;letter-spacing:0;font-weight:650;padding:7px 9px 18px;border:0;color:#f5f5f5}
+.logo{width:30px;height:30px;border-radius:50%;background:#f4f4f4;color:#171717;clip-path:none;font-size:17px}
+.new{background:transparent;border:1px solid #ffffff2b;color:#f1f1f1;border-radius:9px;padding:11px 12px;font-weight:500;letter-spacing:0;text-transform:none;box-shadow:none}
+.new:hover,.side-link:hover{background:#ffffff12}
+.side-caption{font-size:12px;color:#9b9b9b;letter-spacing:0;text-transform:none;font-weight:500}
+.side-link{border:0;border-radius:8px;color:#d1d1d1;padding:10px 11px;font-size:13px;text-transform:none;letter-spacing:0;font-weight:400}
+.side-bottom{border-color:#ffffff17;color:#9b9b9b;font-size:11px;letter-spacing:0;text-transform:none}
+.main{background:#212121}
+.topbar{height:56px;flex-basis:56px;border:0;background:#212121;padding:0 22px}
+.top-title{font-size:14px;letter-spacing:0;text-transform:none;font-weight:600;color:#ececec}
+.user{border:1px solid #ffffff26;background:#2f2f2f;color:#e6e6e6;border-radius:18px;font-size:12px;letter-spacing:0;text-transform:none}
+.install{display:block;border:1px solid #ffffff2b;background:#2f2f2f;color:#ededed;border-radius:8px;padding:7px 10px;font-size:12px}
+.install:hover{background:#414141}
+.messages{padding:30px 22px 24px;background:none}
+.thread{width:min(768px,100%);gap:26px}
+.welcome{position:relative;text-align:center;margin:auto;padding:10vh 12px 8vh;background:none;border:0;clip-path:none}
+.welcome:before{display:none}
+.welcome h1{font-size:28px;font-weight:600;letter-spacing:0;text-transform:none;color:#ececec;margin-bottom:12px}
+.welcome p{color:#a1a1a1;font-size:14px}
+.msg{display:flex;gap:12px;align-items:flex-start;line-height:1.65;font-size:15px;padding:0;background:none;border:0;clip-path:none}
+.msg.user{align-self:flex-end;max-width:82%;background:#303030;border:0;border-radius:20px;padding:10px 16px}
+.msg.user .avatar{display:none}
+.msg.assistant{max-width:100%;padding:0}
+.avatar{border-radius:50%;background:#303030;color:#e6e6e6;font-size:11px}
+.msg.assistant .avatar{background:#10a37f;color:#fff}
+.content{color:#ececec;padding-top:2px}
+.sources{border-top:1px solid #ffffff20;color:#aaa}
+.content a,.sources a{color:#8ab4f8}
+.typing{color:#aaa}
+.composer-wrap{padding:10px 22px calc(16px + env(safe-area-inset-bottom));background:#212121;border:0}
+.composer{width:min(768px,100%);border:1px solid #ffffff26;background:#303030;border-radius:26px;padding:10px 13px 9px;box-shadow:none}
+textarea{font-size:15px;color:#ececec}
+textarea::placeholder{color:#9b9b9b}
+.hint{color:#9b9b9b;text-transform:none;letter-spacing:0;font-size:11px}
+.send{border:0;border-radius:50%;background:#f4f4f4;color:#202020;width:34px;height:34px}
+.send:hover{background:#d7d7d7}
+.notice{color:#888;font-size:11px;letter-spacing:0;text-transform:none}
+.login{background:#212121}
+.login-card{border:1px solid #ffffff20;border-radius:18px;background:#2a2a2a;clip-path:none;box-shadow:none}
+.login-card h1{text-transform:none;letter-spacing:0}
+.login-card p{color:#aaa}
+.install-help{position:fixed;inset:0;z-index:1000;background:#0009;display:flex;align-items:center;justify-content:center;padding:20px}
+.install-help-card{width:min(390px,100%);background:#2b2b2b;border:1px solid #ffffff20;border-radius:16px;padding:22px;color:#eee;box-shadow:0 16px 60px #0008}
+.install-help-card h2{font-size:19px;margin:0 0 12px}
+.install-help-card p,.install-help-card li{font-size:14px;line-height:1.6;color:#c7c7c7}
+.install-help-card button{margin-top:12px;background:#eee;color:#222;border:0;border-radius:9px;padding:10px 16px;font-weight:600}
+@media(max-width:700px){
+ .sidebar{display:none}
+ .topbar{height:56px;flex-basis:56px;padding:0 13px}
+ .mobile-brand{display:block;font-weight:650;letter-spacing:0;color:#eee;font-size:15px}
+ .top-title{display:none}
+ .messages{padding:20px 14px}
+ .thread{gap:22px}
+ .welcome{padding:12vh 8px 8vh}
+ .welcome h1{font-size:24px}
+ .msg{font-size:14px;gap:9px}
+ .msg.user{max-width:88%;padding:9px 13px}
+ .composer-wrap{padding:8px 10px calc(10px + env(safe-area-inset-bottom))}
+ .hint{font-size:10px}
+ .install{font-size:11px;padding:7px 9px}
+}
+
 </style>
 </head>
 <body>
@@ -97,7 +164,24 @@ const layout=$("layout"),login=$("login"),thread=$("thread"),messages=$("message
 let token=localStorage.getItem("nexus_web_token")||"",busy=false,deferredInstall=null;
 if("serviceWorker" in navigator){navigator.serviceWorker.register("/sw.js").catch(()=>{});}
 window.addEventListener("beforeinstallprompt",e=>{e.preventDefault();deferredInstall=e;$("installApp").style.display="block";});
-$("installApp").addEventListener("click",async()=>{if(!deferredInstall){alert("В меню браузера выбери «Установить приложение» или «Добавить на главный экран».");return;}deferredInstall.prompt();await deferredInstall.userChoice;deferredInstall=null;$("installApp").style.display="none";});
+function showInstallHelp(){
+ const existing=document.getElementById("installHelp");if(existing)existing.remove();
+ const wrap=document.createElement("div");wrap.id="installHelp";wrap.className="install-help";
+ const card=document.createElement("div");card.className="install-help-card";
+ const isIOS=/iphone|ipad|ipod/i.test(navigator.userAgent);
+ const isAndroid=/android/i.test(navigator.userAgent);
+ const steps=isIOS?"1. Нажми кнопку «Поделиться» в Safari.\\n2. Выбери «На экран Домой».\\n3. Нажми «Добавить».":isAndroid?"1. Открой меню браузера ⋮ в правом верхнем углу.\\n2. Выбери «Установить приложение» или «Добавить на главный экран».\\n3. Подтверди установку.":"Открой меню браузера и выбери «Установить приложение» или «Создать ярлык».";
+ const h=document.createElement("h2");h.textContent="Установить NEXUS AI";
+ const p=document.createElement("p");p.style.whiteSpace="pre-line";p.textContent=steps;
+ const b=document.createElement("button");b.textContent="Понятно";b.onclick=()=>wrap.remove();
+ card.append(h,p,b);wrap.append(card);wrap.addEventListener("click",e=>{if(e.target===wrap)wrap.remove()});document.body.append(wrap);
+}
+$("installApp").addEventListener("click",async()=>{
+ if(deferredInstall){try{await deferredInstall.prompt();const choice=await deferredInstall.userChoice;if(choice?.outcome==="accepted")$("installApp").textContent="Установлено";}catch(e){showInstallHelp()}finally{deferredInstall=null;}return;}
+ if(window.matchMedia("(display-mode: standalone)").matches||window.navigator.standalone){$("installApp").textContent="Уже установлено";return;}
+ showInstallHelp();
+});
+window.addEventListener("appinstalled",()=>{$("installApp").textContent="Установлено";deferredInstall=null;});
 function showLogin(text){layout.style.display="none";login.style.display="flex";$("loginText").textContent=text||"Для входа отправь боту NEXUS AI команду /web в Telegram и открой персональную ссылку."}
 function addMessage(role,text,annotations){
  const welcome=thread.querySelector(".welcome");if(welcome)welcome.remove();
