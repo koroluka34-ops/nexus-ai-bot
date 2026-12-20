@@ -1,0 +1,19 @@
+{
+  "name": "NEXUS AI",
+  "short_name": "NEXUS",
+  "description": "Личный ИИ-помощник NEXUS AI",
+  "start_url": "/app",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#111318",
+  "theme_color": "#111318",
+  "icons": [
+    {
+      "src": "/assets/app-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
