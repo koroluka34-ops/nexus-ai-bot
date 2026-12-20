@@ -7562,6 +7562,16 @@ async function start() {
             if (!Array.isArray(chats)) chats = [];
             if (!chats.length) {
               chats = [{ id: "main", title: "Старый диалог", updatedAt: Date.now() }];
+              try {
+                const legacy = await loadHistory(session.userId);
+                if (legacy.length) {
+                  histories.set(session.userId + ":webchat:main", legacy.slice(-MAX_HISTORY * 2));
+                  historyLoads.add(session.userId + ":webchat:main");
+                  await saveHistory(session.userId + ":webchat:main");
+                }
+              } catch (migrationError) {
+                console.error("NEXUS WEB HISTORY MIGRATION:", migrationError.message);
+              }
               await writeKvJson(chatsKey, chats);
             }
             return chats.sort((a,b)=>(b.updatedAt||0)-(a.updatedAt||0));
