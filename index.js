@@ -7122,23 +7122,23 @@ bot.on("message:text", async ctx => {
     searchUsers.delete(userId);
   }
 
-  const status = await ctx.reply(
-    searchMode ? "🌐 Ищу информацию" : "🤔 Думаю"
-  );
-
-  // Keep Telegram's native typing indicator alive and animate the visible status.
   const thinkingFrames = searchMode
-    ? ["🌐 Ищу информацию", "🌐 Ищу информацию.", "🌐 Ищу информацию..", "🌐 Ищу информацию..."]
-    : ["🤔 Думаю", "🤔 Думаю.", "🤔 Думаю..", "🤔 Думаю..."];
-  let thinkingFrame = 0;
+    ? ["🌐 Ищу информацию...", "🌐 Ищу информацию.", "🌐 Ищу информацию.."]
+    : ["🤔 Думаю...", "🤔 Думаю.", "🤔 Думаю.."];
+  // Show an animated-looking first frame immediately; do not delay the actual answer.
+  const status = await ctx.reply(thinkingFrames[0]);
+
+  // Telegram's native typing indicator must start immediately (not after the first 4s pulse).
+  ctx.api.sendChatAction(ctx.chat.id, "typing").catch(() => {});
   const typingPulse = setInterval(() => {
     ctx.api.sendChatAction(ctx.chat.id, "typing").catch(() => {});
   }, 4000);
+  let thinkingFrame = 0;
   const thinkingAnimation = setInterval(() => {
     thinkingFrame = (thinkingFrame + 1) % thinkingFrames.length;
     ctx.api.editMessageText(ctx.chat.id, status.message_id, thinkingFrames[thinkingFrame])
       .catch(() => {});
-  }, 1300);
+  }, 500);
 
   try {
     const planningStartedAt = Date.now();
