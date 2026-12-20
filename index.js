@@ -2444,12 +2444,15 @@ async function handleIncomingVideo(ctx, video, isVideoNote = false) {
   busyUsers.add(userId);
   const status = await ctx.reply("🎬 Просматриваю видео и извлекаю ключевые кадры...");
   try {
-    const prompt = String(ctx.message.caption || "").trim();
+    const caption = String(ctx.message.caption || "").trim();
+    const prompt = caption || (isVideoNote
+      ? "Это видеокружок, присланный собеседником в обычном дружеском чате. Внимательно пойми, что на нём происходит, какое настроение и шутка/ситуация считывается. НЕ пересказывай кадры и НЕ описывай предметы. Ответь естественно, коротко и живо, как приятель в переписке: можешь пошутить, удивиться, посмеяться или тепло отреагировать, если это действительно подходит к увиденному. Не выдумывай деталей и не смейся автоматически, если ничего смешного нет. Если на видео виден текст, можешь коротко отреагировать на его смысл."
+      : "Посмотри видео как сообщение от собеседника. Пойми его смысл и ответь естественно, по-дружески и по контексту. Не выдавай сухое описание происходящего; отреагируй на видео, как живой собеседник. Если уместно — пошути или удивись. Не выдумывай деталей.");
     const answer = await analyzeTelegramVideo(ctx, video, prompt, userId);
     await ctx.api.deleteMessage(ctx.chat.id, status.message_id).catch(() => {});
     // If the user has already asked something else, don't send a stale video reply.
     if (latestUserRequest.get(userId) !== requestToken) return;
-    addHistory(userId, "user", (isVideoNote ? "[Видеокружок] " : "[Видео] ") + (prompt || "Опиши, что происходит в видео."));
+    addHistory(userId, "user", (isVideoNote ? "[Видеокружок: содержание учтено, отвечай по смыслу, не описывай кадры] " : "[Видео] ") + (caption || "Пользователь прислал видео без подписи."));
     addHistory(userId, "assistant", answer);
     await deliverAnswer(ctx, userId, {
       answer,
@@ -6834,24 +6837,33 @@ bot.on("message:text", async ctx => {
     busyUsers.add(userId);
     const videoStatus = await ctx.reply("🎧 Проверяю видео и распознаю речь...");
     try {
-      const transcript = await transcribeVideoAudio(ctx, repliedVideo);
+      let transcript = "";
+      let transcriptError = "";
+      try {
+        transcript = await transcribeVideoAudio(ctx, repliedVideo);
+      } catch (audioError) {
+        transcriptError = String(audioError.message || audioError);
+        console.warn("NEXUS REPLIED VIDEO AUDIO:", transcriptError);
+      }
+
       let visualContext = "";
       try {
         visualContext = await analyzeTelegramVideo(ctx, repliedVideo,
-          "Кратко опиши только важные визуальные детали видео. Не выдумывай звук или речь.", userId);
+          "ВАЖНО: пользователь ответил на это видео и просит перевести английские сообщения/надписи. Внимательно ПРОЧИТАЙ (OCR) весь видимый текст на экране, особенно английские слова, сообщения, подписи и субтитры. Сначала дословно перепиши видимый английский текст, сохрани порядок строк и пунктуацию. Если текст неразборчив, отметь это. Не ограничивайся описанием картинки. Если текста нет, кратко объясни, что визуально происходит.", userId);
       } catch (visualError) {
-        console.warn("NEXUS REPLIED VIDEO VISUAL:", visualError.message);
+        console.warn("NEXUS REPLIED VIDEO OCR:", visualError.message);
       }
       const mediaContext = [
-        "ПОЛЬЗОВАТЕЛЬ ОТВЕТИЛ НА " + (repliedMessage.video_note ? "ВИДЕОКРУЖОК" : "ВИДЕО") + ". Это точное сообщение, к которому относится его вопрос.",
-        transcript ? "РАСПОЗНАННАЯ РЕЧЬ ИЗ ЭТОГО ВИДЕО:\n" + transcript : "Распознать речь из видео не удалось или в нём нет аудиодорожки.",
-        visualContext ? "ВИЗУАЛЬНОЕ СОДЕРЖАНИЕ:\n" + visualContext : ""
+        "ПОЛЬЗОВАТЕЛЬ ОТВЕТИЛ ИМЕННО НА ЭТО " + (repliedMessage.video_note ? "ВИДЕОКРУЖОК" : "ВИДЕО") + ". Используй его содержимое как вложение к вопросу, не переспрашивай, что перевести.",
+        transcript ? "РАСПОЗНАННАЯ РЕЧЬ ИЗ АУДИО:\n" + transcript : "",
+        visualContext ? "РАСПОЗНАННЫЙ ВИДИМЫЙ ТЕКСТ И СОДЕРЖАНИЕ КАДРОВ (OCR/VISION):\n" + visualContext : "",
+        transcriptError ? "Аудио распознать не удалось: " + transcriptError : ""
       ].filter(Boolean).join("\n\n");
-      const translationIntent = /перевед|перевод|что там говорят|что сказан|на русский|по-русски|английск|субтитр/iu.test(addressedQuestion);
+      const translationIntent = /перевед|перевод|что там написан|что написано|что это значит|что тут|на русский|по-русски|английск|субтитр|текст/iu.test(addressedQuestion);
       let result;
-      if (translationIntent && transcript) {
+      if (translationIntent) {
         result = await askAI(userId,
-          "Переведи на русский язык речь из видео. Сохрани смысл и порядок реплик. Не пересказывай и не добавляй того, чего нет в оригинале. Если есть неразборчивые фрагменты, отметь их.\n\nТЕКСТ РЕЧИ:\n" + transcript,
+          "Пользователь просит перевести/объяснить содержимое видео, на которое он ответил. Самостоятельно используй распознанный текст с кадров и/или речь из аудио ниже. Если есть английские надписи на экране — переведи их на русский, сохраняя смысл и порядок. Если текста не удалось разобрать, скажи конкретно, что не получилось прочитать, но НЕ спрашивай пользователя, какой именно текст он имеет в виду: он ответил на это видео.\n\n" + mediaContext,
           false,
           { replyContext: mediaContext }
         );
@@ -6859,14 +6871,7 @@ bot.on("message:text", async ctx => {
         result = await askAI(userId, addressedQuestion, false, { replyContext: mediaContext });
       }
       await ctx.api.deleteMessage(ctx.chat.id, videoStatus.message_id).catch(() => {});
-      if (!transcript && translationIntent) {
-        await deliverAnswer(ctx, userId, {
-          answer: "Я понял, что ты ответил именно на этот видеокружок, но не смог извлечь из него речь. Возможно, в нём нет аудио или звук не распознался.",
-          annotations: [], provider: "NEXUS Video"
-        });
-      } else {
-        await deliverAnswer(ctx, userId, result);
-      }
+      await deliverAnswer(ctx, userId, result);
     } catch (error) {
       await ctx.api.editMessageText(ctx.chat.id, videoStatus.message_id,
         "❌ Не удалось обработать видео: " + String(error.message).slice(0, 1200)).catch(() => {});
