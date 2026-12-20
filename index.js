@@ -7526,7 +7526,7 @@ async function start() {
       return;
     }
 
-    if (req.method === "POST" && ["/api/web/guest", "/api/web/exchange", "/api/web/history", "/api/web/chat", "/api/web/reset", "/api/web/chats", "/api/web/chat/create", "/api/web/chat/delete", "/api/web/chat/rename", "/api/web/image", "/api/web/media"].includes(req.url)) {
+    if (req.method === "POST" && ["/api/web/guest", "/api/web/exchange", "/api/web/history", "/api/web/chat", "/api/web/reset", "/api/web/chats", "/api/web/chat/create", "/api/web/chat/delete", "/api/web/chat/rename", "/api/web/image", "/api/web/media", "/api/web/images"].includes(req.url)) {
       let body = "";
       req.on("data", chunk => {
         body += chunk;
@@ -7646,6 +7646,25 @@ async function start() {
             }
             return chats.sort((a,b)=>(b.updatedAt||0)-(a.updatedAt||0));
           };
+          if (req.url === "/api/web/images") {
+            const chats = await readChats();
+            const images = [];
+            let totalBytes = 0;
+            for (const chat of chats.slice(0, 40)) {
+              const key = session.userId + ":webchat:" + String(chat.id || "main").slice(0, 80);
+              const history = await loadHistory(key);
+              for (let i = history.length - 1; i >= 0; i--) {
+                const item = history[i];
+                if (!item?.media || !/^image\/(jpeg|png|webp|gif)$/i.test(item.media.mime || "") || typeof item.media.data !== "string") continue;
+                const size = Buffer.byteLength(item.media.data, "utf8");
+                if (images.length >= 24 || totalBytes + size > 8 * 1024 * 1024) break;
+                images.push({ chatId: chat.id, title: chat.title || "Изображение", mime: item.media.mime, data: item.media.data });
+                totalBytes += size;
+              }
+              if (images.length >= 24 || totalBytes >= 8 * 1024 * 1024) break;
+            }
+            return sendJson(200, { images });
+          }
           if (req.url === "/api/web/chats") {
             const chats = await readChats();
             return sendJson(200, { chats });
