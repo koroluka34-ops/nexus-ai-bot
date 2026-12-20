@@ -139,7 +139,7 @@ function authForOperation(spec,op,api,server) {
 function listSafeOperations(spec,servers,api) {
   const operations=[];
   for(const [path,methods] of Object.entries(spec.paths||{})) {
-    if(/\\{[^}]+\\}/.test(path)) continue;
+    if(/\{[^}]+\}/.test(path)) continue;
     for(const [method,op] of Object.entries(methods||{})) {
       if(method.toLowerCase()!=="get"||!op||typeof op!=="object") continue;
       const params=[...(spec.parameters||[]),...(op.parameters||[])];
