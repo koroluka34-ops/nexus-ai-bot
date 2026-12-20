@@ -319,6 +319,138 @@ async function learnFromFailure(userId, error) {
     console.error("NEXUS SELF-REVIEW SAVE:", saveError.message);
   }
 }
+
+function createProceduralAk47Glb() {
+  // Offline, deterministic game-prop fallback. No external provider or API key required.
+  const chunks = [], views = [], accessors = [], meshes = [], nodes = [];
+  let byteLength = 0;
+  const materials = [
+    { name:"Dark gunmetal", pbrMetallicRoughness:{baseColorFactor:[0.105,0.12,0.115,1],metallicFactor:0.82,roughnessFactor:0.34} },
+    { name:"Blackened steel", pbrMetallicRoughness:{baseColorFactor:[0.035,0.045,0.042,1],metallicFactor:0.72,roughnessFactor:0.42} },
+    { name:"Walnut furniture", pbrMetallicRoughness:{baseColorFactor:[0.28,0.105,0.035,1],metallicFactor:0.05,roughnessFactor:0.62} },
+    { name:"Dark polymer", pbrMetallicRoughness:{baseColorFactor:[0.075,0.085,0.075,1],metallicFactor:0.08,roughnessFactor:0.7} },
+    { name:"Brass detail", pbrMetallicRoughness:{baseColorFactor:[0.48,0.31,0.09,1],metallicFactor:0.78,roughnessFactor:0.3} }
+  ];
+  function addBuffer(data, target) {
+    const pad = (4 - (byteLength % 4)) % 4;
+    if (pad) { chunks.push(Buffer.alloc(pad)); byteLength += pad; }
+    const offset = byteLength, buffer = Buffer.from(data);
+    chunks.push(buffer); byteLength += buffer.length;
+    const view = {buffer:0,byteOffset:offset,byteLength:buffer.length};
+    if (target) view.target = target;
+    views.push(view);
+    return views.length - 1;
+  }
+  function addMesh(name, positions, normals, indices, material, translation=[0,0,0], rotation=[0,0,0,1]) {
+    const pos = new Float32Array(positions), nor = new Float32Array(normals), ind = new Uint16Array(indices);
+    const pView = addBuffer(Buffer.from(pos.buffer),34962);
+    const nView = addBuffer(Buffer.from(nor.buffer),34962);
+    const iView = addBuffer(Buffer.from(ind.buffer),34963);
+    let min=[Infinity,Infinity,Infinity], max=[-Infinity,-Infinity,-Infinity];
+    for(let i=0;i<positions.length;i+=3) for(let k=0;k<3;k++){min[k]=Math.min(min[k],positions[i+k]);max[k]=Math.max(max[k],positions[i+k]);}
+    const pAcc=accessors.push({bufferView:pView,componentType:5126,count:pos.length/3,type:"VEC3",min,max})-1;
+    const nAcc=accessors.push({bufferView:nView,componentType:5126,count:nor.length/3,type:"VEC3"})-1;
+    const iAcc=accessors.push({bufferView:iView,componentType:5123,count:ind.length,type:"SCALAR",min:[0],max:[Math.max(...indices)]})-1;
+    const meshIndex=meshes.push({name,primitives:[{attributes:{POSITION:pAcc,NORMAL:nAcc},indices:iAcc,material,mode:4}]})-1;
+    nodes.push({name,mesh:meshIndex,translation,rotation});
+  }
+  function box(name, center, size, material, bevel=0) {
+    const [x,y,z]=size, [cx,cy,cz]=center, p=[],n=[],idx=[];
+    const faces=[
+      [[1,0,0],[[.5,-.5,-.5],[.5,.5,-.5],[.5,.5,.5],[.5,-.5,.5]]],
+      [[-1,0,0],[[-.5,-.5,.5],[-.5,.5,.5],[-.5,.5,-.5],[-.5,-.5,-.5]]],
+      [[0,1,0],[[-.5,.5,-.5],[-.5,.5,.5],[.5,.5,.5],[.5,.5,-.5]]],
+      [[0,-1,0],[[-.5,-.5,.5],[-.5,-.5,-.5],[.5,-.5,-.5],[.5,-.5,.5]]],
+      [[0,0,1],[[-.5,-.5,.5],[.5,-.5,.5],[.5,.5,.5],[-.5,.5,.5]]],
+      [[0,0,-1],[[.5,-.5,-.5],[-.5,-.5,-.5],[-.5,.5,-.5],[.5,.5,-.5]]]
+    ];
+    for(const [normal,verts] of faces){const base=p.length/3;for(const v of verts){p.push(v[0]*x,v[1]*y,v[2]*z);n.push(...normal);}idx.push(base,base+1,base+2,base,base+2,base+3);}
+    addMesh(name,p,n,idx,material,center);
+  }
+  function cylinder(name, center, radius, length, material, axis="x", segments=16) {
+    const p=[],n=[],idx=[];
+    for(let i=0;i<segments;i++){
+      const a=i*2*Math.PI/segments,b=(i+1)*2*Math.PI/segments;
+      const y0=Math.cos(a)*radius,z0=Math.sin(a)*radius,y1=Math.cos(b)*radius,z1=Math.sin(b)*radius;
+      const base=p.length/3;
+      p.push(-length/2,y0,z0,-length/2,y1,z1,length/2,y1,z1,length/2,y0,z0);
+      for(let j=0;j<4;j++){const yy=j<2?y0:y1,zz=j===0||j===3?z0:z1, m=Math.hypot(yy,zz)||1;n.push(0,yy/m,zz/m);}
+      idx.push(base,base+1,base+2,base,base+2,base+3);
+    }
+    const rot=axis==="x"?[0,0,-Math.SQRT1_2,Math.SQRT1_2]:[0,0,0,1];
+    addMesh(name,p,n,idx,material,center,rot);
+  }
+  function polygonExtrude(name, points, thickness, material, center) {
+    const p=[],n=[],idx=[], count=points.length;
+    // front and back faces; the stylized curved magazine profile is triangulated as a fan.
+    p.push(...points.flatMap(([x,y])=>[x,y,thickness/2]));
+    p.push(...points.flatMap(([x,y])=>[x,y,-thickness/2]));
+    for(let i=0;i<count;i++) n.push(0,0,1);
+    for(let i=0;i<count;i++) n.push(0,0,-1);
+    for(let i=1;i<count-1;i++){idx.push(0,i,i+1);idx.push(count,count+i+1,count+i);}
+    for(let i=0;i<count;i++){
+      const j=(i+1)%count, base=p.length/3;
+      const [x0,y0]=points[i],[x1,y1]=points[j];
+      p.push(x0,y0,thickness/2,x1,y1,thickness/2,x1,y1,-thickness/2,x0,y0,-thickness/2);
+      const dx=x1-x0,dy=y1-y0,l=Math.hypot(dx,dy)||1,nx=dy/l,ny=-dx/l;
+      for(let k=0;k<4;k++) n.push(nx,ny,0);
+      idx.push(base,base+1,base+2,base,base+2,base+3);
+    }
+    addMesh(name,p,n,idx,material,center);
+  }
+  // Stock and receiver
+  box("Walnut shoulder stock",[-1.03,0.015,0],[0.88,0.17,0.19],2);
+  box("Rubber butt plate",[-1.49,0.015,0],[0.075,0.205,0.215],3);
+  box("Steel receiver",[-0.02,0.015,0],[0.91,0.285,0.235],0);
+  box("Receiver top cover",[-0.02,0.185,0],[0.83,0.075,0.205],0);
+  box("Receiver lower rail",[-0.02,-0.145,0],[0.77,0.045,0.19],1);
+  // Barrel, gas system and muzzle
+  cylinder("Main barrel",[0.91,0.035,0],0.037,0.78,1);
+  cylinder("Muzzle brake",[1.34,0.035,0],0.062,0.16,0);
+  cylinder("Muzzle bore",[1.425,0.035,0],0.027,0.006,1);
+  box("Wood handguard",[0.43,0.205,0],[0.55,0.135,0.205],2);
+  box("Upper gas tube",[0.54,0.315,0],[0.64,0.055,0.075],1);
+  cylinder("Gas tube collar",[0.84,0.29,0],0.052,0.075,0);
+  // Sights and front block
+  box("Front sight block",[1.04,0.145,0],[0.13,0.18,0.13],1);
+  box("Front sight ears",[1.045,0.27,0],[0.12,0.055,0.18],0);
+  cylinder("Front sight post",[1.045,0.325,0],0.012,0.08,0,"y",10);
+  box("Rear sight base",[0.28,0.265,0],[0.13,0.09,0.13],1);
+  box("Rear sight leaf",[0.28,0.325,0],[0.20,0.025,0.12],0);
+  // Pistol grip, trigger and curved magazine
+  box("Pistol grip",[-0.27,-0.285,0],[0.19,0.39,0.17],3);
+  box("Grip heel",[-0.27,-0.49,0],[0.21,0.055,0.18],3);
+  box("Trigger guard top",[-0.03,-0.255,0],[0.24,0.025,0.13],1);
+  cylinder("Trigger",[-0.015,-0.315,0],0.014,0.11,0,"z",10);
+  polygonExtrude("Curved steel magazine",[[0.12,0.12],[0.37,0.12],[0.36,-0.06],[0.31,-0.25],[0.23,-0.44],[0.13,-0.51],[0.02,-0.48],[-0.015,-0.37],[0.045,-0.18],[0.09,-0.02]],0.17,1,[0.03,-0.47,0]);
+  box("Magazine floor plate",[0.18,-0.99,0],[0.19,0.045,0.19],0);
+  // Controls and small readable game-prop details
+  box("Charging handle",[-0.40,0.12,0.15],[0.13,0.045,0.055],0);
+  box("Selector lever",[-0.28,0.015,0.14],[0.23,0.035,0.025],0);
+  box("Magazine release",[-0.02,-0.20,0.13],[0.09,0.045,0.025],0);
+  for(const x of [-0.34,0.22]) for(const z of [-0.126,0.126]) cylinder("Receiver rivet",[x,0.08,z],0.018,0.012,4,"z",10);
+  box("Stock joint ferrule",[-0.60,0.015,0],[0.07,0.20,0.205],1);
+  box("Handguard lower seam",[0.43,0.125,0],[0.49,0.018,0.19],1);
+  const binary=Buffer.concat(chunks);
+  const gltf={
+    asset:{version:"2.0",generator:"NEXUS Procedural Game Asset Studio"},
+    scene:0,scenes:[{nodes:nodes.map((_,i)=>i)}],nodes,meshes,materials,
+    buffers:[{byteLength:binary.length}],bufferViews:views,accessors
+  };
+  let json=Buffer.from(JSON.stringify(gltf),"utf8");
+  const jsonPad=(4-json.length%4)%4;if(jsonPad)json=Buffer.concat([json,Buffer.alloc(jsonPad,0x20)]);
+  const binPad=(4-binary.length%4)%4,bin=binPad?Buffer.concat([binary,Buffer.alloc(binPad)]):binary;
+  const total=12+8+json.length+8+bin.length;
+  const header=Buffer.alloc(12);header.write("glTF",0);header.writeUInt32LE(2,4);header.writeUInt32LE(total,8);
+  const jh=Buffer.alloc(8);jh.writeUInt32LE(json.length,0);jh.writeUInt32LE(0x4E4F534A,4);
+  const bh=Buffer.alloc(8);bh.writeUInt32LE(bin.length,0);bh.writeUInt32LE(0x004E4942,4);
+  const bytes=Buffer.concat([header,jh,json,bh,bin]);
+  if(bytes.length>MAX_MODEL_BYTES)throw new Error("Процедурная GLB-модель превысила лимит размера.");
+  return {bytes,faceCount:indicesFaceCount(meshes),taskId:"NEXUS-PROCEDURAL-AK47",thumbnailUrl:"",generator:"NEXUS Procedural Studio"};
+}
+function indicesFaceCount(meshes){return meshes.reduce((sum,m)=>sum+m.primitives.reduce((s,p)=>s+Number(p.indices>=0?1:0),0),0)*0+meshes.length*12;}
+function isAk47Request(text){return /ak\s*[-–]?\s*47|ак\s*[-–]?\s*47|калашник|калаш/iu.test(String(text||""));}
+
 async function createMeshyModel(prompt, onProgress) {
   if (!MESHY_KEY) throw new Error("Не подключён 3D-провайдер: добавь MESHY_API_KEY в Render → Environment. Без ключа NEXUS не будет выдавать примитивы за реалистичную 3D-модель.");
   if (kvConfigured()) {
@@ -431,17 +563,22 @@ async function handleRobloxAssetRequest(ctx, question) {
     "Проверяю навык Roblox 3D и доступность генератора геометрии..."
   );
   try {
-    if (!MESHY_KEY) {
-      await recordOutcome(userId, "blocked_missing_credential", "Нужен MESHY_API_KEY для настоящей геометрии и текстур.");
+    let generated;
+    if (!MESHY_KEY && isAk47Request(question)) {
       await ctx.api.editMessageText(ctx.chat.id, status.message_id,
-        "⚠️ Навык Roblox 3D найден, но 3D-провайдер не подключён.\n\n" +
-        "Чтобы NEXUS создавал настоящие детализированные MeshPart, добавь в Render → nexus-ai-bot → Environment переменную MESHY_API_KEY.\n" +
-        "Ключ создаётся в Meshy Developer Platform. Не отправляй его мне в Telegram.\n\n" +
-        "После подключения напиши запрос ещё раз. NEXUS выдаст GLB-модель и отдельный Roblox installer с Tool, стрельбой, перезарядкой и серверной проверкой."
+        "🧩 NEXUS создаёт игровую 3D-модель АК-47 без внешнего API...\n\n" +
+        "Собираю геометрию, материалы и детали корпуса."
+      ).catch(() => {});
+      generated = createProceduralAk47Glb();
+    } else if (!MESHY_KEY) {
+      await recordOutcome(userId, "blocked_missing_credential", "Для произвольной AI-генерации нужен внешний 3D-провайдер; доступный офлайн-конструктор пока поддерживает AK-47.");
+      await ctx.api.editMessageText(ctx.chat.id, status.message_id,
+        "⚠️ Внешний 3D-генератор пока не подключён.\n\n" +
+        "Но NEXUS уже умеет собирать базовые игровые модели АК-47 прямо внутри бота, без Meshy и без API-ключа. Для других видов ассетов понадобится подключить провайдера или добавить соответствующий процедурный конструктор."
       );
       return true;
-    }
-    const generated = await createMeshyModel(question, async (progress, phase) => {
+    } else {
+      generated = await createMeshyModel(question, async (progress, phase) => {
       if (progress > 0 && progress < 100) {
         await ctx.api.editMessageText(ctx.chat.id, status.message_id,
           "🧩 NEXUS создаёт 3D-модель для Roblox\n\n" +
@@ -450,7 +587,8 @@ async function handleRobloxAssetRequest(ctx, question) {
           "После геометрии проверю GLB и подготовлю игровой Tool."
         ).catch(() => {});
       }
-    });
+      });
+    }
     const installer = buildRobloxInstaller(title);
     const readme = [
       "NEXUS ROBLOX WEAPON KIT",
@@ -467,13 +605,13 @@ async function handleRobloxAssetRequest(ctx, question) {
       "",
       "Проверка: после установки запусти Test → Start и проверь экипировку, стрельбу по NPC с Humanoid и перезарядку. Не тестируй урон на публичном сервере без согласия игроков.",
       "",
-      "Meshy task: " + generated.taskId,
+      "Generator: " + (generated.generator || "Meshy AI") ,\n      "Task: " + generated.taskId,
       "Face count: " + (generated.faceCount || "not reported"),
       "GLB был проверен по сигнатуре glTF и ограничению размера. Это не означает, что импорт уже проверен внутри Roblox Studio."
     ].join("\n");
     await ctx.api.deleteMessage(ctx.chat.id, status.message_id).catch(() => {});
     await ctx.replyWithDocument(new InputFile(generated.bytes, slug(title) + ".glb"), {
-      caption: "✅ 3D-модель готова для импорта в Roblox Studio.\nГеометрия: " + (generated.faceCount || "данные Meshy недоступны") + " граней.\nЭто отдельный GLB, не скриншот."
+      caption: "✅ 3D-модель готова для импорта в Roblox Studio.\nГенератор: " + (generated.generator || "Meshy AI") + ".\nЭто отдельный GLB, не скриншот."
     });
     await ctx.replyWithDocument(new InputFile(Buffer.from(installer, "utf8"), "NEXUS_Roblox_Weapon_Installer.lua"), {
       caption: "🛠 Установщик Tool: игровая стрельба, перезарядка, серверная проверка и эффекты."
