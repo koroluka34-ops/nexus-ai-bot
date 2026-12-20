@@ -7146,6 +7146,8 @@ async function start() {
     { command: "overdrive", description: "Запустить команду ИИ-агентов" },
     { command: "agent", description: "Обратиться к ИИ-агенту" },
     { command: "remember", description: "Сохранить факт в память" },
+    { command: "teach", description: "Научить NEXUS на его ошибке" },
+    { command: "learning", description: "Посмотреть сохранённые исправления NEXUS" },
     { command: "memory", description: "Посмотреть сохранённую память" },
     { command: "minecraft", description: "Анализ Minecraft-логов и конфигов" },
     { command: "music", description: "Распознать или создать музыку" },
