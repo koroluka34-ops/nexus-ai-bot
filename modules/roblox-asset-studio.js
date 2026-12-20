@@ -451,6 +451,24 @@ function createProceduralAk47Glb() {
 function indicesFaceCount(meshes,accessors){return meshes.reduce((sum,m)=>sum+m.primitives.reduce((s,p)=>s+Math.floor((accessors[p.indices]?.count||0)/3),0),0);}
 function isAk47Request(text){return /ak\s*[-–]?\s*47|ак\s*[-–]?\s*47|калашник|калаш/iu.test(String(text||""));}
 
+async function hasRecentAk47Asset(userId) {
+  if (!kvConfigured() || !userId) return false;
+  try {
+    const registry = await readKv("nexus:skill-studio:registry:v1");
+    const skill = registry?.skills?.roblox_3d_weapon;
+    return Boolean(
+      skill &&
+      String(skill.lastUserId) === String(userId) &&
+      skill.status === "generated_glb_and_tool_kit" &&
+      Date.now() - Number(skill.lastRunAt || 0) < 6 * 60 * 60 * 1000 &&
+      /AK-47/i.test(String(skill.lastResult || ""))
+    );
+  } catch (error) {
+    console.warn("NEXUS AK47 CONTEXT:", error.message);
+    return false;
+  }
+}
+
 async function createMeshyModel(prompt, onProgress) {
   if (!MESHY_KEY) throw new Error("Не подключён 3D-провайдер: добавь MESHY_API_KEY в Render → Environment. Без ключа NEXUS не будет выдавать примитивы за реалистичную 3D-модель.");
   if (kvConfigured()) {
@@ -618,7 +636,7 @@ async function handleRobloxAssetRequest(ctx, question) {
       caption: "🛠 Установщик Tool: игровая стрельба, перезарядка, серверная проверка и эффекты."
     });
     await ctx.replyWithDocument(new InputFile(Buffer.from(readme, "utf8"), "README_Roblox_Weapon_Kit.txt"));
-    await recordOutcome(userId, "generated_glb_and_tool_kit", "GLB скачан и проверен по формату/размеру; Roblox Studio import/runtime ещё не подтверждены.");
+    await recordOutcome(userId, "generated_glb_and_tool_kit", (isAk47Request(question) ? "AK-47: " : "") + "GLB скачан и проверен по формату/размеру; Roblox Studio import/runtime ещё не подтверждены.");
   } catch (error) {
     console.error("NEXUS ROBLOX ASSET:", error.stack || error.message);
     await learnFromFailure(userId, error);
@@ -633,4 +651,4 @@ async function handleRobloxAssetRequest(ctx, question) {
   return true;
 }
 
-module.exports = { installRobloxAssetStudio, handleRobloxAssetRequest };
+module.exports = { installRobloxAssetStudio, handleRobloxAssetRequest, hasRecentAk47Asset };
