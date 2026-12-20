@@ -226,7 +226,7 @@ let token=localStorage.getItem("nexus_web_token")||"",busy=false,chatId="main",c
 if("serviceWorker"in navigator)navigator.serviceWorker.register("/sw.js").catch(()=>{});
 const NEXUS_APK_URL="https://github.com/koroluka34-ops/nexus-ai-bot/releases/download/nexus-ai-android-2/app-debug.apk";
 const NEXUS_APK_FLAG="nexus_apk_download_started_v1";
-function syncDownloadButtons(){const hidden=localStorage.getItem(NEXUS_APK_FLAG)==="1";for(const id of ["installApp","moreInstallBtn"]){const b=$(id);if(b)b.hidden=hidden}}
+function syncDownloadButtons(){const hidden=localStorage.getItem(NEXUS_APK_FLAG)==="1";for(const id of ["installApp","moreInstallBtn"]){const b=$(id);if(b){b.hidden=hidden;b.style.display=hidden?"none":""}}}
 function downloadNexusApk(){if(localStorage.getItem(NEXUS_APK_FLAG)==="1"){syncDownloadButtons();return}const a=document.createElement("a");a.href=NEXUS_APK_URL;a.rel="noopener";a.style.display="none";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>{try{localStorage.setItem(NEXUS_APK_FLAG,"1");syncDownloadButtons();toast("Скачивание NEXUS AI запущено")}catch(e){toast("Не удалось сохранить состояние кнопки")}},1200)}
 const installButton=$("installApp");if(installButton)installButton.addEventListener("click",downloadNexusApk);
 syncDownloadButtons();
