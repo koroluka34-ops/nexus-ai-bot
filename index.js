@@ -24,6 +24,7 @@ const { spawn } = require("child_process");
 
 const ffmpegPath = require("ffmpeg-static");
 const { routeTask, MODEL_GPT, MODEL_QWEN } = require("./modules/model-router");
+const { installRobloxAssetStudio, handleRobloxAssetRequest } = require("./modules/roblox-asset-studio");
 const { handleGameStudioRequest, handleProjectHostingApproval, handleProjectBotToken, handleProjectModification, handleProjectFollowup, getProjectReplyContext, beginCodeStudioPrompt, handlePendingCodePrompt } = require("./modules/game-studio");
 
 // ======================================================
@@ -164,6 +165,7 @@ installEvolutionSuite(bot);
 
 const { installLearningSuite, getLearningContext, remember: rememberLearning } = require("./modules/learning-suite");
 installLearningSuite(bot);
+installRobloxAssetStudio(bot);
 
 const { installHabitSuite } = require("./modules/habit-suite");
 installHabitSuite(bot);
@@ -7011,6 +7013,9 @@ bot.on("message:text", async ctx => {
     await ctx.reply(chunk + "\n\nПродолжить — напиши «дальше». Остановить — «стоп».");
     return;
   }
+
+  // Dedicated Roblox 3D asset skill runs before the generic project generator.
+  if (await handleRobloxAssetRequest(ctx, addressedQuestion)) return;
 
   // Route game-creation requests to the cloud Godot agent before the normal chat model.
   if (await handleGameStudioRequest(ctx, addressedQuestion)) return;
