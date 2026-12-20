@@ -7401,36 +7401,34 @@ async function start() {
           return respond(400, "Invalid update");
         }
 
-        // Keep the request open until processing finishes. An early 200 allowed
-        // Render's free instance to go idle while the AI reply was still running.
-        // Telegram retries non-2xx responses instead of silently losing the update.
+        // Acknowledge Telegram immediately. Never keep the webhook HTTP request
+        // open while AI, media, KV, or project work is running: Telegram retries
+        // slow webhooks, which can create a backlog and make replies arrive much later.
         const updateId = Number(update?.update_id);
         if (!Number.isSafeInteger(updateId)) return respond(400, "Missing update_id");
 
-        if (completedWebhookUpdates.has(updateId)) return respond(200, "OK");
-
-        let processing = pendingWebhookUpdates.get(updateId);
-        if (!processing) {
-          processing = bot.handleUpdate(update)
-            .then(() => {
-              completedWebhookUpdates.add(updateId);
-              if (completedWebhookUpdates.size > 5000) {
-                const oldest = completedWebhookUpdates.values().next().value;
-                completedWebhookUpdates.delete(oldest);
-              }
-            })
-            .finally(() => pendingWebhookUpdates.delete(updateId));
-          pendingWebhookUpdates.set(updateId, processing);
+        if (completedWebhookUpdates.has(updateId) || pendingWebhookUpdates.has(updateId)) {
+          return respond(200, "OK");
         }
 
-        try {
-          await processing;
-          respond(200, "OK");
-        } catch (error) {
-          // Do not log the full GrammyError object; it may contain API credentials.
-          console.error("Telegram update:", error?.stack || error?.message || String(error));
-          respond(500, "Update processing failed");
-        }
+        const processing = new Promise(resolve => setImmediate(resolve))
+          .then(() => bot.handleUpdate(update))
+          .then(() => {
+            completedWebhookUpdates.add(updateId);
+            if (completedWebhookUpdates.size > 5000) {
+              const oldest = completedWebhookUpdates.values().next().value;
+              completedWebhookUpdates.delete(oldest);
+            }
+          })
+          .catch(error => {
+            // Telegram has already received HTTP 200, so report failures locally.
+            // Do not log the full GrammyError object; it may contain credentials.
+            console.error("Telegram update:", error?.stack || error?.message || String(error));
+          })
+          .finally(() => pendingWebhookUpdates.delete(updateId));
+
+        pendingWebhookUpdates.set(updateId, processing);
+        respond(200, "OK");
       });
 
       return;
