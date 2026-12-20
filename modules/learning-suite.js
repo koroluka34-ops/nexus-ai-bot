@@ -111,69 +111,8 @@ async function remember(userId, topic, correction, source = "") {
   const saved = await save();
   return { ok: saved, item };
 }
-function installLearningSuite(bot) {
-  bot.command("teach", async ctx => {
-    if (ctx.chat?.type !== "private") return ctx.reply("Обучение доступно в личном чате с NEXUS.");
-    const input = clean(ctx.match, 2500);
-    const replied = ctx.message?.reply_to_message;
-    const original = String(replied?.text || replied?.caption || "").trim();
-    let topic = "";
-    let correction = "";
-    let source = "";
-    if (input.includes("|")) {
-      const parts = input.split("|").map(x => x.trim());
-      topic = parts[0] || original.slice(0, 180);
-      correction = parts[1] || "";
-      source = parts[2] || "";
-    } else if (original && input) {
-      topic = original.slice(0, 500);
-      correction = input;
-    }
-    if (!topic || !correction) {
-      return ctx.reply("Исправить ответ NEXUS: ответь командой /teach на ошибочное сообщение и напиши правильный ответ.\nИли: /teach Тема | Правильная информация | ссылка на источник (необязательно).");
-    }
-    const result = await remember(ctx.from.id, topic, correction, source);
-    return ctx.reply(result.ok
-      ? "🧠 Исправление сохранено. В похожих вопросах я учту его, а изменяемые факты всё равно буду перепроверять."
-      : "⚠️ Исправление подготовлено, но Cloudflare KV не подтвердил сохранение. После перезапуска оно может пропасть.");
-  });
-
-  bot.command("learning", async ctx => {
-    if (ctx.chat?.type !== "private") return ctx.reply("Память обучения доступна в личном чате.");
-    try { await load(); } catch { return ctx.reply("⚠️ Сейчас не удалось загрузить память обучения."); }
-    const data = userData(ctx.from.id);
-    const input = clean(ctx.match, 100);
-    if (input.startsWith("del ")) {
-      const id = input.slice(4).trim();
-      const before = data.lessons.length;
-      data.lessons = data.lessons.filter(x => x.id !== id);
-      if (before === data.lessons.length) return ctx.reply("Исправление не найдено.");
-      return ctx.reply((await save()) ? "🗑 Исправление удалено." : "⚠️ Не удалось подтвердить удаление в KV.");
-    }
-    const rows = data.lessons.slice(-20).reverse();
-    return ctx.reply(rows.length
-      ? "🧠 ЧТО NEXUS УЧЁЛ\n\n" + rows.map(x => "• " + x.id + " — " + x.topic.slice(0, 120) + "\n  " + x.correction.slice(0, 220)).join("\n\n") +
-        "\n\nУдалить: /learning del ID"
-      : "Пока нет сохранённых исправлений. Ответь /teach на ошибочный ответ NEXUS и напиши правильную информацию.");
-  });
-
-  // Learn from an explicit correction in a direct reply to the bot. Casual disagreement
-  // alone is not enough: the message must contain a clear correction marker.
-  bot.on("message:text", async (ctx, next) => {
-    if (ctx.chat?.type !== "private" || !ctx.message?.reply_to_message ||
-        ctx.message.reply_to_message.from?.id !== bot.botInfo?.id) return next();
-    const correction = clean(ctx.message.text, 1800);
-    const marker = /^(?:нет[,! ]+)?(?:правильно|на самом деле|верная информация|правильный ответ|исправление|ты ошибся|ты ошиблась|ошибка[:! ]|запомни[,! ]+правильно)/iu;
-    if (!marker.test(correction) || correction.length < 18) return next();
-    const original = clean(ctx.message.reply_to_message.text || ctx.message.reply_to_message.caption, 500);
-    if (!original) return next();
-    const normalized = correction.replace(/^(?:нет[,! ]+)?(?:правильно|на самом деле|верная информация|правильный ответ|исправление|ошибка[:! ]|запомни[,! ]+правильно)[:—, ]*/iu, "");
-    if (normalized.length < 8) return next();
-    const result = await remember(ctx.from.id, original, normalized);
-    if (result.ok) await ctx.reply("🧠 Принял исправление и сохранил его. В следующий раз учту.");
-    else console.error("NEXUS LEARNING: correction was not persisted");
-    return next();
-  });
+function installLearningSuite() {
+  // Learning runs inside the normal conversation pipeline, without user commands.
 }
 
-module.exports = { installLearningSuite, getLearningContext };
+module.exports = { installLearningSuite, getLearningContext, remember };
