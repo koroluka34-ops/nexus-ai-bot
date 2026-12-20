@@ -162,7 +162,7 @@ installKVCheck(bot);
 const { installEvolutionSuite } = require("./modules/evolution-suite");
 installEvolutionSuite(bot);
 
-const { installLearningSuite, getLearningContext } = require("./modules/learning-suite");
+const { installLearningSuite, getLearningContext, remember: rememberLearning } = require("./modules/learning-suite");
 installLearningSuite(bot);
 
 const { installHabitSuite } = require("./modules/habit-suite");
@@ -1932,6 +1932,31 @@ async function askAI(userId, question, searchMode = false, options = {}) {
 
   if (isThreeMonthDailyEarnings) {
     result.answer = "Если зарабатывать каждый день по 2–3 тысячи грн, то за 90 дней (примерно 3 месяца) получится 180 000–270 000 грн.";
+  }
+
+  // Autonomous feedback learning: detect a clear correction in ordinary conversation.
+  // A second model validates it against the previous assistant answer before persistence.
+  if (!effectiveSearchMode && includePersonalMemory && String(historyKey) === String(userId)) {
+    try {
+      const previous = getHistory(historyKey);
+      const lastAssistant = [...previous].reverse().find(item => item.role === "assistant")?.content || "";
+      const feedbackSignal = /(?:ты ошиб|неправильн|неверно|это не так|на самом деле|вообще-то|ошибся|ошибка|неправда|не существует|существует|уже вышл|такой версии нет|запомни что)/iu.test(String(question || ""));
+      if (lastAssistant && feedbackSignal) {
+        const verdict = await askGroq([
+          { role: "system", content: "Ты независимый модуль проверки обратной связи для памяти ИИ. Не соглашайся автоматически. Сохраняй только конкретные проверяемые фактические исправления, которые пользователь явно сообщает. Не сохраняй оскорбления, мнения, шутки, предположения и неподтверждённые утверждения. Верни только JSON: {\\"valid\\":true/false,\\"topic\\":\\"...\\",\\"correction\\":\\"...\\",\\"reason\\":\\"...\"}." },
+          { role: "user", content: "Предыдущий ответ NEXUS:\\n" + String(lastAssistant).slice(0, 3500) + "\\n\\nНовое сообщение пользователя:\\n" + String(question).slice(0, 1800) + "\\n\\nОпредели, есть ли конкретное фактическое исправление, явно следующее из сообщения. Если пользователь лишь говорит 'неправильно' без факта, valid=false." }
+        ], false, "openai/gpt-oss-20b");
+        const raw = String(verdict.answer || "").replace(/^```(?:json)?/i, "").replace(/```$/,"").trim();
+        const parsed = JSON.parse(raw);
+        if (parsed.valid === true && parsed.topic && parsed.correction &&
+            String(parsed.correction).length >= 12 && String(parsed.correction).length <= 1800) {
+          const stored = await rememberLearning(userId, parsed.topic, parsed.correction, "Автоматически извлечено из обратной связи пользователя");
+          if (stored.ok) console.log("NEXUS LEARNING: verified conversational correction saved", String(parsed.topic).slice(0,120));
+        }
+      }
+    } catch (error) {
+      console.error("NEXUS LEARNING FEEDBACK:", error.message);
+    }
   }
 
   addHistory(historyKey, "user", options.replyContext
@@ -7146,8 +7171,6 @@ async function start() {
     { command: "overdrive", description: "Запустить команду ИИ-агентов" },
     { command: "agent", description: "Обратиться к ИИ-агенту" },
     { command: "remember", description: "Сохранить факт в память" },
-    { command: "teach", description: "Научить NEXUS на его ошибке" },
-    { command: "learning", description: "Посмотреть сохранённые исправления NEXUS" },
     { command: "memory", description: "Посмотреть сохранённую память" },
     { command: "minecraft", description: "Анализ Minecraft-логов и конфигов" },
     { command: "music", description: "Распознать или создать музыку" },
