@@ -7519,7 +7519,7 @@ async function start() {
       return;
     }
 
-    if (req.method === "POST" && ["/api/web/guest", "/api/web/exchange", "/api/web/history", "/api/web/chat", "/api/web/reset"].includes(req.url)) {
+    if (req.method === "POST" && ["/api/web/guest", "/api/web/exchange", "/api/web/history", "/api/web/chat", "/api/web/reset", "/api/web/chats", "/api/web/chat/create", "/api/web/chat/delete", "/api/web/chat/rename"].includes(req.url)) {
       let body = "";
       req.on("data", chunk => {
         body += chunk;
@@ -7556,12 +7556,53 @@ async function start() {
           if (!session) {
             return sendJson(401, { error: "Сессия истекла. Получи новую ссылку командой /web в Telegram." });
           }
+          const chatsKey = "nexus:web:chats:" + session.userId;
+          const readChats = async () => {
+            let chats = await readKvJson(chatsKey, []);
+            if (!Array.isArray(chats)) chats = [];
+            if (!chats.length) {
+              chats = [{ id: "main", title: "Старый диалог", updatedAt: Date.now() }];
+              await writeKvJson(chatsKey, chats);
+            }
+            return chats.sort((a,b)=>(b.updatedAt||0)-(a.updatedAt||0));
+          };
+          if (req.url === "/api/web/chats") {
+            const chats = await readChats();
+            return sendJson(200, { chats });
+          }
+          if (req.url === "/api/web/chat/create") {
+            const chats = await readChats();
+            const chat = { id: crypto.randomUUID(), title: "Новый чат", updatedAt: Date.now() };
+            chats.unshift(chat);
+            await writeKvJson(chatsKey, chats.slice(0,100));
+            return sendJson(200, { chat });
+          }
+          if (req.url === "/api/web/chat/rename") {
+            const chats = await readChats();
+            const chat = chats.find(item => item.id === String(input.chatId || ""));
+            const title = String(input.title || "").trim().slice(0,80);
+            if (!chat || !title) return sendJson(404, { error: "Чат не найден или название пустое." });
+            chat.title = title; chat.updatedAt = Date.now();
+            await writeKvJson(chatsKey, chats);
+            return sendJson(200, { chat });
+          }
+          if (req.url === "/api/web/chat/delete") {
+            const chats = await readChats();
+            const id = String(input.chatId || "");
+            if (!id) return sendJson(400, { error: "Не указан чат." });
+            await clearHistory(session.userId + ":webchat:" + id);
+            const next = chats.filter(item => item.id !== id);
+            await writeKvJson(chatsKey, next);
+            return sendJson(200, { chats: next });
+          }
+          const activeChatId = String(input.chatId || "main").slice(0,80);
+          const historyKey = session.userId + ":webchat:" + activeChatId;
           if (req.url === "/api/web/history") {
-            const history = await loadHistory(session.userId);
+            const history = await loadHistory(historyKey);
             return sendJson(200, { user: { name: session.name }, messages: history.slice(-100) });
           }
           if (req.url === "/api/web/reset") {
-            await clearHistory(session.userId);
+            await clearHistory(historyKey);
             return sendJson(200, { ok: true, messages: [] });
           }
           const message = String(input.message || "").trim();
@@ -7574,7 +7615,7 @@ async function start() {
           if (nexusWebBusyUsers.has(session.userId)) return sendJson(409, { error: "NEXUS ещё отвечает на предыдущий запрос. Подожди немного." });
           nexusWebBusyUsers.add(session.userId);
           try {
-            const result = await askAI(session.userId, message, shouldAutoSearch(message), { historyKey: session.userId });
+            const result = await askAI(session.userId, message, shouldAutoSearch(message), { historyKey });
             return sendJson(200, { answer: String(result.answer || ""), annotations: Array.isArray(result.annotations) ? result.annotations.slice(0, 5) : [] });
           } finally {
             nexusWebBusyUsers.delete(session.userId);
