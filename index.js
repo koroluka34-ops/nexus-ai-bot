@@ -1640,7 +1640,7 @@ async function askGroq(messages, searchMode = false, model = "openai/gpt-oss-120
 // OPENROUTER
 // ======================================================
 
-async function askOpenRouter(messages) {
+async function askOpenRouter(messages, timeoutMs = 35000) {
   if (!OPENROUTER_API_KEY) {
     throw new Error("OPENROUTER_API_KEY не настроен.");
   }
@@ -1661,7 +1661,7 @@ async function askOpenRouter(messages) {
         max_tokens: MAX_OUTPUT,
         temperature: 0.3
       }),
-      signal: AbortSignal.timeout(35000)
+      signal: AbortSignal.timeout(Math.max(1000, Math.min(35000, Number(timeoutMs) || 35000)))
     }
   );
 
@@ -1848,7 +1848,7 @@ async function independentlyVerifyNexusAnswer(question, answer) {
       role: "user",
       content: "ВОПРОС ПОЛЬЗОВАТЕЛЯ:\n" + String(question || "").slice(0, 2500) + "\n\nОТВЕТ NEXUS ДЛЯ ПРОВЕРКИ:\n" + String(answer || "").slice(0, 6500)
     }
-  ]);
+  ], 12000);
   const raw = String(review.answer || "").trim();
   const match = raw.match(/\{[\s\S]*\}/);
   if (!match) return { answer, verdict: "invalid" };
