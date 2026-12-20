@@ -2426,7 +2426,7 @@ async function downloadTelegramFile(ctx, fileId, maxBytes) {
   return buffer;
 }
 
-async function analyzeImageWithGroq(userId, prompt, buffer, mime) {
+async function analyzeImageWithGroq(userId, prompt, buffer, mime, historyOverride = null) {
   const imageData = `data:${mime};base64,${buffer.toString("base64")}`;
   const isSticker = /Telegram-стикер/iu.test(String(prompt || ""));
   const stickerSystem =
@@ -2440,7 +2440,7 @@ async function analyzeImageWithGroq(userId, prompt, buffer, mime) {
           "\nАНАЛИЗ ИЗОБРАЖЕНИЙ: отвечай на подпись/вопрос пользователя, а не просто перечисляй всё на экране. " +
           "Если подписи нет, дай короткое описание главного содержания. Не выдумывай невидимые детали и не угадывай личности."
     },
-    ...(!isSticker && String(prompt || "").trim() ? getHistory(userId).slice(-2) : []),
+    ...(!isSticker && String(prompt || "").trim() ? (Array.isArray(historyOverride) ? historyOverride : getHistory(userId)).slice(-6) : []),
     {
       role: "user",
       content: [
@@ -7571,7 +7571,7 @@ async function start() {
               if (!buffer.length || buffer.length > 12 * 1024 * 1024) return sendJson(413, { error: "Файл превышает лимит 12 МБ." });
               let imageBuffer = buffer;
               let imageMime = mime;
-              let analysisPrompt = prompt || ("Пользователь прикрепил файл: " + name + ". " + (mime.startsWith("video/") ? "Проанализируй видео и расскажи, что происходит." : "Кратко опиши изображение."));
+              let analysisPrompt = prompt || (mime.startsWith("video/") ? "Пользователь отправил видео без подписи. Кратко и естественно расскажи, что заметно в сцене; не утверждай, что слышал звук или речь." : "Пользователь отправил изображение без подписи. Восприми его как часть обычной беседы: пойми, что человек хотел показать, и ответь естественно и по-дружески. Не начинай с фразы «на фото изображено» и не перечисляй предметы как каталог. Если смысл неясен, задай один короткий вопрос.");
               if (mime.startsWith("video/")) {
                 const ext = mime.includes("webm") ? "webm" : mime.includes("3gpp") ? "3gp" : mime.includes("quicktime") ? "mov" : "mp4";
                 inputPath = await mediaTempPath(ext);
@@ -7583,7 +7583,16 @@ async function start() {
                 imageMime = "image/jpeg";
                 analysisPrompt = "Проанализируй видео по кадрам из разных моментов. Не утверждай, что слышал звук или речь. " + analysisPrompt;
               }
-              const answer = await analyzeImageWithGroq(session.userId, analysisPrompt, imageBuffer, imageMime);
+              const historyKey = session.userId + ":webchat:" + String(input.chatId || "main").slice(0, 80);
+              const priorHistory = await loadHistory(historyKey);
+              const answer = await analyzeImageWithGroq(session.userId, analysisPrompt, imageBuffer, imageMime, priorHistory);
+              const historyLabel = prompt || (mime.startsWith("video/") ? "[Пользователь отправил видео]" : "[Пользователь отправил фото]");
+              addHistory(historyKey, "user", historyLabel);
+              addHistory(historyKey, "assistant", answer);
+              await saveHistory(historyKey);
+              const chats = await readChats();
+              const activeChat = chats.find(item => item.id === String(input.chatId || "main"));
+              if (activeChat) { activeChat.updatedAt = Date.now(); if (activeChat.title === "Новый чат" && prompt) activeChat.title = prompt.slice(0, 42); await writeKvJson(chatsKey, chats); }
               return sendJson(200, { answer, name });
             } finally {
               if (inputPath) await fs.unlink(inputPath).catch(() => {});
