@@ -1834,7 +1834,7 @@ async function callProviderWithRetry(providerName, operation, maxAttempts = 2) {
 
 function shouldVerifyNexusAnswer(question) {
   const value = String(question || "").toLocaleLowerCase("ru");
-  return /(?:посчитай|рассчитай|вычисли|сколько\\s+(?:будет|получится|останется|заработаю)|процент\\w*|совместим\\w*|характеристик\\w*|ошибк\\w*|код\\b|скрипт\\w*|роблокс\\w*|roblox|майнкрафт|minecraft|unity|андроид|android|windows|виндовс|драйвер\\w*|процессор\\w*|видеокарт\\w*|оперативн\\w*\\s+памят|лекарств\\w*|дозиров\\w*|симптом\\w*|закон\\w*|штраф\\w*|налог\\w*|договор\\w*|проверь|перепроверь|точно\\s+ли|не\\s+ошибся)/iu.test(value);
+  return /(?:посчитай|рассчитай|вычисли|сколько\s+(?:будет|получится|останется|заработаю)|процент\w*|совместим\w*|характеристик\w*|ошибк\w*|код\b|скрипт\w*|роблокс\w*|roblox|майнкрафт|minecraft|unity|андроид|android|windows|виндовс|драйвер\w*|процессор\w*|видеокарт\w*|оперативн\w*\s+памят|лекарств\w*|дозиров\w*|симптом\w*|закон\w*|штраф\w*|налог\w*|договор\w*|проверь|перепроверь|точно\s+ли|не\s+ошибся)/iu.test(value);
 }
 
 async function independentlyVerifyNexusAnswer(question, answer) {
@@ -1842,15 +1842,15 @@ async function independentlyVerifyNexusAnswer(question, answer) {
   const review = await askOpenRouter([
     {
       role: "system",
-      content: "Ты независимый проверяющий ответов NEXUS AI. У тебя нет доступа к интернету и внешним базам. Проверяй только арифметику, внутреннюю логику, технические противоречия и очевидные ошибки. Не выдумывай факты и не исправляй верный ответ ради изменений. Если явной ошибки нет, верни строго JSON: {\\"verdict\\":\\"ok\\",\\"answer\\":\\"\\"}. Если нашёл конкретную существенную ошибку, верни {\\"verdict\\":\\"corrected\\",\\"answer\\":\\"полный исправленный ответ\\\"}. Если без актуальных источников проверить нельзя, верни {\\"verdict\\":\\"uncertain\\",\\"answer\\":\\"ответ с короткой честной оговоркой\\\"}. Сохраняй язык и стиль исходного ответа. Не добавляй вступлений, Markdown-блоков или комментариев вне JSON."
+      content: "Ты независимый проверяющий ответов NEXUS AI. У тебя нет доступа к интернету и внешним базам. Проверяй только арифметику, внутреннюю логику, технические противоречия и очевидные ошибки. Не выдумывай факты и не исправляй верный ответ ради изменений. Если явной ошибки нет, верни строго JSON: {\"verdict\":\"ok\",\"answer\":\"\"}. Если нашёл конкретную существенную ошибку, верни {\"verdict\":\"corrected\",\"answer\":\"полный исправленный ответ\"}. Если без актуальных источников проверить нельзя, верни {\"verdict\":\"uncertain\",\"answer\":\"ответ с короткой честной оговоркой\"}. Сохраняй язык и стиль исходного ответа. Не добавляй вступлений, Markdown-блоков или комментариев вне JSON."
     },
     {
       role: "user",
-      content: "ВОПРОС ПОЛЬЗОВАТЕЛЯ:\\n" + String(question || "").slice(0, 2500) + "\\n\\nОТВЕТ NEXUS ДЛЯ ПРОВЕРКИ:\\n" + String(answer || "").slice(0, 6500)
+      content: "ВОПРОС ПОЛЬЗОВАТЕЛЯ:\n" + String(question || "").slice(0, 2500) + "\n\nОТВЕТ NEXUS ДЛЯ ПРОВЕРКИ:\n" + String(answer || "").slice(0, 6500)
     }
   ]);
-  const raw = String(review.answer || "").trim().replace(/^\`\`\`(?:json)?/i, "").replace(/\`\`\`$/, "").trim();
-  const match = raw.match(/\\{[\\s\\S]*\\}/);
+  const raw = String(review.answer || "").trim();
+  const match = raw.match(/\{[\s\S]*\}/);
   if (!match) return { answer, verdict: "invalid" };
   const parsed = JSON.parse(match[0]);
   if (parsed.verdict === "corrected" && typeof parsed.answer === "string" &&
