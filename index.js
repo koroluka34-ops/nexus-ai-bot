@@ -7062,9 +7062,9 @@ bot.on("message:text", async ctx => {
   // Route game-creation requests to the cloud Godot agent before the normal chat model.
   if (await handleGameStudioRequest(ctx, addressedQuestion)) return;
 
-  // If no dedicated handler matched, NEXUS can create and persist a reusable workflow skill.
-  const publicApiCapability = await preparePublicApiCapability(addressedQuestion, userId);
-  const autonomousSkill = await prepareAutonomousSkill(ctx, addressedQuestion);
+  // Capability/skill planning is deferred until after the user receives an immediate acknowledgement.
+  let publicApiCapability = null;
+  let autonomousSkill = null;
 
   const rememberMatch = addressedQuestion.match(/^(?:запомни|сохрани в памяти)\s*[:,]?\s*(?:что\s+)?([\s\S]{2,1500})$/iu);
   if (rememberMatch) {
@@ -7125,6 +7125,22 @@ bot.on("message:text", async ctx => {
   );
 
   try {
+    const planningStartedAt = Date.now();
+    console.log("NEXUS TEXT: acknowledged", { userId, updateId: ctx.update?.update_id, at: new Date().toISOString() });
+    try {
+      publicApiCapability = await preparePublicApiCapability(addressedQuestion, userId);
+      console.log("NEXUS TEXT: public API planning finished", { userId, ms: Date.now() - planningStartedAt });
+    } catch (error) {
+      console.error("NEXUS TEXT: public API planning failed", { userId, ms: Date.now() - planningStartedAt, error: error?.message || String(error) });
+    }
+    try {
+      const skillStartedAt = Date.now();
+      autonomousSkill = await prepareAutonomousSkill(ctx, addressedQuestion);
+      console.log("NEXUS TEXT: skill planning finished", { userId, ms: Date.now() - skillStartedAt });
+    } catch (error) {
+      console.error("NEXUS TEXT: skill planning failed", { userId, error: error?.message || String(error) });
+    }
+
     const groupChat = ctx.chat.type === "group" || ctx.chat.type === "supergroup";
     const sharedGroupMode = groupChat && await isGroupModeEnabled(ctx.chat.id);
     // Keep the exact Telegram reply target and enrich it with the actual saved project source when relevant.
