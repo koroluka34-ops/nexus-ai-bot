@@ -55,9 +55,27 @@ const completedWebhookUpdates = new Set();
 
 // One-time browser sign-in tickets and short-lived server-side sessions for NEXUS Web.
 const nexusWebTickets = new Map();
-const nexusWebSessions = new Map();
 const nexusWebBusyUsers = new Set();
 const nexusWebRateLimits = new Map();
+
+function createNexusWebToken(record) {
+  const payload = Buffer.from(JSON.stringify({ userId: String(record.userId), name: String(record.name || "Пользователь"), expiresAt: Date.now() + 30 * 24 * 60 * 60 * 1000 })).toString("base64url");
+  const signature = crypto.createHmac("sha256", BOT_TOKEN).update(payload).digest("base64url");
+  return payload + "." + signature;
+}
+
+function verifyNexusWebToken(token) {
+  try {
+    const parts = String(token || "").split(".");
+    if (parts.length !== 2 || !parts[0] || !parts[1]) return null;
+    const expected = crypto.createHmac("sha256", BOT_TOKEN).update(parts[0]).digest();
+    const received = Buffer.from(parts[1], "base64url");
+    if (received.length !== expected.length || !crypto.timingSafeEqual(received, expected)) return null;
+    const record = JSON.parse(Buffer.from(parts[0], "base64url").toString("utf8"));
+    if (!record.userId || !Number.isFinite(record.expiresAt) || record.expiresAt <= Date.now()) return null;
+    return record;
+  } catch { return null; }
+}
 
 if (!BOT_TOKEN) {
   console.error("BOT_TOKEN не настроен!");
@@ -79,7 +97,6 @@ bot.command("web", async ctx => {
   if (ctx.chat?.type !== "private") return ctx.reply("Открой личный чат со мной и напиши /web.");
   const now = Date.now();
   for (const [key, value] of nexusWebTickets) if (value.expiresAt <= now) nexusWebTickets.delete(key);
-  for (const [key, value] of nexusWebSessions) if (value.expiresAt <= now) nexusWebSessions.delete(key);
   const ticket = crypto.randomBytes(24).toString("hex");
   nexusWebTickets.set(ticket, { userId: String(ctx.from.id), name: String(ctx.from.first_name || "Пользователь").slice(0, 80), expiresAt: now + 5 * 60 * 1000 });
   const base = String(process.env.RENDER_EXTERNAL_URL || "https://nexus-ai-bot-kt4w.onrender.com");
@@ -7504,14 +7521,12 @@ async function start() {
             const record = nexusWebTickets.get(ticket);
             nexusWebTickets.delete(ticket);
             if (!record || record.expiresAt <= Date.now()) return sendJson(401, { error: "Ссылка устарела или уже использована. Получи новую командой /web в Telegram." });
-            const token = crypto.randomBytes(32).toString("hex");
-            nexusWebSessions.set(token, { userId: record.userId, name: record.name, expiresAt: Date.now() + 30 * 24 * 60 * 60 * 1000 });
+            const token = createNexusWebToken(record);
             return sendJson(200, { token, user: { name: record.name } });
           }
           const token = String((req.headers.authorization || "").replace(/^Bearer\s+/i, ""));
-          const session = nexusWebSessions.get(token);
-          if (!session || session.expiresAt <= Date.now()) {
-            nexusWebSessions.delete(token);
+          const session = verifyNexusWebToken(token);
+          if (!session) {
             return sendJson(401, { error: "Сессия истекла. Получи новую ссылку командой /web в Telegram." });
           }
           if (req.url === "/api/web/history") {
