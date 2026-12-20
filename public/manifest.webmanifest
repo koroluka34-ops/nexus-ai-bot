@@ -10,7 +10,7 @@
   "theme_color": "#212121",
   "icons": [
     {
-      "src": "/assets/app-icon.svg",
+      "src": "/assets/nexus-nft.svg",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any maskable"
