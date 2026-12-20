@@ -7444,7 +7444,7 @@ async function start() {
   const server = http.createServer((req, res) => {
     if (req.method === "GET" && req.url.startsWith("/assets/")) {
       const asset = req.url.slice("/assets/".length);
-      const allowed = new Set(["telegram-premium.svg", "nexus-premium.svg", "nexus-ultra.svg", "teddy-bear.svg"]);
+      const allowed = new Set(["telegram-premium.svg", "nexus-premium.svg", "nexus-ultra.svg", "teddy-bear.svg", "app-icon.svg"]);
       if (allowed.has(asset)) {
         fs.readFile(path.join(__dirname, "public", asset)).then(data => { res.writeHead(200, { "Content-Type": "image/svg+xml", "Cache-Control": "public, max-age=86400" }); res.end(data); }).catch(() => { res.writeHead(404); res.end(); });
         return;
@@ -7464,6 +7464,19 @@ async function start() {
       });
       return;
     }
+    if (req.method === "GET" && ["/manifest.webmanifest", "/sw.js"].includes(req.url)) {
+      const isWorker = req.url === "/sw.js";
+      fs.readFile(path.join(__dirname, "public", isWorker ? "sw.js" : "manifest.webmanifest")).then(data => {
+        res.writeHead(200, {
+          "Content-Type": isWorker ? "application/javascript; charset=utf-8" : "application/manifest+json; charset=utf-8",
+          "Cache-Control": "no-cache",
+          ...(isWorker ? { "Service-Worker-Allowed": "/" } : {})
+        });
+        res.end(data);
+      }).catch(() => { res.writeHead(404); res.end(); });
+      return;
+    }
+
     if (req.method === "GET" && req.url === "/app") {
       fs.readFile(path.join(__dirname, "public", "app.html")).then(data => {
         res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
