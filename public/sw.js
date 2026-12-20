@@ -1,4 +1,4 @@
-const CACHE_NAME = "nexus-ai-shell-v3";
+const CACHE_NAME = "nexus-ai-shell-v4";
 const SHELL = ["/", "/app", "/manifest.webmanifest", "/assets/app-icon.svg"];
 self.addEventListener("install", event => {
   event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(SHELL)).then(() => self.skipWaiting()));
