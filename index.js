@@ -46,6 +46,10 @@ const CLOUDFLARE_KV_NAMESPACE_ID =
 const PORT = process.env.PORT || 10000;
 const WEBHOOK_PATH = "/telegram";
 
+// Deduplicate Telegram webhook retries while an update is running and after success.
+const pendingWebhookUpdates = new Map();
+const completedWebhookUpdates = new Set();
+
 if (!BOT_TOKEN) {
   console.error("BOT_TOKEN не настроен!");
   process.exit(1);
@@ -7280,28 +7284,62 @@ async function start() {
 
     if (req.method === "POST" && req.url === WEBHOOK_PATH) {
       let body = "";
+      let bodyTooLarge = false;
 
       req.on("data", chunk => {
         body += chunk;
-
         if (body.length > 10 * 1024 * 1024) {
+          bodyTooLarge = true;
           req.destroy();
         }
       });
 
-      req.on("end", () => {
-        res.writeHead(200);
-        res.end("OK");
+      req.on("end", async () => {
+        const respond = (status, message) => {
+          if (res.writableEnded || res.destroyed) return;
+          res.writeHead(status, { "Content-Type": "text/plain; charset=utf-8" });
+          res.end(message);
+        };
+
+        if (bodyTooLarge) return respond(413, "Payload too large");
+
+        let update;
+        try {
+          update = JSON.parse(body);
+        } catch (error) {
+          console.error("Webhook parse:", error?.message || String(error));
+          return respond(400, "Invalid update");
+        }
+
+        // Keep the request open until processing finishes. An early 200 allowed
+        // Render's free instance to go idle while the AI reply was still running.
+        // Telegram retries non-2xx responses instead of silently losing the update.
+        const updateId = Number(update?.update_id);
+        if (!Number.isSafeInteger(updateId)) return respond(400, "Missing update_id");
+
+        if (completedWebhookUpdates.has(updateId)) return respond(200, "OK");
+
+        let processing = pendingWebhookUpdates.get(updateId);
+        if (!processing) {
+          processing = bot.handleUpdate(update)
+            .then(() => {
+              completedWebhookUpdates.add(updateId);
+              if (completedWebhookUpdates.size > 5000) {
+                const oldest = completedWebhookUpdates.values().next().value;
+                completedWebhookUpdates.delete(oldest);
+              }
+            })
+            .finally(() => pendingWebhookUpdates.delete(updateId));
+          pendingWebhookUpdates.set(updateId, processing);
+        }
 
         try {
-          const update = JSON.parse(body);
-
-          bot.handleUpdate(update).catch(error => {
-            // Never log the full GrammyError object: it contains Context/API credentials.
-            console.error("Telegram update:", error?.stack || error?.message || String(error));
-          });
+          await processing;
+          respond(200, "OK");
         } catch (error) {
-          console.error("Webhook parse:", error);
+          // Do not log the full GrammyError object; it may contain API credentials.
+          console.error("Telegram update:", error?.stack || error?.message || String(error));
+          respond(500, "Update processing failed");
         }
       });
 
