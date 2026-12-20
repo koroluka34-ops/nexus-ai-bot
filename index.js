@@ -57,6 +57,8 @@ const completedWebhookUpdates = new Set();
 const nexusWebTickets = new Map();
 const nexusWebBusyUsers = new Set();
 const nexusWebRateLimits = new Map();
+const nexusWebGuestRateLimits = new Map();
+const NEXUS_PUBLIC_URL = String(process.env.PUBLIC_SITE_URL || process.env.RENDER_EXTERNAL_URL || "https://nexus-ai-bot-kt4w.onrender.com").replace(/\/+$/, "");
 
 function createNexusWebToken(record) {
   const payload = Buffer.from(JSON.stringify({ userId: String(record.userId), name: String(record.name || "Пользователь"), expiresAt: Date.now() + 30 * 24 * 60 * 60 * 1000 })).toString("base64url");
@@ -7481,6 +7483,21 @@ async function start() {
       });
       return;
     }
+    if (req.method === "GET" && req.url === "/robots.txt") {
+      res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "public, max-age=3600" });
+      res.end("User-agent: *\\nAllow: /\\nDisallow: /api/\\nSitemap: " + NEXUS_PUBLIC_URL + "/sitemap.xml\\n");
+      return;
+    }
+    if (req.method === "GET" && req.url === "/sitemap.xml") {
+      const sitemap = '<?xml version="1.0" encoding="UTF-8"?>' +
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' +
+        '<url><loc>' + NEXUS_PUBLIC_URL + '/</loc><changefreq>weekly</changefreq><priority>1.0</priority></url>' +
+        '</urlset>';
+      res.writeHead(200, { "Content-Type": "application/xml; charset=utf-8", "Cache-Control": "public, max-age=3600" });
+      res.end(sitemap);
+      return;
+    }
+
     if (req.method === "GET" && ["/manifest.webmanifest", "/sw.js"].includes(req.url)) {
       const isWorker = req.url === "/sw.js";
       fs.readFile(path.join(__dirname, "public", isWorker ? "sw.js" : "manifest.webmanifest")).then(data => {
@@ -7494,7 +7511,7 @@ async function start() {
       return;
     }
 
-    if (req.method === "GET" && req.url === "/app") {
+    if (req.method === "GET" && (req.url === "/" || req.url === "/app")) {
       fs.readFile(path.join(__dirname, "public", "app.html")).then(data => {
         res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
         res.end(data);
@@ -7502,7 +7519,7 @@ async function start() {
       return;
     }
 
-    if (req.method === "POST" && ["/api/web/exchange", "/api/web/history", "/api/web/chat", "/api/web/reset"].includes(req.url)) {
+    if (req.method === "POST" && ["/api/web/guest", "/api/web/exchange", "/api/web/history", "/api/web/chat", "/api/web/reset"].includes(req.url)) {
       let body = "";
       req.on("data", chunk => {
         body += chunk;
@@ -7516,6 +7533,16 @@ async function start() {
         };
         try {
           const input = JSON.parse(body || "{}");
+          if (req.url === "/api/web/guest") {
+            const ip = String(req.headers["x-forwarded-for"] || req.socket.remoteAddress || "unknown").split(",")[0].trim().slice(0, 100);
+            const now = Date.now();
+            const recent = (nexusWebGuestRateLimits.get(ip) || []).filter(time => now - time < 10 * 60 * 1000);
+            if (recent.length >= 8) return sendJson(429, { error: "Слишком много новых сессий. Попробуй через 10 минут." });
+            recent.push(now);
+            nexusWebGuestRateLimits.set(ip, recent);
+            const user = { userId: "nexus-web-guest:" + crypto.randomUUID(), name: "Гость" };
+            return sendJson(200, { token: createNexusWebToken(user), user: { name: user.name } });
+          }
           if (req.url === "/api/web/exchange") {
             const ticket = String(input.ticket || "");
             const record = nexusWebTickets.get(ticket);
