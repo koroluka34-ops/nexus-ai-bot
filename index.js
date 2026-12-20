@@ -1093,14 +1093,14 @@ function getHistory(userId) {
   return histories.get(userId);
 }
 
-function addHistory(userId, role, content) {
+function addHistory(userId, role, content, media = null) {
   const history = getHistory(userId);
-
-  history.push({ role, content });
-
-  while (history.length > MAX_HISTORY * 2) {
-    history.shift();
+  const entry = { role, content };
+  if (media && typeof media.data === "string" && media.data.length > 100 && /^image\/(jpeg|png|webp|gif)$/i.test(media.mime || "")) {
+    entry.media = { mime: String(media.mime).toLowerCase(), data: media.data };
   }
+  history.push(entry);
+  while (history.length > MAX_HISTORY * 2) history.shift();
 }
 
 function historyStorageKey(historyKey) {
@@ -1132,6 +1132,7 @@ async function loadHistory(historyKey) {
     histories.set(key, Array.isArray(stored)
       ? stored
           .filter(item => item && ["user", "assistant"].includes(item.role) && typeof item.content === "string")
+          .map(item => ({ role: item.role, content: item.content, ...(item.media && typeof item.media.data === "string" && /^image\/(jpeg|png|webp|gif)$/i.test(item.media.mime || "") ? { media: { mime: item.media.mime, data: item.media.data } } : {}) }))
           .slice(-MAX_HISTORY * 2)
       : []);
     historyLoads.add(key);
@@ -1145,7 +1146,10 @@ async function loadHistory(historyKey) {
 async function saveHistory(historyKey) {
   const key = String(historyKey);
   if (!kvConfigured()) return false;
-  return writeKvJson(historyStorageKey(key), getHistory(key).slice(-MAX_HISTORY * 2));
+  const history = getHistory(key).slice(-MAX_HISTORY * 2);
+  const maxBytes = 20 * 1024 * 1024;
+  while (history.length > 1 && Buffer.byteLength(JSON.stringify(history), "utf8") > maxBytes) history.shift();
+  return writeKvJson(historyStorageKey(key), history);
 }
 
 async function clearHistory(historyKey) {
@@ -7589,7 +7593,7 @@ async function start() {
               const priorHistory = await loadHistory(historyKey);
               const answer = await analyzeImageWithGroq(session.userId, analysisPrompt, imageBuffer, imageMime, priorHistory);
               const historyLabel = prompt || (mime.startsWith("video/") ? "[Пользователь отправил видео]" : "[Пользователь отправил фото]");
-              addHistory(historyKey, "user", historyLabel);
+              addHistory(historyKey, "user", historyLabel, mime.startsWith("image/") ? { mime: imageMime, data: imageBuffer.toString("base64") } : null);
               addHistory(historyKey, "assistant", answer);
               await saveHistory(historyKey);
               return sendJson(200, { answer, name });
@@ -7611,7 +7615,7 @@ async function start() {
               const imageHistoryKey = session.userId + ":webchat:" + String(input.chatId || "main").slice(0, 80);
               await loadHistory(imageHistoryKey);
               addHistory(imageHistoryKey, "user", imagePrompt);
-              addHistory(imageHistoryKey, "assistant", "[Изображение создано по запросу пользователя]");
+              addHistory(imageHistoryKey, "assistant", "[Изображение создано по запросу пользователя]", { mime: "image/jpeg", data: image.toString("base64") });
               await saveHistory(imageHistoryKey);
               return sendJson(200, { image: image.toString("base64"), mime: "image/jpeg" });
             } catch (imageError) {
