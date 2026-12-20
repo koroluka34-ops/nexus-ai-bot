@@ -43,9 +43,12 @@ function slug(value) {
 }
 function isRobloxWeaponRequest(text) {
   const s = String(text || "");
-  const hasRoblox = /roblox|роблокс|роблокса/iu.test(s);
+  // Accept common Russian inflections, speech-to-text variants and typos ("роблоска").
+  const hasRoblox = /roblox|роблокс\p{L}*|роблоск\p{L}*|роблос\p{L}*/iu.test(s);
   const hasCreate = /созда(?:й|ть)|сдела(?:й|ть)|сгенериру(?:й|йте)|модел|оружи|пистолет|автомат|винтовк|weapon|gun|rifle|pistol|3d/iu.test(s);
-  return hasRoblox && hasCreate && /пистолет|автомат|винтовк|оружи|weapon|gun|rifle|pistol|3d|модел/iu.test(s);
+  // AK-47 / АК-47 and Kalashnikov are common names and must route to the game-asset skill too.
+  const hasGameWeapon = /пистолет|автомат|винтовк|оружи|weapon|gun|rifle|pistol|ak\s*[-–]?\s*47|ак\s*[-–]?\s*47|калашник|калаш|3d|модел/iu.test(s);
+  return hasRoblox && hasCreate && hasGameWeapon;
 }
 function makeMeshPrompt(request) {
   const base = clean(request, 600);
