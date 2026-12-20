@@ -1551,7 +1551,7 @@ async function askGroq(messages, searchMode = false, model = "openai/gpt-oss-120
         "Content-Type": "application/json"
       },
       body: JSON.stringify(body),
-      signal: AbortSignal.timeout(90000)
+      signal: AbortSignal.timeout(searchMode ? 90000 : 35000)
     }
   );
 
@@ -1623,7 +1623,7 @@ async function askOpenRouter(messages) {
         max_tokens: MAX_OUTPUT,
         temperature: 0.3
       }),
-      signal: AbortSignal.timeout(90000)
+      signal: AbortSignal.timeout(35000)
     }
   );
 
@@ -1898,7 +1898,7 @@ async function askAI(userId, question, searchMode = false, options = {}) {
     result = await callProviderWithRetry(
       "Groq",
       () => askGroq(messages, searchMode, selectedModel),
-      2
+      searchMode ? 2 : 1
     );
   } catch (error) {
     console.error("Groq:", error.message);
@@ -1914,7 +1914,7 @@ async function askAI(userId, question, searchMode = false, options = {}) {
       result = await callProviderWithRetry(
         "OpenRouter",
         () => askOpenRouter(messages),
-        2
+        1
       );
     } catch (fallbackError) {
       console.error("OpenRouter fallback failed:", fallbackError?.stack || fallbackError?.message || String(fallbackError));
@@ -2396,6 +2396,40 @@ async function analyzeTelegramVideo(ctx, video, prompt, userId) {
   } finally {
     await fs.unlink(input).catch(() => {});
     await fs.unlink(sheet).catch(() => {});
+  }
+}
+
+async function transcribeVideoAudio(ctx, video) {
+  if (!GROQ_API_KEY) throw new Error("Groq Whisper не настроен.");
+  const input = await mediaTempPath("mp4");
+  const audio = await mediaTempPath("mp3");
+  try {
+    const videoBuffer = await downloadTelegramFile(ctx, video.file_id, MAX_DOCUMENT_BYTES);
+    await fs.writeFile(input, videoBuffer);
+    try {
+      await runFfmpeg(["-y", "-i", input, "-vn", "-ac", "1", "-ar", "16000", "-b:a", "64k", audio]);
+    } catch {
+      return "";
+    }
+    const audioBuffer = await fs.readFile(audio).catch(() => Buffer.alloc(0));
+    if (!audioBuffer.length) return "";
+    if (audioBuffer.length > 20 * 1024 * 1024) throw new Error("Аудиодорожка слишком большая для распознавания.");
+    const form = new FormData();
+    form.append("file", new Blob([audioBuffer], { type: "audio/mpeg" }), "video-audio.mp3");
+    form.append("model", "whisper-large-v3-turbo");
+    form.append("response_format", "json");
+    const response = await fetch("https://api.groq.com/openai/v1/audio/transcriptions", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + GROQ_API_KEY },
+      body: form,
+      signal: AbortSignal.timeout(45000)
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(errorText(data) || "Groq Whisper HTTP " + response.status);
+    return String(data.text || "").trim();
+  } finally {
+    await fs.unlink(input).catch(() => {});
+    await fs.unlink(audio).catch(() => {});
   }
 }
 
@@ -6791,6 +6825,57 @@ bot.on("message:text", async ctx => {
   const repliedPhotoCaption = String(repliedMessage?.caption || "").trim();
   const repliedPhotoHasProductLink = isBotPhotoReply &&
     /https:\/\/[^\s]+/i.test(repliedPhotoCaption);
+  const repliedVideo = repliedMessage?.video_note || repliedMessage?.video;
+  if (repliedVideo) {
+    if (busyUsers.has(userId)) {
+      await ctx.reply("⏳ Подожди предыдущий запрос.");
+      return;
+    }
+    busyUsers.add(userId);
+    const videoStatus = await ctx.reply("🎧 Проверяю видео и распознаю речь...");
+    try {
+      const transcript = await transcribeVideoAudio(ctx, repliedVideo);
+      let visualContext = "";
+      try {
+        visualContext = await analyzeTelegramVideo(ctx, repliedVideo,
+          "Кратко опиши только важные визуальные детали видео. Не выдумывай звук или речь.", userId);
+      } catch (visualError) {
+        console.warn("NEXUS REPLIED VIDEO VISUAL:", visualError.message);
+      }
+      const mediaContext = [
+        "ПОЛЬЗОВАТЕЛЬ ОТВЕТИЛ НА " + (repliedMessage.video_note ? "ВИДЕОКРУЖОК" : "ВИДЕО") + ". Это точное сообщение, к которому относится его вопрос.",
+        transcript ? "РАСПОЗНАННАЯ РЕЧЬ ИЗ ЭТОГО ВИДЕО:\n" + transcript : "Распознать речь из видео не удалось или в нём нет аудиодорожки.",
+        visualContext ? "ВИЗУАЛЬНОЕ СОДЕРЖАНИЕ:\n" + visualContext : ""
+      ].filter(Boolean).join("\n\n");
+      const translationIntent = /перевед|перевод|что там говорят|что сказан|на русский|по-русски|английск|субтитр/iu.test(addressedQuestion);
+      let result;
+      if (translationIntent && transcript) {
+        result = await askAI(userId,
+          "Переведи на русский язык речь из видео. Сохрани смысл и порядок реплик. Не пересказывай и не добавляй того, чего нет в оригинале. Если есть неразборчивые фрагменты, отметь их.\n\nТЕКСТ РЕЧИ:\n" + transcript,
+          false,
+          { replyContext: mediaContext }
+        );
+      } else {
+        result = await askAI(userId, addressedQuestion, false, { replyContext: mediaContext });
+      }
+      await ctx.api.deleteMessage(ctx.chat.id, videoStatus.message_id).catch(() => {});
+      if (!transcript && translationIntent) {
+        await deliverAnswer(ctx, userId, {
+          answer: "Я понял, что ты ответил именно на этот видеокружок, но не смог извлечь из него речь. Возможно, в нём нет аудио или звук не распознался.",
+          annotations: [], provider: "NEXUS Video"
+        });
+      } else {
+        await deliverAnswer(ctx, userId, result);
+      }
+    } catch (error) {
+      await ctx.api.editMessageText(ctx.chat.id, videoStatus.message_id,
+        "❌ Не удалось обработать видео: " + String(error.message).slice(0, 1200)).catch(() => {});
+    } finally {
+      busyUsers.delete(userId);
+    }
+    return;
+  }
+
   if (repliedPhoto?.length && !repliedPhotoHasProductLink) {
     if (busyUsers.has(userId)) {
       await ctx.reply("⏳ Подожди предыдущий запрос.");
