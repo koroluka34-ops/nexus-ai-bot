@@ -2153,6 +2153,8 @@ async function handleImage(ctx, prompt, caption = "🖼 Готово!") {
   try {
     const image = await enqueueGeneration(userId, () => generateImage(cleanPrompt));
 
+    clearInterval(thinkingAnimation);
+    clearInterval(typingPulse);
     await ctx.api.deleteMessage(
       ctx.chat.id,
       status.message_id
@@ -7121,8 +7123,22 @@ bot.on("message:text", async ctx => {
   }
 
   const status = await ctx.reply(
-    searchMode ? "🌐 Проверяю актуальную информацию..." : "🤔 Думаю..."
+    searchMode ? "🌐 Ищу информацию" : "🤔 Думаю"
   );
+
+  // Keep Telegram's native typing indicator alive and animate the visible status.
+  const thinkingFrames = searchMode
+    ? ["🌐 Ищу информацию", "🌐 Ищу информацию.", "🌐 Ищу информацию..", "🌐 Ищу информацию..."]
+    : ["🤔 Думаю", "🤔 Думаю.", "🤔 Думаю..", "🤔 Думаю..."];
+  let thinkingFrame = 0;
+  const typingPulse = setInterval(() => {
+    ctx.api.sendChatAction(ctx.chat.id, "typing").catch(() => {});
+  }, 4000);
+  const thinkingAnimation = setInterval(() => {
+    thinkingFrame = (thinkingFrame + 1) % thinkingFrames.length;
+    ctx.api.editMessageText(ctx.chat.id, status.message_id, thinkingFrames[thinkingFrame])
+      .catch(() => {});
+  }, 1300);
 
   try {
     const planningStartedAt = Date.now();
@@ -7190,6 +7206,8 @@ bot.on("message:text", async ctx => {
       "❌ " + String(error.message).slice(0, 2000)
     ).catch(() => {});
   } finally {
+    clearInterval(thinkingAnimation);
+    clearInterval(typingPulse);
     busyUsers.delete(userId);
   }
 });
