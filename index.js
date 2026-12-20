@@ -2091,8 +2091,10 @@ function isImageBuffer(buffer) {
 }
 
 async function translateImagePrompt(prompt) {
+  const telegramAvatar = /(?:аватар|telegram|телеграм|\\bтг\\b)/i.test(String(prompt || ""));
+  const avatarComposition = " Create a square 1:1 Telegram profile-avatar source designed to be automatically cropped into a perfect circle by Telegram. Keep the entire face and important details centered well inside the central circular safe area, with generous margin from all four corners. Compose it as a clean circular avatar icon, not a square poster or full-body scene; use a cohesive background that looks good when the corners are clipped. Preserve the explicitly requested gender, age, hairstyle, clothing, and anime/art style.";
   if (!/[А-Яа-яЁёІіЇїЄєҐґ]/.test(prompt)) {
-    return prompt;
+    return telegramAvatar ? (prompt + avatarComposition).slice(0, 3000) : prompt;
   }
 
   const messages = [
@@ -2104,12 +2106,12 @@ async function translateImagePrompt(prompt) {
     { role: "user", content: prompt }
   ];
   try {
-    return (await askGroq(messages)).answer.trim().slice(0, 2048);
+    const translated = (await askGroq(messages)).answer.trim().slice(0, 2048); return telegramAvatar ? (translated + avatarComposition).slice(0, 3000) : translated;
   } catch {
     try {
-      return (await askOpenRouter(messages)).answer.trim().slice(0, 2048);
+      const translated = (await askOpenRouter(messages)).answer.trim().slice(0, 2048); return telegramAvatar ? (translated + avatarComposition).slice(0, 3000) : translated;
     } catch {
-      return prompt.slice(0, 2048);
+      return telegramAvatar ? (prompt + avatarComposition).slice(0, 3000) : prompt.slice(0, 2048);
     }
   }
 }
@@ -7606,6 +7608,11 @@ async function start() {
             nexusWebBusyUsers.add(session.userId);
             try {
               const image = await enqueueGeneration(session.userId, () => generateImage(imagePrompt));
+              const imageHistoryKey = session.userId + ":webchat:" + String(input.chatId || "main").slice(0, 80);
+              await loadHistory(imageHistoryKey);
+              addHistory(imageHistoryKey, "user", imagePrompt);
+              addHistory(imageHistoryKey, "assistant", "[Изображение создано по запросу пользователя]");
+              await saveHistory(imageHistoryKey);
               return sendJson(200, { image: image.toString("base64"), mime: "image/jpeg" });
             } catch (imageError) {
               await refundQuota(session.userId, "image").catch(() => {});
