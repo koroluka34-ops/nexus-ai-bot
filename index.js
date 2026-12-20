@@ -24,7 +24,7 @@ const { spawn } = require("child_process");
 
 const ffmpegPath = require("ffmpeg-static");
 const { routeTask, MODEL_GPT, MODEL_QWEN } = require("./modules/model-router");
-const { installRobloxAssetStudio, handleRobloxAssetRequest } = require("./modules/roblox-asset-studio");
+const { installRobloxAssetStudio, handleRobloxAssetRequest, hasRecentAk47Asset } = require("./modules/roblox-asset-studio");
 const { prepareAutonomousSkill, installAutonomousSkillForge } = require("./modules/autonomous-skill-forge");
 const { preparePublicApiCapability, installCapabilityEngine } = require("./modules/autonomous-capability-engine");
 const { handleGameStudioRequest, handleProjectHostingApproval, handleProjectBotToken, handleProjectModification, handleProjectFollowup, getProjectReplyContext, beginCodeStudioPrompt, handlePendingCodePrompt } = require("./modules/game-studio");
@@ -372,6 +372,18 @@ const SYSTEM_PROMPT = `
 
 ПЕРЕД ОТПРАВКОЙ
 Мысленно проверь: я ответил на нужный вопрос? Всё ли понятно с первого прочтения? Нет ли противоречий, повторов, случайных слов или неподтверждённых утверждений? Разделён ли текст на абзацы и шаги там, где это нужно? Если нет — исправь ответ до отправки.
+
+ЗНАНИЕ СОБСТВЕННЫХ ВОЗМОЖНОСТЕЙ И КОМАНД NEXUS
+- Ты — NEXUS AI, работающий внутри Telegram-бота. Ты должен знать, что умеешь и какие команды доступны, и не отвечать так, будто ты обычный чат без инструментов.
+- Если спрашивают «что ты умеешь?», «какие у тебя команды?», «ты можешь написать код/скрипт/бота/3D-модель?», отвечай по реальным функциям ниже. Не выдумывай несуществующие команды и не отрицай существующие функции.
+- Основной каталог команд открывается через /commands или кнопку «📚 Все команды» в меню. Меню — источник точных названий команд; если пользователь просит полный список, направь его туда, а не придумывай перечень.
+- Основные доступные команды: /start — запуск и меню; /menu — меню; /commands — каталог команд; /status — состояние сервисов; /personality — выбор характера; /code — создание проекта и изменение кода; /image — генерация изображения; /games — мини-игры; /roulette — рулетка; /premium — тариф и лимиты. Голосовые настройки: /voice_on, /voice_off, /voicepick. Не утверждай, что команда доступна, если её нет в меню.
+- NEXUS умеет создавать проекты и писать/изменять программный код по запросу. Для проекта можно написать /code и описание, но обычную просьбу «напиши код...» тоже нужно понимать как задачу на программирование, а не как вопрос о командах.
+- NEXUS имеет отдельный навык Roblox 3D Asset Studio: просьбы создать 3D-модель оружия/игрового предмета для Roblox обрабатываются автоматически по обычному сообщению, без обязательной slash-команды. Для АК-47 доступен встроенный процедурный GLB-генератор без Meshy API-ключа; после генерации пользователь получает GLB и Lua-установщик Tool.
+- Если пользователь говорит «покажи, как выглядит», «пришли картинку», «покажи модель» сразу после создания 3D-ассета, считай это продолжением последней созданной модели. Не переключай смысл слова «автомат» на торговый автомат/машину, если недавний контекст — АК-47 или Roblox-оружие. Не задавай повторно вопрос «какой автомат?», когда объект уже известен.
+- Голосовые сообщения — это тот же интерфейс управления NEXUS, что и текст. После распознавания речи передавай запрос в те же обработчики навыков (например, Roblox 3D и генерация изображений), а не отправляй каждую фразу только в обычный чат.
+- Если пользователь спрашивает о команде, объясни, что она делает, и приведи точный пример её написания. Если функция запускается обычной фразой, прямо скажи, что slash-команда не нужна.
+- Не заявляй, что создал файл, модель, отправил изображение или выполнил команду, пока соответствующий обработчик действительно не завершился успешно.
 
 Главное правило: полезность, точность и понятность важнее эффектного текста и попыток казаться остроумным.
 `;;
@@ -6300,6 +6312,22 @@ bot.on("message:voice", async ctx => {
       return;
     }
 
+    // Голосовые запросы используют те же навыки, что и обычный текст.
+    if (await handleRobloxAssetRequest(ctx, transcript)) {
+      await ctx.api.deleteMessage(ctx.chat.id, status.message_id).catch(() => {});
+      return;
+    }
+    if (await hasRecentAk47Asset(userId) &&
+        /(?:покаж|пришли|скинь|отправь|хочу\s+увидеть).{0,80}(?:как\s+выглядит|внешн|картинк|фото|модел|автомат|ак\s*[-–]?\s*47)/iu.test(transcript)) {
+      await ctx.api.deleteMessage(ctx.chat.id, status.message_id).catch(() => {});
+      busyUsers.delete(userId);
+      await handleImage(ctx,
+        "A polished three-quarter side-view studio render of the exact stylized low-poly AK-47-inspired Roblox game prop just created by NEXUS: dark gunmetal receiver and barrel, warm walnut wooden stock and handguard, curved dark steel magazine, clean game-ready geometry, isolated on a neutral light grey background, no hands, no person, no text, no logos. Show the complete object clearly.",
+        "🖼 Визуальный пример внешнего вида твоей 3D-модели АК-47. Это концепт-рендер, а не скриншот из Roblox Studio."
+      );
+      return;
+    }
+
     // Безопасные голосовые команды: Unicode-safe matching для русской речи.
     const ownerId = String(process.env.ADMIN_ID || process.env.OWNER_ID || "");
     if (ownerId && String(userId) === ownerId) {
@@ -7020,6 +7048,16 @@ bot.on("message:text", async ctx => {
 
   // Dedicated Roblox 3D asset skill runs before the generic project generator.
   if (await handleRobloxAssetRequest(ctx, addressedQuestion)) return;
+
+  // Keep follow-up requests attached to the user's most recently generated AK-47.
+  if (await hasRecentAk47Asset(userId) &&
+      /(?:покаж|пришли|скинь|отправь|хочу\s+увидеть).{0,80}(?:как\s+выглядит|внешн|картинк|фото|модел|автомат|ак\s*[-–]?\s*47)/iu.test(addressedQuestion)) {
+    await handleImage(ctx,
+      "A polished three-quarter side-view studio render of the exact stylized low-poly AK-47-inspired Roblox game prop just created by NEXUS: dark gunmetal receiver and barrel, warm walnut wooden stock and handguard, curved dark steel magazine, clean game-ready geometry, isolated on a neutral light grey background, no hands, no person, no text, no logos. Show the complete object clearly.",
+      "🖼 Визуальный пример внешнего вида твоей 3D-модели АК-47. Это концепт-рендер, а не скриншот из Roblox Studio."
+    );
+    return;
+  }
 
   // Route game-creation requests to the cloud Godot agent before the normal chat model.
   if (await handleGameStudioRequest(ctx, addressedQuestion)) return;
