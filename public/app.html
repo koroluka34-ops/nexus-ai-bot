@@ -35,6 +35,50 @@ textarea::placeholder{color:#858894}.composer-bottom{display:flex;align-items:ce
 .login{height:100dvh;display:none;align-items:center;justify-content:center;padding:24px;background:radial-gradient(ellipse at center,#242b46,#111318 65%)}
 .login-card{width:min(420px,100%);background:#1b1e27;border:1px solid #ffffff1c;border-radius:22px;padding:28px;text-align:center}.login-card h1{font-size:24px;margin:8px 0}.login-card p{color:#a6a9b4;line-height:1.6;font-size:14px}.login-card strong{color:#fff}
 @media(max-width:700px){.sidebar{display:none}.topbar{height:56px;flex-basis:56px;padding:0 15px}.mobile-brand{display:block;font-weight:800;letter-spacing:1px;font-size:13px}.top-title{display:none}.messages{padding:22px 15px}.composer-wrap{padding:8px 12px calc(12px + env(safe-area-inset-bottom))}.welcome{padding:10vh 8px}.welcome h1{font-size:25px}.msg{font-size:14px;gap:10px}.avatar{width:27px;height:27px;flex-basis:27px}}
+
+/* NEXUS STRIKE / Counter-Strike-inspired tactical interface */
+:root{color-scheme:dark;font-family:"Arial Narrow",Arial,system-ui,sans-serif;background:#0b0e12;color:#e8e9e7}
+body{background:#0b0e12;background-image:linear-gradient(90deg,#ffffff05 1px,transparent 1px),linear-gradient(#ffffff04 1px,transparent 1px),radial-gradient(ellipse at 72% 18%,#39414b35,transparent 48%);background-size:48px 48px,48px 48px,auto}
+.layout{position:relative}
+.sidebar{width:258px;flex-basis:258px;background:linear-gradient(180deg,#171b20f5,#101318f8);border-right:1px solid #bd793b55;padding:22px 16px;gap:19px;box-shadow:12px 0 40px #0005}
+.brand{font-size:17px;letter-spacing:3px;color:#f0f0ed;padding:7px 5px 20px;border-bottom:1px solid #ffffff17}
+.logo{width:34px;height:34px;border-radius:3px;background:linear-gradient(145deg,#f1a34d,#a95320);color:#17191c;clip-path:polygon(0 0,100% 0,100% 72%,72% 100%,0 100%);font-size:18px}
+.new{border:1px solid #e18a3c;background:linear-gradient(110deg,#bd682b,#8d481f);color:#fff;border-radius:2px;padding:14px 13px;font-weight:800;letter-spacing:1px;text-transform:uppercase;box-shadow:0 4px 18px #b75f2730}
+.new:hover{background:#d47b35}
+.side-caption{color:#c17c43;letter-spacing:2px;font-weight:800;font-size:10px}
+.side-link{border-radius:2px;border-left:2px solid transparent;color:#bfc2c3;text-transform:uppercase;letter-spacing:1px;font-size:11px;font-weight:700}
+.side-link:hover{background:#ffffff0c;border-left-color:#dc843b}
+.side-bottom{border-top:1px solid #ffffff1a;color:#858c91;font-size:10px;letter-spacing:1px;text-transform:uppercase}
+.main{background:linear-gradient(135deg,#14191fdb,#0e1218f2)}
+.topbar{height:68px;flex-basis:68px;border-bottom:1px solid #d17b3b55;background:#11161cdd;padding:0 30px}
+.top-title{font-size:12px;letter-spacing:2px;text-transform:uppercase;font-weight:800;color:#d9d9d3}
+.user{border-radius:2px;border:1px solid #b76d3755;background:#20252b;color:#e4a266;font-size:10px;letter-spacing:1px;text-transform:uppercase}
+.messages{padding:34px 24px 24px;background-image:linear-gradient(135deg,#ffffff03 25%,transparent 25%,transparent 50%,#ffffff03 50%,#ffffff03 75%,transparent 75%);background-size:6px 6px}
+.thread{width:min(850px,100%);gap:25px}
+.welcome{position:relative;text-align:left;margin:auto 0;padding:28px 30px;border-left:3px solid #d17a36;background:linear-gradient(100deg,#252b31d9,#171c22aa);clip-path:polygon(0 0,calc(100% - 22px) 0,100% 22px,100% 100%,0 100%)}
+.welcome:before{content:"NEXUS AI / TACTICAL ASSISTANT";display:block;color:#d78a4b;font-size:10px;font-weight:800;letter-spacing:2.5px;margin-bottom:18px}
+.welcome h1{font-size:clamp(23px,4vw,36px);font-weight:900;letter-spacing:1px;text-transform:uppercase;margin:0 0 10px;color:#f0f0e9}
+.welcome p{color:#aeb4b7;font-size:13px;letter-spacing:.3px}
+.msg{gap:14px;font-size:14px;line-height:1.7;padding:15px 17px;background:#171d24c9;border:1px solid #ffffff12;border-left:2px solid #555e65;clip-path:polygon(0 0,calc(100% - 12px) 0,100% 12px,100% 100%,0 100%)}
+.msg.user{background:#28251f;border-left-color:#df8a40}
+.avatar{border-radius:2px;background:#343a40;color:#e2a064;font-size:11px}
+.msg.assistant .avatar{background:#b86b32;color:#14171a}
+.content{color:#e5e6e2}
+.content a,.sources a{color:#e49a58}
+.sources{border-top:1px solid #ffffff1b;color:#b3a18f}
+.typing{color:#e3a064}
+.composer-wrap{padding:12px 24px calc(18px + env(safe-area-inset-bottom));background:linear-gradient(0deg,#0c1015,#0c1015e8);border-top:1px solid #b76d3744}
+.composer{width:min(850px,100%);border:1px solid #a75f315e;background:#1a2026;border-radius:2px;padding:12px 14px 10px;box-shadow:0 12px 35px #0007}
+textarea{color:#f1f0e9;font-size:14px}
+textarea::placeholder{color:#81888b}
+.hint{color:#858b8e;text-transform:uppercase;letter-spacing:.7px;font-size:9px}
+.send{border-radius:2px;background:#c97936;color:#151719;width:40px;height:36px}
+.send:hover{background:#e3914b}
+.notice{color:#6f777b;font-size:9px;letter-spacing:.5px;text-transform:uppercase}
+.login{background:radial-gradient(ellipse at 50% 35%,#3a3028,#0b0e12 68%)}
+.login-card{border:1px solid #b96f3a77;border-radius:2px;background:linear-gradient(145deg,#20262c,#11161c);clip-path:polygon(0 0,calc(100% - 18px) 0,100% 18px,100% 100%,0 100%);box-shadow:0 20px 70px #0009}
+.login-card h1{text-transform:uppercase;letter-spacing:3px}.login-card p{color:#aeb4b7}
+@media(max-width:700px){.topbar{height:58px;flex-basis:58px;padding:0 15px}.mobile-brand{letter-spacing:2px;color:#e4a064}.messages{padding:18px 12px}.welcome{padding:23px 19px}.msg{padding:12px 11px;gap:9px}.composer-wrap{padding:9px 11px calc(12px + env(safe-area-inset-bottom))}.hint{font-size:8px}.sidebar{display:none}}
 </style>
 </head>
 <body>
