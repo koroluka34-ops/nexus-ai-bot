@@ -7590,9 +7590,6 @@ async function start() {
               addHistory(historyKey, "user", historyLabel);
               addHistory(historyKey, "assistant", answer);
               await saveHistory(historyKey);
-              const chats = await readChats();
-              const activeChat = chats.find(item => item.id === String(input.chatId || "main"));
-              if (activeChat) { activeChat.updatedAt = Date.now(); if (activeChat.title === "Новый чат" && prompt) activeChat.title = prompt.slice(0, 42); await writeKvJson(chatsKey, chats); }
               return sendJson(200, { answer, name });
             } finally {
               if (inputPath) await fs.unlink(inputPath).catch(() => {});
