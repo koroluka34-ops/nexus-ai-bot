@@ -1146,7 +1146,8 @@ async function loadHistory(historyKey) {
 async function saveHistory(historyKey) {
   const key = String(historyKey);
   if (!kvConfigured()) return false;
-  const history = getHistory(key).slice(-MAX_HISTORY * 2);
+  const history = getHistory(key);
+  while (history.length > MAX_HISTORY * 2) history.shift();
   const maxBytes = 20 * 1024 * 1024;
   while (history.length > 1 && Buffer.byteLength(JSON.stringify(history), "utf8") > maxBytes) history.shift();
   return writeKvJson(historyStorageKey(key), history);
