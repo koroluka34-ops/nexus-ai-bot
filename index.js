@@ -1590,16 +1590,34 @@ function mainMenu() {
 // Media is stored separately for the UI; never send the custom "media" field
 // to OpenAI-compatible chat APIs, which reject unknown message properties.
 function normalizeProviderMessages(messages) {
-  return (Array.isArray(messages) ? messages : []).map(message => {
-    const normalized = {
+  const normalized = (Array.isArray(messages) ? messages : []).map(message => {
+    const item = {
       role: message?.role,
       content: String(message?.content ?? "")
     };
     if (message?.media && /^image\/(jpeg|png|webp|gif)$/i.test(String(message.media.mime || ""))) {
-      normalized.content += "\n[В истории к этому сообщению было прикреплено изображение; файл не передаётся повторно в текстовый запрос.]";
+      item.content += "\n[В истории к этому сообщению было прикреплено изображение; файл не передаётся повторно в текстовый запрос.]";
     }
-    return normalized;
+    return item;
   });
+
+  // Keep provider requests below free-tier token-per-minute limits.
+  // Preserve the system prompt and newest user message; trim older history first.
+  if (normalized.length <= 2) return normalized;
+  const system = { ...normalized[0], content: String(normalized[0].content || "").slice(0, 10000) };
+  const currentUser = { ...normalized[normalized.length - 1], content: String(normalized[normalized.length - 1].content || "").slice(-5000) };
+  const history = normalized.slice(1, -1);
+  const budget = 18000 - system.content.length - currentUser.content.length;
+  const kept = [];
+  let used = 0;
+  for (let i = history.length - 1; i >= 0; i--) {
+    const content = String(history[i].content || "").slice(-1800);
+    if (used + content.length > Math.max(0, budget)) continue;
+    kept.unshift({ ...history[i], content });
+    used += content.length;
+    if (kept.length >= 10) break;
+  }
+  return [system, ...kept, currentUser];
 }
 
 async function askGroq(messages, searchMode = false, model = "openai/gpt-oss-120b") {
