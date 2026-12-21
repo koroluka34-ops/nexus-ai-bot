@@ -30,6 +30,7 @@ const { preparePublicApiCapability, installCapabilityEngine } = require("./modul
 const { handleGameStudioRequest, handleProjectHostingApproval, handleProjectBotToken, handleProjectModification, handleProjectFollowup, getProjectReplyContext, beginCodeStudioPrompt, handlePendingCodePrompt } = require("./modules/game-studio");
 const { createIntegrationServer } = require("./modules/external-integrations");
 const { createRobloxStudioBridge } = require("./modules/roblox-studio-bridge");
+const { installNaurokStudySuite } = require("./modules/naurok-study-suite");
 
 // ======================================================
 // CONFIG
@@ -215,6 +216,7 @@ installHabitSuite(bot);
 
 const { installUtilitySuite } = require("./modules/utility-suite");
 installUtilitySuite(bot);
+installNaurokStudySuite(bot, askAI);
 
 const { installQrSuite } = require("./modules/qr-suite");
 installQrSuite(bot);
