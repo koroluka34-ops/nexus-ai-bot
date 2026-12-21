@@ -145,63 +145,97 @@ async function joinNaurokWithCloudBrowser(testUrl, fullName, gamecode) {
     await page.waitForLoadState("networkidle", { timeout: 5000 }).catch(() => {});
     await page.waitForTimeout(1200);
 
+    // Wait for the actual join form; Naurok also has a global search input named "q".
+    // Never fill the first input blindly.
+    await page.waitForFunction(() => {
+      const visible = el => {
+        const s = getComputedStyle(el);
+        return !!(el.getClientRects().length && s.display !== "none" &&
+          s.visibility !== "hidden" && s.opacity !== "0" && !el.disabled);
+      };
+      const inputs = Array.from(document.querySelectorAll("input, textarea")).filter(visible);
+      const code = inputs.some(el => /код|code/i.test([
+        el.placeholder, el.name, el.id, el.getAttribute("aria-label") || "",
+        el.labels ? Array.from(el.labels).map(x => x.innerText).join(" ") : ""
+      ].join(" ")));
+      const name = inputs.some(el => /прізвищ|ім.?я|surname|наприклад|ваше прізвище/i.test([
+        el.placeholder, el.name, el.id, el.getAttribute("aria-label") || "",
+        el.labels ? Array.from(el.labels).map(x => x.innerText).join(" ") : ""
+      ].join(" ")) && !/код|code/i.test([el.placeholder, el.name, el.id].join(" ")));
+      return code && name;
+    }, { timeout: 15000 }).catch(() => null);
+
     const fields = await page.evaluate(() => {
-      return Array.from(document.querySelectorAll("input, textarea"))
-        .map((el, index) => {
-          const style = getComputedStyle(el);
-          const visible = !!(el.getClientRects().length &&
-            style.display !== "none" && style.visibility !== "hidden" &&
-            style.opacity !== "0" && !el.disabled);
-          const labels = el.labels ? Array.from(el.labels).map(label => label.innerText).join(" ") : "";
-          return {
-            index,
-            tag: el.tagName,
-            type: el.type || "",
-            placeholder: el.placeholder || "",
-            name: el.name || "",
-            id: el.id || "",
-            aria: el.getAttribute("aria-label") || "",
-            labels,
-            value: el.value || "",
-            visible
-          };
-        }).filter(item => item.visible);
+      return Array.from(document.querySelectorAll("input, textarea")).map(el => {
+        const style = getComputedStyle(el);
+        const visible = !!(el.getClientRects().length && style.display !== "none" &&
+          style.visibility !== "hidden" && style.opacity !== "0" && !el.disabled);
+        const labels = el.labels ? Array.from(el.labels).map(label => label.innerText).join(" ") : "";
+        return {
+          tag: el.tagName, type: el.type || "", placeholder: el.placeholder || "",
+          name: el.name || "", id: el.id || "", aria: el.getAttribute("aria-label") || "",
+          labels, visible
+        };
+      }).filter(item => item.visible);
     });
 
-    const codeIndex = fields.findIndex(field =>
-      /код|code/i.test([field.placeholder, field.name, field.id, field.aria, field.labels].join(" "))
+    const metadata = field => [field.placeholder, field.name, field.id, field.aria, field.labels].join(" ");
+    const codeField = fields.find(field =>
+      /код|code/i.test(metadata(field)) &&
+      !/search|пошук|запит/i.test(metadata(field))
     );
-    const usableTextFields = fields.filter(field =>
-      /^(INPUT|TEXTAREA)$/.test(field.tag) &&
+    const nameField = fields.find(field =>
+      /прізвищ|ім.?я|surname|наприклад|ваше прізвище/i.test(metadata(field)) &&
+      !/код|code|search|пошук|запит/i.test(metadata(field)) &&
       !/hidden|password|email|search|checkbox|radio|submit|button|number/i.test(field.type)
     );
-    const nameField = usableTextFields.find(field =>
-      /прізвищ|ім.?я|surname|наприклад|ваше прізвище/i.test(
-        [field.placeholder, field.name, field.id, field.aria, field.labels].join(" ")
-      ) && !/код|code/i.test([field.placeholder, field.name, field.id, field.aria, field.labels].join(" "))
-    ) || usableTextFields.filter(field => field.index !== codeIndex).at(-1);
 
-    if (codeIndex < 0) {
-      return { ok: false, reason: "Naurok не показал поле «Код від вчителя». Подключение не отправлено.", title: await page.title(), url: page.url() };
-    }
-    if (!nameField) {
-      return { ok: false, reason: "Naurok не показал отдельное поле «Прізвище та ім’я». Подключение не отправлено.", title: await page.title(), url: page.url() };
+    if (!codeField || !nameField) {
+      const diagnostics = fields.map(field => ({
+        type: field.type, name: field.name, id: field.id, placeholder: field.placeholder,
+        aria: field.aria, labels: field.labels
+      }));
+      return {
+        ok: false,
+        reason: "Не удалось обнаружить оба поля формы подключения Naurok. Поле поиска сайта пропущено; форма не отправлена. Найденные поля: " +
+          JSON.stringify(diagnostics).slice(0, 650),
+        title: await page.title(), url: page.url()
+      };
     }
 
-    const codeLocator = page.locator("input, textarea").nth(codeIndex);
-    const nameLocator = page.locator("input, textarea").nth(nameField.index);
-    await codeLocator.fill(String(gamecode || ""));
-    await nameLocator.fill(fullName);
+    // Mark the semantically matched controls and address them directly.
+    // This avoids stale positional locators if Naurok inserts its search box dynamically.
+    await page.evaluate(() => {
+      const visible = el => {
+        const s = getComputedStyle(el);
+        return !!(el.getClientRects().length && s.display !== "none" &&
+          s.visibility !== "hidden" && s.opacity !== "0" && !el.disabled);
+      };
+      const inputs = Array.from(document.querySelectorAll("input, textarea")).filter(visible);
+      const describe = el => [
+        el.placeholder, el.name, el.id, el.getAttribute("aria-label") || "",
+        el.labels ? Array.from(el.labels).map(x => x.innerText).join(" ") : ""
+      ].join(" ");
+      const code = inputs.find(el => /код|code/i.test(describe(el)) &&
+        !/search|пошук|запит/i.test(describe(el)));
+      const name = inputs.find(el => /прізвищ|ім.?я|surname|наприклад|ваше прізвище/i.test(describe(el)) &&
+        !/код|code|search|пошук|запит/i.test(describe(el)));
+      if (code) code.setAttribute("data-nexus-naurok-field", "code");
+      if (name) name.setAttribute("data-nexus-naurok-field", "name");
+    });
+
+    const codeLocator = page.locator('[data-nexus-naurok-field="code"]');
+    const nameLocator = page.locator('[data-nexus-naurok-field="name"]');
+    await codeLocator.waitFor({ state: "visible", timeout: 5000 });
+    await nameLocator.waitFor({ state: "visible", timeout: 5000 });
+    await codeLocator.fill(String(gamecode || ""), { timeout: 10000 });
+    await nameLocator.fill(fullName, { timeout: 10000 });
     await page.waitForTimeout(500);
 
-    const actualValues = await page.evaluate(({ codeIdx, nameIdx }) => {
-      const all = Array.from(document.querySelectorAll("input, textarea"));
-      return {
-        code: all[codeIdx]?.value || "",
-        name: all[nameIdx]?.value || ""
-      };
-    }, { codeIdx: codeIndex, nameIdx: nameField.index });
-
+    const actualValues = {
+      code: await codeLocator.inputValue(),
+      name: await nameLocator.inputValue()
+    };
     if (actualValues.code !== String(gamecode || "") || actualValues.name !== fullName) {
       return { ok: false, reason: "Naurok не подтвердил заполнение обоих полей. Код и имя проверены повторно; форма не отправлена.", title: await page.title(), url: page.url() };
     }
