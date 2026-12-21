@@ -28,6 +28,7 @@ const { installRobloxAssetStudio, handleRobloxAssetRequest, hasRecentAk47Asset }
 const { prepareAutonomousSkill, installAutonomousSkillForge } = require("./modules/autonomous-skill-forge");
 const { preparePublicApiCapability, installCapabilityEngine } = require("./modules/autonomous-capability-engine");
 const { handleGameStudioRequest, handleProjectHostingApproval, handleProjectBotToken, handleProjectModification, handleProjectFollowup, getProjectReplyContext, beginCodeStudioPrompt, handlePendingCodePrompt } = require("./modules/game-studio");
+const { createIntegrationServer } = require("./modules/external-integrations");
 
 // ======================================================
 // CONFIG
@@ -7476,7 +7477,12 @@ async function start() {
     console.error("Command menu registration:", error.message);
   }
 
+  const integrations = createIntegrationServer({ botToken: BOT_TOKEN, publicUrl: NEXUS_PUBLIC_URL, kvConfigured, readKvJson, writeKvJson });
   const server = http.createServer((req, res) => {
+    if (req.url.startsWith("/api/integrations/")) {
+      integrations.handle(req, res).catch(error => { console.error("NEXUS INTEGRATIONS:", error.message); if (!res.headersSent) { res.writeHead(500, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }); res.end(JSON.stringify({ error: "Ошибка сервера подключений." })); } });
+      return;
+    }
     if (req.method === "GET" && req.url.startsWith("/assets/")) {
       const asset = req.url.slice("/assets/".length);
       const allowed = new Set(["telegram-premium.svg", "nexus-premium.svg", "nexus-ultra.svg", "teddy-bear.svg", "app-icon.svg"]);
