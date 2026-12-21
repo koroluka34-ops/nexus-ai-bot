@@ -83,6 +83,22 @@ const PROVIDERS = {
     token: "https://login.microsoftonline.com/common/oauth2/v2.0/token",
     scope: "offline_access User.Read Tasks.Read"
   },
+  gitlab: {
+    label: "GitLab", clientId: "GITLAB_OAUTH_CLIENT_ID", clientSecret: "GITLAB_OAUTH_CLIENT_SECRET",
+    authorize: "https://gitlab.com/oauth/authorize", token: "https://gitlab.com/oauth/token", scope: "read_user read_api"
+  },
+  linear: {
+    label: "Linear", clientId: "LINEAR_OAUTH_CLIENT_ID", clientSecret: "LINEAR_OAUTH_CLIENT_SECRET",
+    authorize: "https://linear.app/oauth/authorize", token: "https://api.linear.app/oauth/token", scope: "read"
+  },
+  todoist: {
+    label: "Todoist", clientId: "TODOIST_OAUTH_CLIENT_ID", clientSecret: "TODOIST_OAUTH_CLIENT_SECRET",
+    authorize: "https://todoist.com/oauth/authorize", token: "https://todoist.com/oauth/access_token", scope: "data:read"
+  },
+  airtable: {
+    label: "Airtable", clientId: "AIRTABLE_OAUTH_CLIENT_ID", clientSecret: "AIRTABLE_OAUTH_CLIENT_SECRET",
+    authorize: "https://airtable.com/oauth2/v1/authorize", token: "https://airtable.com/oauth2/v1/token", scope: "schema.bases:read data.records:read"
+  },
   notion: {
     label: "Notion",
     clientId: "NOTION_OAUTH_CLIENT_ID",
@@ -160,6 +176,13 @@ function createIntegrationServer(options) {
         body: JSON.stringify({ grant_type: "authorization_code", code, redirect_uri: redirectUri }),
         signal: AbortSignal.timeout(15000)
       });
+    } else if (provider === "airtable") {
+      response = await fetch(p.token, {
+        method: "POST",
+        headers: { Authorization: "Basic " + Buffer.from(clientId + ":" + clientSecret).toString("base64"), "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({ grant_type: "authorization_code", code, redirect_uri: redirectUri }),
+        signal: AbortSignal.timeout(15000)
+      });
     } else if (provider === "github") {
       response = await fetch(p.token, {
         method: "POST",
@@ -182,6 +205,10 @@ function createIntegrationServer(options) {
   async function listResources(provider, accessToken, query) {
     const q = String(query || "").trim().slice(0, 160);
     let url, init;
+    if (provider === "gitlab") return (Array.isArray(data) ? data : []).map(x => ({ id: String(x.id), name: x.name_with_namespace || x.name, description: x.description || "", url: x.web_url || "", updatedAt: x.last_activity_at || "" }));
+    if (provider === "linear") return (data.data?.teams?.nodes || []).map(x => ({ id: x.id, name: x.name, description: "Команда Linear · " + (x.key || ""), url: "https://linear.app" }));
+    if (provider === "todoist") return (Array.isArray(data) ? data : []).map(x => ({ id: String(x.id), name: x.name, description: x.is_shared ? "Общий проект" : "Проект Todoist", url: "https://app.todoist.com/app/project/" + x.id }));
+    if (provider === "airtable") return (data.bases || []).map(x => ({ id: x.id, name: x.name, description: "База Airtable", url: "https://airtable.com/" + x.id }));
     if (provider === "github") {
       url = q
         ? "https://api.github.com/search/repositories?q=" + encodeURIComponent(q) + "&per_page=20"
@@ -220,6 +247,18 @@ function createIntegrationServer(options) {
       init = { headers: { Authorization: "Bearer " + accessToken } };
     } else if (provider === "microsoft_todo") {
       url = "https://graph.microsoft.com/v1.0/me/todo/lists";
+      init = { headers: { Authorization: "Bearer " + accessToken } };
+    } else if (provider === "gitlab") {
+      url = "https://gitlab.com/api/v4/projects?membership=true&order_by=last_activity_at&per_page=30" + (q ? "&search=" + encodeURIComponent(q) : "");
+      init = { headers: { Authorization: "Bearer " + accessToken } };
+    } else if (provider === "linear") {
+      url = "https://api.linear.app/graphql";
+      init = { method: "POST", headers: { Authorization: "Bearer " + accessToken, "Content-Type": "application/json" }, body: JSON.stringify({ query: "{ viewer { id name email } teams { nodes { id name key } } }" }) };
+    } else if (provider === "todoist") {
+      url = "https://api.todoist.com/rest/v2/projects";
+      init = { headers: { Authorization: "Bearer " + accessToken } };
+    } else if (provider === "airtable") {
+      url = "https://api.airtable.com/v0/meta/bases";
       init = { headers: { Authorization: "Bearer " + accessToken } };
     } else if (provider === "notion") {
       url = "https://api.notion.com/v1/search";
@@ -349,7 +388,7 @@ function createIntegrationServer(options) {
 
   async function handle(req, res) {
     const url = new URL(req.url, publicUrl);
-    const match = url.pathname.match(/^\/api\/integrations\/(github|google|google_calendar|google_tasks|slack|discord|dropbox|microsoft_drive|outlook_calendar|microsoft_todo|notion)\/(callback)$/);
+    const match = url.pathname.match(/^\/api\/integrations\/(github|google|google_calendar|google_tasks|slack|discord|dropbox|microsoft_drive|outlook_calendar|microsoft_todo|gitlab|linear|todoist|airtable|notion)\/(callback)$/);
     if (req.method === "GET" && match) {
       const provider = match[1], code = url.searchParams.get("code"), state = url.searchParams.get("state");
       if (url.searchParams.has("error")) return redirect(res, "/app?integration_error=" + encodeURIComponent(url.searchParams.get("error_description") || url.searchParams.get("error")));
