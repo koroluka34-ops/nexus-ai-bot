@@ -173,8 +173,29 @@ function createIntegrationServer(options) {
     const root = await apiGet(base + "/contents");
     const entries = (Array.isArray(root) ? root : []).map(item => ({ name:item.name,path:item.path,type:item.type,size:item.size||0,url:item.html_url||"" }));
     const readFile = async filePath => {
-      const item = await apiGet(base + "/contents/" + filePath.split("/").map(encodeURIComponent).join("/"));
-      if (Array.isArray(item) || item.type !== "file") return null;
+      let item;
+      try {
+        item = await apiGet(base + "/contents/" + filePath.split("/").map(encodeURIComponent).join("/"));
+      } catch (error) {
+        // Fallback to the Git blob API using the SHA from the already-fetched root listing.
+        // This avoids false 404s from the Contents endpoint for files that are visibly present.
+        const listed = entries.find(entry => entry.path === filePath && entry.type === "file");
+        if (!listed?.sha) throw error;
+        const blob = await apiGet(base + "/git/blobs/" + encodeURIComponent(listed.sha));
+        const blobContent = blob.encoding === "base64"
+          ? Buffer.from(String(blob.content || "").replace(/\\s/g, ""), "base64").toString("utf8")
+          : String(blob.content || "");
+        return { path:filePath, size:listed.size, content:blobContent.slice(0,24000), truncated:blobContent.length>24000, url:listed.url, readVia:"git_blob_fallback" };
+      }
+      if (Array.isArray(item) || item.type !== "file") {
+        const listed = entries.find(entry => entry.path === filePath && entry.type === "file");
+        if (!listed?.sha) return null;
+        const blob = await apiGet(base + "/git/blobs/" + encodeURIComponent(listed.sha));
+        const blobContent = blob.encoding === "base64"
+          ? Buffer.from(String(blob.content || "").replace(/\\s/g, ""), "base64").toString("utf8")
+          : String(blob.content || "");
+        return { path:filePath, size:listed.size, content:blobContent.slice(0,24000), truncated:blobContent.length>24000, url:listed.url, readVia:"git_blob_fallback" };
+      }
       let content = item.encoding === "base64" && item.content ? Buffer.from(item.content,"base64").toString("utf8") : "";
       if (!content && item.download_url) { const raw=await fetch(item.download_url,{headers,signal:AbortSignal.timeout(15000)}); if(!raw.ok) throw new Error("Не удалось загрузить файл "+filePath); content=await raw.text(); }
       return {path:item.path,size:item.size,content:content.slice(0,24000),truncated:content.length>24000,url:item.html_url};
@@ -182,7 +203,15 @@ function createIntegrationServer(options) {
     const output={repository:repoInfo.full_name,description:repoInfo.description||"",defaultBranch:repoInfo.default_branch,url:repoInfo.html_url,rootEntries:entries};
     const pathMatch=prompt.match(/(?:файл|прочитай|открой|содержимое|read)\s+(?:(?:файл|файла)\s+)?([A-Za-z0-9_.@/-]+\.[A-Za-z0-9_.-]{1,12})/i);
     const requestedPath=pathMatch?pathMatch[1].replace(/^\/+/, "").replace(/\.\./g,""):"";
-    if(requestedPath){try{output.requestedFile=await readFile(requestedPath)}catch(error){output.requestedFileError=error.status===404?"Файл не найден в репозитории.":error.message}}
+    if(requestedPath){
+      try {
+        output.requestedFile = await readFile(requestedPath);
+        if (!output.requestedFile) output.requestedFileError = "GitHub не вернул содержимое файла; проверь тип объекта и SHA в списке корня.";
+      } catch(error) {
+        output.requestedFileError = "Ошибка чтения GitHub API (HTTP " + (error.status || "unknown") + "): " + String(error.message || error).slice(0,300);
+        console.warn("NEXUS GITHUB FILE READ:", JSON.stringify({repository:repoInfo.full_name,path:requestedPath,status:error.status||null,message:String(error.message||error).slice(0,180)}));
+      }
+    }
     else {
       const readme=entries.find(item=>/^readme(?:\.[a-z0-9]+)?$/i.test(item.name)&&item.type==="file");
       if(readme){try{output.readme=await readFile(readme.path)}catch(error){output.readmeError=error.message}}
