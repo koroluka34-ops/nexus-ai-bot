@@ -145,54 +145,79 @@ async function joinNaurokWithCloudBrowser(testUrl, fullName, gamecode) {
     await page.waitForLoadState("networkidle", { timeout: 5000 }).catch(() => {});
     await page.waitForTimeout(1200);
 
-    const form = await page.evaluate(({ name, code }) => {
-      const visible = el => {
-        const style = getComputedStyle(el);
-        return !!(el.getClientRects().length && style.display !== "none" &&
-          style.visibility !== "hidden" && style.opacity !== "0" &&
-          !el.disabled);
-      };
-      const inputs = Array.from(document.querySelectorAll("input, textarea")).filter(visible);
-      const codeField = inputs.find(el => /код|code/i.test([
-        el.placeholder, el.name, el.id, el.getAttribute("aria-label") || ""
-      ].join(" ")));
-      const nameField = inputs.find(el => /прізвищ|ім.?я|surname|name/i.test([
-        el.placeholder, el.name, el.id, el.getAttribute("aria-label") || "",
-        el.labels ? Array.from(el.labels).map(label => label.innerText).join(" ") : ""
-      ].join(" "))) || inputs.find(el => el.tagName === "INPUT" &&
-        !/password|email|search|hidden|number/i.test(el.type || ""));
-      if (!nameField) return { ok: false, reason: "Поле «Прізвище та ім’я» не знайдено." };
-      const setValue = (field, value) => {
-        if (!field) return;
-        const proto = field.tagName === "TEXTAREA" ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
-        const setter = Object.getOwnPropertyDescriptor(proto, "value")?.set;
-        if (setter) setter.call(field, value);
-        else field.value = value;
-        field.dispatchEvent(new Event("input", { bubbles: true }));
-        field.dispatchEvent(new Event("change", { bubbles: true }));
-      };
-      if (codeField && code) setValue(codeField, code);
-      setValue(nameField, name);
-      return {
-        ok: true,
-        nameValue: nameField.value,
-        codeFilled: !!(codeField && codeField.value === code)
-      };
-    }, { name: fullName, code: String(gamecode || "") });
+    const fields = await page.evaluate(() => {
+      return Array.from(document.querySelectorAll("input, textarea"))
+        .map((el, index) => {
+          const style = getComputedStyle(el);
+          const visible = !!(el.getClientRects().length &&
+            style.display !== "none" && style.visibility !== "hidden" &&
+            style.opacity !== "0" && !el.disabled);
+          const labels = el.labels ? Array.from(el.labels).map(label => label.innerText).join(" ") : "";
+          return {
+            index,
+            tag: el.tagName,
+            type: el.type || "",
+            placeholder: el.placeholder || "",
+            name: el.name || "",
+            id: el.id || "",
+            aria: el.getAttribute("aria-label") || "",
+            labels,
+            value: el.value || "",
+            visible
+          };
+        }).filter(item => item.visible);
+    });
 
-    if (!form.ok) {
-      return { ok: false, reason: form.reason, title: await page.title(), url: page.url() };
+    const codeIndex = fields.findIndex(field =>
+      /код|code/i.test([field.placeholder, field.name, field.id, field.aria, field.labels].join(" "))
+    );
+    const usableTextFields = fields.filter(field =>
+      /^(INPUT|TEXTAREA)$/.test(field.tag) &&
+      !/hidden|password|email|search|checkbox|radio|submit|button|number/i.test(field.type)
+    );
+    const nameField = usableTextFields.find(field =>
+      /прізвищ|ім.?я|surname|наприклад|ваше прізвище/i.test(
+        [field.placeholder, field.name, field.id, field.aria, field.labels].join(" ")
+      ) && !/код|code/i.test([field.placeholder, field.name, field.id, field.aria, field.labels].join(" "))
+    ) || usableTextFields.filter(field => field.index !== codeIndex).at(-1);
+
+    if (codeIndex < 0) {
+      return await ctx.reply("⚠️ Naurok не показал поле «Код від вчителя». Подключение не отправлено.");
     }
-    if (form.nameValue !== fullName) {
-      return { ok: false, reason: "Сайт не подтвердил ввод имени в поле.", title: await page.title(), url: page.url() };
+    if (!nameField) {
+      return await ctx.reply("⚠️ Naurok не показал отдельное поле «Прізвище та ім’я». Подключение не отправлено.");
+    }
+
+    const codeLocator = page.locator("input, textarea").nth(codeIndex);
+    const nameLocator = page.locator("input, textarea").nth(nameField.index);
+    await codeLocator.fill(String(gamecode || ""));
+    await nameLocator.fill(fullName);
+    await page.waitForTimeout(500);
+
+    const actualValues = await page.evaluate(({ codeIdx, nameIdx }) => {
+      const all = Array.from(document.querySelectorAll("input, textarea"));
+      return {
+        code: all[codeIdx]?.value || "",
+        name: all[nameIdx]?.value || ""
+      };
+    }, { codeIdx: codeIndex, nameIdx: nameField.index });
+
+    if (actualValues.code !== String(gamecode || "") || actualValues.name !== fullName) {
+      return { ok: false, reason: "Naurok не подтвердил заполнение обоих полей. Код и имя проверены повторно; форма не отправлена.", title: await page.title(), url: page.url() };
     }
 
     const joinButton = page.getByRole("button", { name: /приєднатись|приєднатися|присоединиться/i }).first();
     if (!(await joinButton.count())) {
-      return { ok: false, reason: "Имя введено, но кнопка «Приєднатись» не найдена. NEXUS не отправлял форму.", title: await page.title(), url: page.url() };
+      return { ok: false, reason: "Оба поля заполнены, но кнопка «Приєднатись» не найдена.", title: await page.title(), url: page.url() };
     }
-    if (!(await joinButton.isVisible()) || !(await joinButton.isEnabled())) {
-      return { ok: false, reason: "Кнопка подключения пока недоступна. Возможно, сайт требует дополнительную проверку.", title: await page.title(), url: page.url() };
+    await page.waitForTimeout(700);
+    if (!(await joinButton.isEnabled())) {
+      const disabledInfo = await page.evaluate(() => {
+        const buttons = Array.from(document.querySelectorAll("button, input[type=submit]"));
+        return buttons.filter(el => /приєднатись|приєднатися|присоединиться/i.test(el.innerText || el.value || ""))
+          .map(el => ({ text: el.innerText || el.value, disabled: el.disabled, ariaDisabled: el.getAttribute("aria-disabled"), title: el.title || "" }));
+      });
+      return { ok: false, reason: "Код и имя введены, но Naurok всё ещё блокирует кнопку подключения. " + JSON.stringify(disabledInfo).slice(0,300), title: await page.title(), url: page.url() };
     }
 
     const beforeUrl = page.url();
