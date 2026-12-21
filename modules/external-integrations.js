@@ -222,10 +222,10 @@ function createIntegrationServer(options) {
         else {
           // Keep file-reading requests small enough for the AI provider's context limits.
           // For "first N lines" requests, send only those exact lines, not the whole source file.
-          const firstLinesMatch = prompt.match(/(?:первые|first)\\s+(\\d{1,3})\\s+(?:строк|lines?)/i);
+          const firstLinesMatch = prompt.match(/(?:первые|first)\s+(\d{1,3})\s+(?:строк|lines?)/i);
           if (firstLinesMatch) {
-            const count = Math.max(1, Math.min(300, Number(firstLinesMatch[1]) || 30));
-            const lines = String(output.requestedFile.content || "").split(/\\r?\\n/);
+            const lines = String(output.requestedFile.content || "").split(/\r?\n/);
+            output.requestedFile.content = lines.slice(0, count).join("\n");
             output.requestedFile.content = lines.slice(0, count).join("\\n");
             output.requestedFile.returnedLines = Math.min(count, lines.length);
             output.requestedFile.totalLines = lines.length;
