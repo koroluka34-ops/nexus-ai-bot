@@ -171,7 +171,7 @@ function createIntegrationServer(options) {
     const base = "https://api.github.com/repos/" + encodeURIComponent(owner) + "/" + encodeURIComponent(name);
     const repoInfo = await apiGet(base);
     const root = await apiGet(base + "/contents");
-    const entries = (Array.isArray(root) ? root : []).map(item => ({ name:item.name,path:item.path,type:item.type,size:item.size||0,url:item.html_url||"" }));
+    const entries = (Array.isArray(root) ? root : []).map(item => ({ name:item.name,path:item.path,type:item.type,size:item.size||0,sha:item.sha||"",url:item.html_url||"" }));
     const readFile = async filePath => {
       let item;
       try {
