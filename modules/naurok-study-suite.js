@@ -94,8 +94,8 @@ async function handleNaurokLink(ctx, raw, askAI) {
     }
     pendingNaurokNames.set(String(ctx.from.id), { gamecode, url: url.toString(), createdAt: Date.now() });
     return ctx.reply(
-      "📚 Код игры распознан: " + gamecode + "\n\\n" +
-      "Напиши своё имя и фамилию — например: Андрей Королюк.\\n" +
+      "📚 Код игры распознан: " + gamecode + "\n\n" +
+      "Напиши своё имя и фамилию — например: Андрей Королюк.\n" +
       "Я подготовлю переход к игре. Заполнять имя и нажимать «Приєднатися» должен будешь ты на странице Naurok."
     );
   }
@@ -150,8 +150,8 @@ function installNaurokStudySuite(bot, askAI) {
     pendingNaurokNames.delete(String(ctx.from.id));
     await ctx.reply(
       "✅ Имя принято: " + fullName + "\n" +
-      "🎮 Код игры: " + pending.gamecode + "\n\\n" +
-      "Открой игру по ссылке: " + pending.url + "\n\\n" +
+      "🎮 Код игры: " + pending.gamecode + "\n\n" +
+      "Открой игру по ссылке: " + pending.url + "\n\n" +
       "Telegram не может напрямую управлять полями чужой страницы, а Naurok не предоставляет подтверждённый параметр автозаполнения имени. Поэтому впиши это имя в поле «Прізвище та ім’я» и нажми «Приєднатися». После входа пришли вопрос — помогу разобраться."
     );
   });
