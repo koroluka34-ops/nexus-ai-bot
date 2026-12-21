@@ -34,6 +34,33 @@ function createRobloxStudioBridge({ readKvJson, writeKvJson, verifySession }) {
     const route = url.pathname;
     if (!route.startsWith("/api/roblox/studio/")) return false;
     try {
+      if (route === "/api/roblox/studio/command" && req.method === "POST") {
+        const session = await authWeb(req);
+        if (!session) { send(res,401,{error:"Сессия NEXUS истекла."}); return true; }
+        const input = await body(req), action = clean(input.action,40);
+        const allowed = new Set(["create_part","create_folder","set_part_color","create_spawn"]);
+        if (!allowed.has(action)) { send(res,400,{error:"Пока поддерживаются только базовые операции Roblox Studio."}); return true; }
+        const params = input.params && typeof input.params === "object" ? input.params : {};
+        if (action === "create_part" || action === "create_spawn") {
+          params.name = clean(params.name || (action === "create_spawn" ? "NEXUS_Spawn" : "NEXUS_Part"),60);
+          params.x = Math.max(-2048,Math.min(2048,Number(params.x)||0));
+          params.y = Math.max(-2048,Math.min(2048,Number(params.y)||5));
+          params.z = Math.max(-2048,Math.min(2048,Number(params.z)||0));
+          params.size = [1,2,3].map((_,i)=>Math.max(0.2,Math.min(512,Number(params.size?.[i])||4)));
+        } else if (action === "create_folder") {
+          params.name = clean(params.name || "NEXUS_Folder",60);
+          params.parent = ["Workspace","ServerStorage","ReplicatedStorage"].includes(params.parent) ? params.parent : "Workspace";
+        } else {
+          params.name = clean(params.name,60);
+          params.color = [1,2,3].map((_,i)=>Math.max(0,Math.min(255,Number(params.color?.[i])||0)));
+        }
+        const queueKey = key("queue",String(session.userId)), queue = await readKvJson(queueKey,{items:[]});
+        queue.items = Array.isArray(queue.items) ? queue.items : [];
+        if (queue.items.some(x => ["pending","approved"].includes(x.status))) { send(res,409,{error:"Сначала заверши предыдущую команду Roblox Studio."}); return true; }
+        const task = { id:crypto.randomUUID(), action, params, status:"pending", createdAt:Date.now(), deviceId:null };
+        queue.items.push(task); queue.items = queue.items.slice(-20); await writeKvJson(queueKey,queue);
+        send(res,200,{taskId:task.id,status:"pending",message:"Команда отправлена. Подтверди её в Roblox Studio."}); return true;
+      }
       if (route === "/api/roblox/studio/pair" && req.method === "POST") {
         const session = await authWeb(req);
         if (!session) return send(res,401,{error:"Сессия NEXUS истекла."}), true;
@@ -58,8 +85,9 @@ function createRobloxStudioBridge({ readKvJson, writeKvJson, verifySession }) {
       if (route === "/api/roblox/studio/poll" && req.method === "GET") {
         const queueKey = key("queue",device.userId), queue = await readKvJson(queueKey,{items:[]});
         const items = Array.isArray(queue.items) ? queue.items : [];
-        const task = items.find(x => x.status === "approved" && x.deviceId === device.deviceId);
-        return send(res,200,{task:task || null}), true;
+        const task = items.find(x => x.status === "pending" && (!x.deviceId || x.deviceId === device.deviceId));
+        if (task && !task.deviceId) { task.deviceId = device.deviceId; await writeKvJson(queueKey,queue); }
+        send(res,200,{task:task || null}); return true;
       }
       if (route === "/api/roblox/studio/result" && req.method === "POST") {
         const input = await body(req), taskId = clean(input.taskId,80);
