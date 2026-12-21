@@ -162,24 +162,29 @@ function createIntegrationServer(options) {
       return data;
     };
     const prompt = String(requestText || "").slice(0, 1800);
-    const repoMatch = prompt.match(/(?:github\.com\/)?([A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100})/);
+    // Parse owner/repository as two distinct path segments. The previous expression
+    // allowed slashes inside the repository capture, making paths such as
+    // owner/repo/index.js ambiguous and causing false file-not-found responses.
+    const repoMatch = prompt.match(/(?:https?:\/\/)?(?:www\.)?github\.com\/)?([A-Za-z0-9_.-]{1,100})\/([A-Za-z0-9_.-]{1,100})(?=\/|[\s?#]|$)/i)
+      || prompt.match(/\b([A-Za-z0-9_.-]{1,100})\/([A-Za-z0-9_.-]{1,100})(?=\/|[\s?#]|$)/);
     if (!repoMatch) {
       const repos = await apiGet("https://api.github.com/user/repos?per_page=50&sort=updated");
       return "РЕАЛЬНЫЕ ДАННЫЕ GITHUB — список репозиториев (до 50):\n" + JSON.stringify((Array.isArray(repos) ? repos : []).map(repo => ({ name: repo.full_name, description: repo.description || "", private: Boolean(repo.private), branch: repo.default_branch || "main", url: repo.html_url })), null, 2);
     }
-    const [owner,name] = repoMatch[1].split("/");
+    const owner = repoMatch[1], name = repoMatch[2];
     const base = "https://api.github.com/repos/" + encodeURIComponent(owner) + "/" + encodeURIComponent(name);
     const repoInfo = await apiGet(base);
-    const root = await apiGet(base + "/contents");
+    const branchRef = encodeURIComponent(repoInfo.default_branch || "main");
+    const root = await apiGet(base + "/contents?ref=" + branchRef);
     const entries = (Array.isArray(root) ? root : []).map(item => ({ name:item.name,path:item.path,type:item.type,size:item.size||0,sha:item.sha||"",url:item.html_url||"" }));
     const readFile = async filePath => {
       let item;
       try {
-        item = await apiGet(base + "/contents/" + filePath.split("/").map(encodeURIComponent).join("/"));
+        item = await apiGet(base + "/contents/" + filePath.split("/").map(encodeURIComponent).join("/") + "?ref=" + branchRef);
       } catch (error) {
         // Fallback to the Git blob API using the SHA from the already-fetched root listing.
         // This avoids false 404s from the Contents endpoint for files that are visibly present.
-        const listed = entries.find(entry => entry.path === filePath && entry.type === "file");
+        const listed = entries.find(entry => String(entry.path || "").toLowerCase() === String(filePath || "").toLowerCase() && entry.type === "file");
         if (!listed?.sha) throw error;
         const blob = await apiGet(base + "/git/blobs/" + encodeURIComponent(listed.sha));
         const blobContent = blob.encoding === "base64"
@@ -201,7 +206,7 @@ function createIntegrationServer(options) {
       return {path:item.path,size:item.size,content:content.slice(0,24000),truncated:content.length>24000,url:item.html_url};
     };
     const output={repository:repoInfo.full_name,description:repoInfo.description||"",defaultBranch:repoInfo.default_branch,url:repoInfo.html_url,rootEntries:entries};
-    const pathMatch=prompt.match(/(?:файл|прочитай|открой|содержимое|read)\s+(?:(?:файл|файла)\s+)?([A-Za-z0-9_.@/-]+\.[A-Za-z0-9_.-]{1,12})/i);
+    const pathMatch=prompt.match(/(?:файл|прочитай|открой|содержимое|read)\s+(?:(?:файл|файла)\s+)?(?:https?:\/\/github\.com\/)?([A-Za-z0-9_.@/-]+\.[A-Za-z0-9_.-]{1,12})/i);
     let requestedPath=pathMatch?pathMatch[1].replace(/^\/+/, "").replace(/\.\./g,""):"";
     // Users may include owner/repo in the requested file path. The repo is already selected.
     const repositoryPathPrefix=owner+"/"+name+"/";
