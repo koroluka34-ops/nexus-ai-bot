@@ -1609,7 +1609,7 @@ async function askGroq(messages, searchMode = false, model = "openai/gpt-oss-120
 
   const body = {
     model,
-    messages,
+    messages: normalizeProviderMessages(messages),
     max_completion_tokens: searchMode ? Math.max(MAX_OUTPUT, 1800) : MAX_OUTPUT,
     temperature: searchMode ? 0.1 : 0.55,
     stream: false
@@ -1698,7 +1698,7 @@ async function askOpenRouter(messages, timeoutMs = 35000) {
       },
       body: JSON.stringify({
         model: "openrouter/free",
-        messages,
+        messages: normalizeProviderMessages(messages),
         max_tokens: MAX_OUTPUT,
         temperature: 0.3
       }),
@@ -2045,7 +2045,7 @@ async function askAI(userId, question, searchMode = false, options = {}) {
       result = await callProviderWithRetry(
         "OpenRouter",
         () => askOpenRouter(messages),
-        1
+        2
       );
     } catch (fallbackError) {
       console.error("OpenRouter fallback failed:", fallbackError?.stack || fallbackError?.message || String(fallbackError));
