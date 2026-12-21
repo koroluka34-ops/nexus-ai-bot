@@ -182,10 +182,10 @@ async function joinNaurokWithCloudBrowser(testUrl, fullName, gamecode) {
     ) || usableTextFields.filter(field => field.index !== codeIndex).at(-1);
 
     if (codeIndex < 0) {
-      return await ctx.reply("⚠️ Naurok не показал поле «Код від вчителя». Подключение не отправлено.");
+      return { ok: false, reason: "Naurok не показал поле «Код від вчителя». Подключение не отправлено.", title: await page.title(), url: page.url() };
     }
     if (!nameField) {
-      return await ctx.reply("⚠️ Naurok не показал отдельное поле «Прізвище та ім’я». Подключение не отправлено.");
+      return { ok: false, reason: "Naurok не показал отдельное поле «Прізвище та ім’я». Подключение не отправлено.", title: await page.title(), url: page.url() };
     }
 
     const codeLocator = page.locator("input, textarea").nth(codeIndex);
