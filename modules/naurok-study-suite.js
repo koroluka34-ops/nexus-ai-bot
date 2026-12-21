@@ -87,14 +87,14 @@ async function fetchPublicPage(startUrl) {
 async function handleNaurokLink(ctx, raw, askAI) {
   if (ctx.chat?.type !== "private") return ctx.reply("Для безопасности отправь ссылку NEXUS в личном чате.");
   const url = validateUrl(raw);
-  if (/\\/test\\/join\\/?$/i.test(url.pathname)) {
+  if (/\/test\/join\/?$/i.test(url.pathname)) {
     const gamecode = url.searchParams.get("gamecode") || "";
-    if (!/^\\d{4,16}$/.test(gamecode)) {
+    if (!/^\d{4,16}$/.test(gamecode)) {
       return ctx.reply("⚠️ Не удалось распознать код игры в ссылке. Пришли полную ссылку Naurok ещё раз.");
     }
     pendingNaurokNames.set(String(ctx.from.id), { gamecode, url: url.toString(), createdAt: Date.now() });
     return ctx.reply(
-      "📚 Код игры распознан: " + gamecode + "\\n\\n" +
+      "📚 Код игры распознан: " + gamecode + "\n\\n" +
       "Напиши своё имя и фамилию — например: Андрей Королюк.\\n" +
       "Я подготовлю переход к игре. Заполнять имя и нажимать «Приєднатися» должен будешь ты на странице Naurok."
     );
@@ -142,16 +142,16 @@ function installNaurokStudySuite(bot, askAI) {
       await ctx.reply("⌛ Запрос имени истёк. Отправь ссылку на тест Naurok ещё раз.");
       return;
     }
-    const fullName = String(ctx.message.text || "").trim().replace(/\\s+/g, " ");
-    if (!/^[\\p{L}][\\p{L}'’\\-]{0,39}(?: [\\p{L}][\\p{L}'’\\-]{0,39}){1,2}$/u.test(fullName)) {
+    const fullName = String(ctx.message.text || "").trim().replace(/\s+/g, " ");
+    if (!/^[\p{L}][\p{L}'’\-]{0,39}(?: [\p{L}][\p{L}'’\-]{0,39}){1,2}$/u.test(fullName)) {
       await ctx.reply("Напиши имя и фамилию буквами, например: Андрей Королюк.");
       return;
     }
     pendingNaurokNames.delete(String(ctx.from.id));
     await ctx.reply(
-      "✅ Имя принято: " + fullName + "\\n" +
-      "🎮 Код игры: " + pending.gamecode + "\\n\\n" +
-      "Открой игру по ссылке: " + pending.url + "\\n\\n" +
+      "✅ Имя принято: " + fullName + "\n" +
+      "🎮 Код игры: " + pending.gamecode + "\n\\n" +
+      "Открой игру по ссылке: " + pending.url + "\n\\n" +
       "Telegram не может напрямую управлять полями чужой страницы, а Naurok не предоставляет подтверждённый параметр автозаполнения имени. Поэтому впиши это имя в поле «Прізвище та ім’я» и нажми «Приєднатися». После входа пришли вопрос — помогу разобраться."
     );
   });
