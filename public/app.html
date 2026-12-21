@@ -276,14 +276,14 @@ send.type="button";send.onclick=null;send.addEventListener("click",e=>{e.prevent
 $("newChat").onclick=async()=>{closeSidebar();try{const r=await api("/api/web/chat/create");await refreshChats();await selectChat(r.chat.id)}catch(e){toast(e.message)}};
 function openAccount(){const isTelegramSession=!!(token&&!token.includes("nexus-web-guest:"));showPanel("Аккаунт NEXUS",["Статус: "+(isTelegramSession?"подключён через Telegram":"гостевая веб-сессия"),"Имя профиля: "+(isTelegramSession?"Telegram-пользователь":"Гость"),"Для привязки личной сессии открой бота NEXUS AI в Telegram, отправь /web и перейди по персональной ссылке."]);const panel=thread.querySelector(".tool-panel");const logout=document.createElement("button");logout.type="button";logout.className="account-action";logout.textContent="Сбросить веб-сессию";logout.onclick=()=>{localStorage.removeItem("nexus_web_token");token="";location.reload()};panel.append(logout)}document.querySelectorAll("#userName").forEach(el=>{el.addEventListener("click",openAccount);el.setAttribute("role","button");el.setAttribute("tabindex","0");el.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();openAccount()}})});function openTools(){
  closeSidebar();
- showPanel("Плагины и инструменты",["Включай нужные режимы NEXUS. Активные режимы будут учитываться в следующих сообщениях этого чата.","Встроенные инструменты работают на сервере NEXUS; сторонние аккаунты пока не подключены."]);
+ showPanel("Плагины и инструменты",["Выбери режим и нажми «Запустить». После этого отправь запрос в чат — активный инструмент будет реально применён к ответу NEXUS."]);
  const panel=thread.querySelector(".tool-panel");
  const catalog=[
-  {id:"web_search",name:"Поиск в интернете",desc:"Выполняет реальный веб-поиск для следующих запросов, даже если NEXUS сам не определил необходимость поиска.",kind:"toggle"},
-  {id:"coding",name:"Помощник по программированию",desc:"Подробный режим для кода: готовые решения, объяснение ошибок и пошаговые инструкции.",kind:"toggle"},
-  {id:"study",name:"Режим обучения",desc:"Объясняет сложные темы постепенно, с примерами и проверкой понимания.",kind:"toggle"},
-  {id:"writing",name:"Помощник по текстам",desc:"Помогает писать, редактировать и улучшать сообщения, документы и описания.",kind:"toggle"},
-  {id:"concise",name:"Краткие ответы",desc:"Ставит в приоритет короткие ответы без лишних вступлений.",kind:"toggle"}
+  {id:"web_search",name:"Поиск в интернете",desc:"Выполняет веб-поиск на сервере и отвечает по найденным источникам.",placeholder:"Что найти в интернете?"},
+  {id:"coding",name:"Помощник по программированию",desc:"Включает режим разработки: код, исправление ошибок и пошаговая реализация.",placeholder:"Что нужно написать или исправить в коде?"},
+  {id:"study",name:"Режим обучения",desc:"Разбирает тему по шагам, с примерами и проверкой понимания.",placeholder:"Какую тему объяснить?"},
+  {id:"writing",name:"Помощник по текстам",desc:"Создаёт, переписывает и редактирует тексты по твоему заданию.",placeholder:"Какой текст нужно подготовить?"},
+  {id:"concise",name:"Краткие ответы",desc:"Включает короткие ответы без лишних вступлений.",placeholder:"Напиши вопрос для краткого ответа."}
  ];
  const list=document.createElement("div");list.className="nexus-plugin-list";
  catalog.forEach(item=>{
@@ -293,22 +293,29 @@ function openAccount(){const isTelegramSession=!!(token&&!token.includes("nexus-
   const desc=document.createElement("p");desc.textContent=item.desc;
   const status=document.createElement("small");status.className="nexus-plugin-status";
   info.append(name,desc,status);
-  const toggle=document.createElement("button");toggle.type="button";toggle.className="nexus-plugin-toggle";
-  const refresh=()=>{const on=enabledPlugins.includes(item.id);toggle.textContent=on?"Включён":"Включить";toggle.classList.toggle("active",on);toggle.setAttribute("aria-pressed",String(on));status.textContent=on?"Активен для новых сообщений":"Выключен"};
-  toggle.onclick=()=>{enabledPlugins=enabledPlugins.includes(item.id)?enabledPlugins.filter(id=>id!==item.id):[...enabledPlugins,item.id];savePluginPrefs();refresh()};
-  refresh();card.append(info,toggle);list.append(card);
+  const action=document.createElement("button");action.type="button";action.className="nexus-plugin-toggle";
+  const refresh=()=>{const on=enabledPlugins.includes(item.id);action.textContent=on?"Отключить":"Запустить";action.classList.toggle("active",on);action.setAttribute("aria-pressed",String(on));status.textContent=on?"Работает для следующих сообщений":"Не активен"};
+  action.onclick=()=>{
+   const on=enabledPlugins.includes(item.id);
+   if(on){enabledPlugins=enabledPlugins.filter(id=>id!==item.id);savePluginPrefs();refresh();toast(item.name+": выключен");return}
+   enabledPlugins=[...enabledPlugins,item.id];savePluginPrefs();refresh();
+   panel.querySelector(".panel-close")?.click();
+   prompt.placeholder=item.placeholder;prompt.focus();
+   toast(item.name+": запущен. Напиши запрос");
+  };
+  refresh();card.append(info,action);list.append(card);
  });
  panel.append(list);
- const builtins=document.createElement("h3");builtins.className="nexus-plugin-section-title";builtins.textContent="Встроенные инструменты";panel.append(builtins);
+ const builtins=document.createElement("h3");builtins.className="nexus-plugin-section-title";builtins.textContent="Инструменты";panel.append(builtins);
  const actions=document.createElement("div");actions.className="nexus-plugin-actions";
  const addAction=(title,desc,label,fn)=>{const card=document.createElement("div");card.className="nexus-plugin-card nexus-plugin-action";const info=document.createElement("div");info.className="nexus-plugin-info";const b=document.createElement("b");b.textContent=title;const p=document.createElement("p");p.textContent=desc;info.append(b,p);const button=document.createElement("button");button.type="button";button.className="account-action";button.textContent=label;button.onclick=fn;card.append(info,button);actions.append(card)};
- addAction("Создание изображений","Создавай изображения по текстовому описанию.","Создать",()=>{panel.querySelector(".panel-close")?.click();imageMode=true;$("imageBtn").classList.add("active");prompt.placeholder="Опиши изображение…";prompt.focus();toast("Режим создания изображения включён")});
- addAction("Анализ фото и видео","Прикрепляй фото или видео через кнопку ＋ — NEXUS сможет их проанализировать.","Прикрепить",()=>{panel.querySelector(".panel-close")?.click();$("mediaInput").click()});
- addAction("Работа с файлами","Прикрепляй поддерживаемые текстовые файлы к сообщению.","Выбрать файл",()=>{panel.querySelector(".panel-close")?.click();$("fileInput").click()});
- addAction("Проекты","Отдельные чаты для твоих проектов.","Открыть проекты",()=>openProjects());
- addAction("Галерея изображений","Просматривай изображения, созданные и отправленные в чатах.","Открыть галерею",()=>openImageGallery());
+ addAction("Создание изображений","Открывает генератор изображений. Опиши картинку в чате.","Создать изображение",()=>{panel.querySelector(".panel-close")?.click();imageMode=true;$("imageBtn").classList.add("active");prompt.placeholder="Опиши изображение…";prompt.focus();toast("Генератор изображений запущен")});
+ addAction("Анализ фото и видео","Выбери фото или видео с устройства, чтобы отправить на анализ.","Выбрать медиа",()=>{panel.querySelector(".panel-close")?.click();$("mediaInput").click()});
+ addAction("Работа с файлами","Выбери поддерживаемый файл и прикрепи его к сообщению.","Выбрать файл",()=>{panel.querySelector(".panel-close")?.click();$("fileInput").click()});
+ addAction("Проекты","Открывает список проектов и отдельные чаты.","Открыть проекты",()=>{panel.querySelector(".panel-close")?.click();openProjects()});
+ addAction("Галерея изображений","Открывает сохранённые изображения из чатов.","Открыть галерею",()=>{panel.querySelector(".panel-close")?.click();openImageGallery()});
  panel.append(actions);
- const external=document.createElement("p");external.className="nexus-plugin-footnote";external.textContent="GitHub, Google Drive, Notion и другие внешние сервисы пока не подключены. Здесь они не отображаются как работающие плагины.";panel.append(external);
+ const external=document.createElement("p");external.className="nexus-plugin-footnote";external.textContent="Внешние подключения (GitHub, Google Drive, Notion) пока не настроены. Я не показываю их как работающие плагины.";panel.append(external);
 }
 function openSettings(){
  closeSidebar();
