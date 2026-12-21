@@ -202,7 +202,12 @@ function createIntegrationServer(options) {
     };
     const output={repository:repoInfo.full_name,description:repoInfo.description||"",defaultBranch:repoInfo.default_branch,url:repoInfo.html_url,rootEntries:entries};
     const pathMatch=prompt.match(/(?:файл|прочитай|открой|содержимое|read)\s+(?:(?:файл|файла)\s+)?([A-Za-z0-9_.@/-]+\.[A-Za-z0-9_.-]{1,12})/i);
-    const requestedPath=pathMatch?pathMatch[1].replace(/^\/+/, "").replace(/\.\./g,""):"";
+    let requestedPath=pathMatch?pathMatch[1].replace(/^\/+/, "").replace(/\.\./g,""):"";
+    // Users may include owner/repo in the requested file path. The repo is already selected.
+    const repositoryPathPrefix=owner+"/"+name+"/";
+    if(requestedPath.toLowerCase().startsWith(repositoryPathPrefix.toLowerCase())) {
+      requestedPath=requestedPath.slice(repositoryPathPrefix.length);
+    }
     if(requestedPath){
       try {
         output.requestedFile = await readFile(requestedPath);
