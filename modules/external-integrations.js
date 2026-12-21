@@ -35,6 +35,54 @@ const PROVIDERS = {
     token: "https://oauth2.googleapis.com/token",
     scope: "https://www.googleapis.com/auth/tasks.readonly"
   },
+  slack: {
+    label: "Slack",
+    clientId: "SLACK_OAUTH_CLIENT_ID",
+    clientSecret: "SLACK_OAUTH_CLIENT_SECRET",
+    authorize: "https://slack.com/oauth/v2/authorize",
+    token: "https://slack.com/api/oauth.v2.access",
+    scope: "channels:read,groups:read,users:read"
+  },
+  discord: {
+    label: "Discord",
+    clientId: "DISCORD_OAUTH_CLIENT_ID",
+    clientSecret: "DISCORD_OAUTH_CLIENT_SECRET",
+    authorize: "https://discord.com/oauth2/authorize",
+    token: "https://discord.com/api/oauth2/token",
+    scope: "identify guilds"
+  },
+  dropbox: {
+    label: "Dropbox",
+    clientId: "DROPBOX_OAUTH_CLIENT_ID",
+    clientSecret: "DROPBOX_OAUTH_CLIENT_SECRET",
+    authorize: "https://www.dropbox.com/oauth2/authorize",
+    token: "https://api.dropboxapi.com/oauth2/token",
+    scope: ""
+  },
+  microsoft_drive: {
+    label: "OneDrive",
+    clientId: "MICROSOFT_OAUTH_CLIENT_ID",
+    clientSecret: "MICROSOFT_OAUTH_CLIENT_SECRET",
+    authorize: "https://login.microsoftonline.com/common/oauth2/v2.0/authorize",
+    token: "https://login.microsoftonline.com/common/oauth2/v2.0/token",
+    scope: "offline_access User.Read Files.Read"
+  },
+  outlook_calendar: {
+    label: "Outlook Calendar",
+    clientId: "MICROSOFT_OAUTH_CLIENT_ID",
+    clientSecret: "MICROSOFT_OAUTH_CLIENT_SECRET",
+    authorize: "https://login.microsoftonline.com/common/oauth2/v2.0/authorize",
+    token: "https://login.microsoftonline.com/common/oauth2/v2.0/token",
+    scope: "offline_access User.Read Calendars.Read"
+  },
+  microsoft_todo: {
+    label: "Microsoft To Do",
+    clientId: "MICROSOFT_OAUTH_CLIENT_ID",
+    clientSecret: "MICROSOFT_OAUTH_CLIENT_SECRET",
+    authorize: "https://login.microsoftonline.com/common/oauth2/v2.0/authorize",
+    token: "https://login.microsoftonline.com/common/oauth2/v2.0/token",
+    scope: "offline_access User.Read Tasks.Read"
+  },
   notion: {
     label: "Notion",
     clientId: "NOTION_OAUTH_CLIENT_ID",
@@ -139,7 +187,7 @@ function createIntegrationServer(options) {
         ? "https://api.github.com/search/repositories?q=" + encodeURIComponent(q) + "&per_page=20"
         : "https://api.github.com/user/repos?per_page=20&sort=updated";
       init = { headers: { Authorization: "Bearer " + accessToken, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" } };
-    } else if (provider === "google") {
+    } else if (provider === "google" || provider === "google_calendar" || provider === "google_tasks") {
       const params = new URLSearchParams({ pageSize: "25", orderBy: "modifiedTime desc", fields: "files(id,name,mimeType,modifiedTime,webViewLink),nextPageToken" });
       if (q) params.set("q", "trashed = false and name contains '" + q.replace(/['\\]/g, "\\$&") + "'");
       else params.set("q", "trashed = false");
@@ -154,6 +202,24 @@ function createIntegrationServer(options) {
       const params = new URLSearchParams({ maxResults: "25", showCompleted: "false", showHidden: "false" });
       if (q) params.set("q", q);
       url = "https://tasks.googleapis.com/tasks/v1/lists/@default/tasks?" + params.toString();
+      init = { headers: { Authorization: "Bearer " + accessToken } };
+    } else if (provider === "slack") {
+      url = q ? "https://slack.com/api/conversations.list?limit=100&types=public_channel,private_channel&exclude_archived=true" : "https://slack.com/api/conversations.list?limit=100&types=public_channel,private_channel&exclude_archived=true";
+      init = { headers: { Authorization: "Bearer " + accessToken } };
+    } else if (provider === "discord") {
+      url = "https://discord.com/api/v10/users/@me/guilds";
+      init = { headers: { Authorization: "Bearer " + accessToken } };
+    } else if (provider === "dropbox") {
+      url = "https://api.dropboxapi.com/2/files/list_folder";
+      init = { method: "POST", headers: { Authorization: "Bearer " + accessToken, "Content-Type": "application/json" }, body: JSON.stringify({ path: "", recursive: false, limit: 100 }) };
+    } else if (provider === "microsoft_drive") {
+      url = "https://graph.microsoft.com/v1.0/me/drive/recent";
+      init = { headers: { Authorization: "Bearer " + accessToken } };
+    } else if (provider === "outlook_calendar") {
+      url = "https://graph.microsoft.com/v1.0/me/events?$top=25&$orderby=start/dateTime";
+      init = { headers: { Authorization: "Bearer " + accessToken } };
+    } else if (provider === "microsoft_todo") {
+      url = "https://graph.microsoft.com/v1.0/me/todo/lists";
       init = { headers: { Authorization: "Bearer " + accessToken } };
     } else if (provider === "notion") {
       url = "https://api.notion.com/v1/search";
@@ -171,6 +237,12 @@ function createIntegrationServer(options) {
     if (provider === "google") return (data.files || []).map(x => ({ id: x.id, name: x.name, type: x.mimeType, url: x.webViewLink || "", updatedAt: x.modifiedTime }));
     if (provider === "google_calendar") return (data.items || []).map(x => ({ id: x.id, name: x.summary || "Событие без названия", description: [x.start?.dateTime || x.start?.date, x.location].filter(Boolean).join(" · "), url: x.htmlLink || "", updatedAt: x.updated || "" }));
     if (provider === "google_tasks") return (data.items || []).map(x => ({ id: x.id, name: x.title || "Задача без названия", description: [x.status === "completed" ? "Выполнено" : "Не выполнено", x.due ? "Срок: " + x.due.slice(0,10) : "", x.notes || ""].filter(Boolean).join(" · "), url: x.webViewLink || "", updatedAt: x.updated || "" }));
+    if (provider === "slack") return (data.channels || []).map(x => ({ id: x.id, name: "#" + (x.name || "channel"), description: [x.is_private ? "Закрытый канал" : "Открытый канал", x.num_members ? x.num_members + " участников" : ""].filter(Boolean).join(" · "), url: x.url_private || "" }));
+    if (provider === "discord") return (Array.isArray(data) ? data : []).map(x => ({ id: x.id, name: x.name || "Discord сервер", description: "Сервер Discord", url: "https://discord.com/channels/" + x.id }));
+    if (provider === "dropbox") return (data.entries || []).map(x => ({ id: x.id, name: x.name, type: x[".tag"], description: x.path_display || "", updatedAt: x.server_modified || "" }));
+    if (provider === "microsoft_drive") return (data.value || []).map(x => ({ id: x.id, name: x.name, description: x.file?.mimeType || (x.folder ? "Папка" : "Файл"), url: x.webUrl || "", updatedAt: x.lastModifiedDateTime || "" }));
+    if (provider === "outlook_calendar") return (data.value || []).map(x => ({ id: x.id, name: x.subject || "Событие без названия", description: [x.start?.dateTime, x.location?.displayName].filter(Boolean).join(" · "), url: x.webLink || "", updatedAt: x.lastModifiedDateTime || "" }));
+    if (provider === "microsoft_todo") return (data.value || []).map(x => ({ id: x.id, name: x.displayName || "Список задач", description: "Список Microsoft To Do", url: "" }));
     return (data.results || []).map(x => {
       const title = (x.title ? [{ plain_text: x.title }] : (x.properties ? Object.values(x.properties).flatMap(v => v.title || v.rich_text || []) : [])).map(v => v.plain_text || "").join("");
       return { id: x.id, name: title || "Страница Notion", type: x.object, url: x.url || "", updatedAt: x.last_edited_time || "" };
@@ -277,7 +349,7 @@ function createIntegrationServer(options) {
 
   async function handle(req, res) {
     const url = new URL(req.url, publicUrl);
-    const match = url.pathname.match(/^\/api\/integrations\/(github|google|google_calendar|google_tasks|notion)\/(callback)$/);
+    const match = url.pathname.match(/^\/api\/integrations\/(github|google|google_calendar|google_tasks|slack|discord|dropbox|microsoft_drive|outlook_calendar|microsoft_todo|notion)\/(callback)$/);
     if (req.method === "GET" && match) {
       const provider = match[1], code = url.searchParams.get("code"), state = url.searchParams.get("state");
       if (url.searchParams.has("error")) return redirect(res, "/app?integration_error=" + encodeURIComponent(url.searchParams.get("error_description") || url.searchParams.get("error")));
