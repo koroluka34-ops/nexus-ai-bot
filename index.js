@@ -89,6 +89,9 @@ if (!BOT_TOKEN) {
 
 const bot = new Bot(BOT_TOKEN);
 
+// Register Naurok name/link handlers before broad text handlers.
+installNaurokStudySuite(bot, askAI);
+
 // Resolve short follow-ups ("где бот?", "дай ссылку") against the user's last generated project.
 bot.use(async (ctx, next) => {
   if (ctx.message?.text && ctx.from?.id) {
@@ -216,7 +219,7 @@ installHabitSuite(bot);
 
 const { installUtilitySuite } = require("./modules/utility-suite");
 installUtilitySuite(bot);
-installNaurokStudySuite(bot, askAI);
+
 
 const { installQrSuite } = require("./modules/qr-suite");
 installQrSuite(bot);
