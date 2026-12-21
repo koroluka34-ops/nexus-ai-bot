@@ -141,41 +141,56 @@ async function joinNaurokWithCloudBrowser(testUrl, fullName) {
     });
     const context = await browser.newContext({ locale: "uk-UA" });
     const page = await context.newPage();
-    page.setDefaultTimeout(8000);
     await page.goto(testUrl, { waitUntil: "domcontentloaded", timeout: 25000 });
+    await page.waitForLoadState("networkidle", { timeout: 4000 }).catch(() => {});
 
-    // Inspect the DOM in one pass. Do not wait on nth(1): Naurok may render
-    // only one input, or replace inputs after its client-side app starts.
-    await page.waitForLoadState("networkidle", { timeout: 5000 }).catch(() => {});
-    const candidates = await page.locator("input").evaluateAll(nodes => nodes.map((el, index) => ({
-      index,
-      visible: !!(el.getClientRects().length && getComputedStyle(el).visibility !== "hidden"),
-      meta: [
-        el.getAttribute("placeholder"), el.getAttribute("name"),
-        el.getAttribute("aria-label"), el.getAttribute("id"),
-        el.getAttribute("type"),
-        el.labels ? Array.from(el.labels).map(x => x.innerText).join(" ") : ""
-      ].join(" ")
-    })));
-    const chosen = candidates.find(x => x.visible &&
-      /прізвищ|прізвище|ім.?я|name|surname|фамил/i.test(x.meta) &&
-      !/password|email|search/i.test(x.meta)) ||
-      candidates.find(x => x.visible && !/password|email|search|hidden/i.test(x.meta));
+    // Find and fill in one browser-side operation. A separate locator.nth()
+    // can become stale when Naurok replaces its inputs during hydration.
+    const result = await page.evaluate((value) => {
+      const visible = el => {
+        const style = getComputedStyle(el);
+        return !!(el.getClientRects().length && style.display !== "none" &&
+          style.visibility !== "hidden" && style.opacity !== "0");
+      };
+      const frames = [document];
+      for (const frame of Array.from(document.querySelectorAll("iframe"))) {
+        try { if (frame.contentDocument) frames.push(frame.contentDocument); } catch {}
+      }
+      for (const doc of frames) {
+        const inputs = Array.from(doc.querySelectorAll("input")).filter(visible);
+        const field = inputs.find(el => {
+          const meta = [
+            el.placeholder, el.name, el.getAttribute("aria-label"), el.id,
+            el.type, el.labels ? Array.from(el.labels).map(x => x.innerText).join(" ") : ""
+          ].join(" ");
+          return /прізвищ|прізвище|ім.?я|name|surname|фамил/i.test(meta) &&
+            !/password|email|search/i.test(meta);
+        }) || inputs.find(el => !/password|email|search|hidden/i.test(el.type || ""));
+        if (!field) continue;
+        const setter = Object.getOwnPropertyDescriptor(
+          Object.getPrototypeOf(field), "value"
+        )?.set;
+        if (setter) setter.call(field, value);
+        else field.value = value;
+        field.dispatchEvent(new Event("input", { bubbles: true }));
+        field.dispatchEvent(new Event("change", { bubbles: true }));
+        return { filled: true, fieldType: field.type || "text" };
+      }
+      return { filled: false };
+    }, fullName);
 
-    if (!chosen) {
+    if (!result.filled) {
       return {
         ok: false,
-        reason: "Naurok открылся, но поле имени не найдено: сайт, вероятно, изменил форму или не загрузил её. Открой ссылку и введи имя вручную.",
+        reason: "Страница открылась, но доступное поле имени не найдено. Возможно, форма Naurok загружается внутри защищённого виджета или изменилась. Открой ссылку и введи имя вручную.",
         title: await page.title(),
         url: page.url()
       };
     }
-
-    await page.locator("input").nth(chosen.index).fill(fullName);
     return {
       ok: false,
       filledInCloudSession: true,
-      reason: "Поле найдено и заполнено в изолированной облачной сессии. Эта сессия не передаётся на твой телефон, поэтому открой ссылку ниже и введи имя там; кнопку подключения нажми самостоятельно.",
+      reason: "Поле имени найдено и заполнено в облачной проверочной сессии. Сессия не передаётся на телефон, поэтому открой ссылку ниже, введи имя на своей странице и сам нажми «Приєднатися».",
       title: await page.title(),
       url: page.url()
     };
