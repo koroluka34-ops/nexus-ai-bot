@@ -205,16 +205,12 @@ function createIntegrationServer(options) {
   async function listResources(provider, accessToken, query) {
     const q = String(query || "").trim().slice(0, 160);
     let url, init;
-    if (provider === "gitlab") return (Array.isArray(data) ? data : []).map(x => ({ id: String(x.id), name: x.name_with_namespace || x.name, description: x.description || "", url: x.web_url || "", updatedAt: x.last_activity_at || "" }));
-    if (provider === "linear") return (data.data?.teams?.nodes || []).map(x => ({ id: x.id, name: x.name, description: "Команда Linear · " + (x.key || ""), url: "https://linear.app" }));
-    if (provider === "todoist") return (Array.isArray(data) ? data : []).map(x => ({ id: String(x.id), name: x.name, description: x.is_shared ? "Общий проект" : "Проект Todoist", url: "https://app.todoist.com/app/project/" + x.id }));
-    if (provider === "airtable") return (data.bases || []).map(x => ({ id: x.id, name: x.name, description: "База Airtable", url: "https://airtable.com/" + x.id }));
     if (provider === "github") {
       url = q
         ? "https://api.github.com/search/repositories?q=" + encodeURIComponent(q) + "&per_page=20"
         : "https://api.github.com/user/repos?per_page=20&sort=updated";
       init = { headers: { Authorization: "Bearer " + accessToken, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" } };
-    } else if (provider === "google" || provider === "google_calendar" || provider === "google_tasks") {
+    } else if (provider === "google") {
       const params = new URLSearchParams({ pageSize: "25", orderBy: "modifiedTime desc", fields: "files(id,name,mimeType,modifiedTime,webViewLink),nextPageToken" });
       if (q) params.set("q", "trashed = false and name contains '" + q.replace(/['\\]/g, "\\$&") + "'");
       else params.set("q", "trashed = false");
@@ -269,6 +265,10 @@ function createIntegrationServer(options) {
     const response = await fetch(url, { ...init, signal: AbortSignal.timeout(15000) });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(data.message || data.error?.message || "Не удалось получить данные от сервиса.");
+    if (provider === "gitlab") return (Array.isArray(data) ? data : []).map(x => ({ id: String(x.id), name: x.name_with_namespace || x.name, description: x.description || "", url: x.web_url || "", updatedAt: x.last_activity_at || "" }));
+    if (provider === "linear") return (data.data?.teams?.nodes || []).map(x => ({ id: x.id, name: x.name, description: "Команда Linear · " + (x.key || ""), url: "https://linear.app" }));
+    if (provider === "todoist") return (Array.isArray(data) ? data : []).map(x => ({ id: String(x.id), name: x.name, description: x.is_shared ? "Общий проект" : "Проект Todoist", url: "https://app.todoist.com/app/project/" + x.id }));
+    if (provider === "airtable") return (data.bases || []).map(x => ({ id: x.id, name: x.name, description: "База Airtable", url: "https://airtable.com/" + x.id }));
     if (provider === "github") {
       const rows = Array.isArray(data) ? data : data.items || [];
       return rows.map(x => ({ id: x.full_name, name: x.full_name, description: x.description || "", url: x.html_url, updatedAt: x.updated_at }));
