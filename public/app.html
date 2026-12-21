@@ -315,45 +315,50 @@ function openAccount(){const isTelegramSession=!!(token&&!token.includes("nexus-
  addAction("Проекты","Открывает список проектов и отдельные чаты.","Открыть проекты",()=>{panel.querySelector(".panel-close")?.click();openProjects()});
  addAction("Галерея изображений","Открывает сохранённые изображения из чатов.","Открыть галерею",()=>{panel.querySelector(".panel-close")?.click();openImageGallery()});
  panel.append(actions);
- const extTitle=document.createElement("h3");extTitle.className="nexus-plugin-section-title";extTitle.textContent="Подключения аккаунтов";panel.append(extTitle);
- const extIntro=document.createElement("p");extIntro.className="nexus-plugin-footnote";extIntro.textContent="Подключай аккаунты через официальное окно сервиса. Доступ можно отозвать в любой момент.";panel.append(extIntro);
- const extList=document.createElement("div");extList.className="nexus-plugin-list";panel.append(extList);
- const integrations=[{id:"github",name:"GitHub",desc:"Репозитории и поиск по ним."},{id:"google",name:"Google Drive",desc:"Поиск файлов на Google Диске."},{id:"notion",name:"Notion",desc:"Поиск доступных страниц и баз данных."}];
+ const extTitle=document.createElement("h3");extTitle.className="nexus-plugin-section-title";extTitle.textContent="Подключённые приложения";panel.append(extTitle);
+ const extIntro=document.createElement("p");extIntro.className="nexus-plugin-footnote";extIntro.textContent="Подключай сервисы безопасно через официальную авторизацию. После подключения здесь появятся доступные данные.";panel.append(extIntro);
+ const searchWrap=document.createElement("div");searchWrap.className="nexus-integration-search";const search=document.createElement("input");search.type="search";search.placeholder="Найти приложение…";search.setAttribute("aria-label","Найти приложение");searchWrap.append(search);panel.append(searchWrap);
+ const extList=document.createElement("div");extList.className="nexus-plugin-list nexus-integration-list";panel.append(extList);
+ const integrations=[{id:"github",name:"GitHub",desc:"Подключи репозитории, просматривай проекты и ищи код.",icon:"⌘"},{id:"google",name:"Google Drive",desc:"Находи документы и файлы на Google Диске.",icon:"G"},{id:"notion",name:"Notion",desc:"Ищи страницы и базы данных в своём рабочем пространстве.",icon:"N"}];
  const renderExternalItems=async()=>{
-  extList.innerHTML="";let status;
+  extList.innerHTML="";const loading=document.createElement("p");loading.className="nexus-plugin-footnote";loading.textContent="Проверяем подключения…";extList.append(loading);
+  let status={};
   try{status=(await api("/api/integrations/status")).integrations||{}}
-  catch(e){const error=document.createElement("p");error.className="nexus-plugin-footnote";error.textContent=e.message;extList.append(error);return}
+  catch(e){extList.innerHTML="";const error=document.createElement("div");error.className="nexus-integration-error";error.textContent="Не удалось проверить подключения: "+e.message;extList.append(error);return}
+  extList.innerHTML="";
   integrations.forEach(item=>{
-   const state=status[item.id]||{},card=document.createElement("div");card.className="nexus-plugin-card";
-   const info=document.createElement("div");info.className="nexus-plugin-info";
-   const name=document.createElement("b");name.textContent=item.name;
-   const desc=document.createElement("p");desc.textContent=item.desc;
-   const badge=document.createElement("small");badge.className="nexus-plugin-status";badge.textContent=state.connected?"Подключено":state.configured?"Не подключено":"Нужна настройка OAuth на сервере";
-   info.append(name,desc,badge);
-   const controls=document.createElement("div");controls.className="nexus-plugin-actions";
-   const action=document.createElement("button");action.type="button";action.className="nexus-plugin-toggle";action.textContent=state.connected?"Показать ресурсы":"Подключить";
-   action.onclick=async()=>{
-    if(state.connected){
-     const query=window.prompt(item.id==="github"?"Найти репозитории (пусто — свои):":item.id==="google"?"Найти файлы на Google Диске (пусто — последние):":"Найти страницы Notion (пусто — все доступные):","");
-     if(query===null)return;action.disabled=true;action.textContent="Загрузка…";
-     try{
-      const result=await api("/api/integrations/action",{provider:item.id,query}),box=document.createElement("div");box.className="nexus-plugin-results";
-      if(!(result.items||[]).length){const empty=document.createElement("p");empty.textContent="Ничего не найдено.";box.append(empty)}
+   const state=status[item.id]||{},card=document.createElement("article");card.className="nexus-integration-card";card.dataset.search=(item.name+" "+item.desc).toLowerCase();
+   const icon=document.createElement("div");icon.className="nexus-integration-icon";icon.textContent=item.icon;
+   const info=document.createElement("div");info.className="nexus-integration-info";
+   const head=document.createElement("div");head.className="nexus-integration-head";const name=document.createElement("b");name.textContent=item.name;const badge=document.createElement("span");badge.className="nexus-integration-badge "+(state.connected?"is-connected":state.configured?"is-ready":"is-setup");badge.textContent=state.connected?"Подключено":state.configured?"Готово к подключению":"Ожидает настройки";head.append(name,badge);
+   const desc=document.createElement("p");desc.textContent=item.desc;info.append(head,desc);
+   const controls=document.createElement("div");controls.className="nexus-integration-controls";
+   const action=document.createElement("button");action.type="button";action.className="nexus-plugin-toggle nexus-integration-connect";action.textContent=state.connected?"Открыть ресурсы":"Подключить";action.dataset.provider=item.id;
+   action.addEventListener("click",async event=>{
+    event.preventDefault();event.stopPropagation();
+    if(action.disabled)return;
+    action.disabled=true;action.textContent=state.connected?"Загрузка…":"Подключаем…";
+    try{
+     if(state.connected){
+      const result=await api("/api/integrations/action",{provider:item.id,query:""});
+      const box=document.createElement("div");box.className="nexus-plugin-results";
+      if(!(result.items||[]).length){const empty=document.createElement("p");empty.textContent="Пока ничего не найдено.";box.append(empty)}
       (result.items||[]).forEach(entry=>{const row=document.createElement("div");row.className="nexus-plugin-result";const title=document.createElement("b");title.textContent=entry.name||"Без названия";row.append(title);if(entry.description){const detail=document.createElement("p");detail.textContent=entry.description;row.append(detail)}if(entry.url&&/^https:\/\//i.test(entry.url)){const link=document.createElement("a");link.href=entry.url;link.target="_blank";link.rel="noopener noreferrer";link.textContent="Открыть";row.append(link)}box.append(row)});
-      card.querySelector(".nexus-plugin-results")?.remove();card.append(box);
-     }catch(e){toast(e.message)}finally{action.disabled=false;action.textContent="Обновить список"}
-     return;
-    }
-    if(!state.configured){toast("Добавь OAuth Client ID и Secret в Render → Environment");return}
-    action.disabled=true;action.textContent="Открываю…";
-    try{const result=await api("/api/integrations/connect",{provider:item.id});if(!result.authorizationUrl)throw Error("Сервис не вернул ссылку авторизации.");location.href=result.authorizationUrl}
-    catch(e){toast(e.message);action.disabled=false;action.textContent="Подключить"}
-   };
+      card.querySelector(".nexus-plugin-results")?.remove();card.append(box);action.textContent="Обновить ресурсы";action.disabled=false;return;
+     }
+     const result=await api("/api/integrations/connect",{provider:item.id});
+     if(!result.authorizationUrl)throw Error("Сервер не вернул ссылку авторизации.");
+     window.location.assign(result.authorizationUrl);
+    }catch(e){toast("GitHub / "+item.name+": "+e.message);action.disabled=false;action.textContent="Повторить подключение"}
+   });
    controls.append(action);
-   if(state.connected){const disconnect=document.createElement("button");disconnect.type="button";disconnect.className="account-action";disconnect.textContent="Отключить";disconnect.onclick=async()=>{if(!confirm("Отключить "+item.name+" от NEXUS?"))return;disconnect.disabled=true;try{await api("/api/integrations/disconnect",{provider:item.id});toast(item.name+" отключён");await renderExternalItems()}catch(e){toast(e.message);disconnect.disabled=false}};controls.append(disconnect)}
-   card.append(info,controls);extList.append(card);
+   if(state.connected){const disconnect=document.createElement("button");disconnect.type="button";disconnect.className="account-action nexus-integration-disconnect";disconnect.textContent="Отключить";disconnect.addEventListener("click",async()=>{if(!confirm("Отключить "+item.name+" от NEXUS?"))return;disconnect.disabled=true;try{await api("/api/integrations/disconnect",{provider:item.id});toast(item.name+" отключён");await renderExternalItems()}catch(e){toast(e.message);disconnect.disabled=false}});controls.append(disconnect)}
+   card.append(icon,info,controls);extList.append(card);
   });
+  filterIntegrations();
  };
+ const filterIntegrations=()=>{const q=search.value.trim().toLowerCase();extList.querySelectorAll(".nexus-integration-card").forEach(card=>{card.hidden=!!q&&!card.dataset.search.includes(q)})};
+ search.addEventListener("input",filterIntegrations);
  void renderExternalItems();
 }
 function openSettings(){
@@ -833,4 +838,7 @@ body.nexus-compact .msg{padding-top:3px!important;padding-bottom:3px!important}
 body.nexus-compact .thread{gap:14px!important}
 body.nexus-compact .messages{padding-top:16px!important;padding-bottom:12px!important}
 @media(max-width:560px){.nexus-plugin-card,.nexus-setting-row{align-items:flex-start;flex-direction:column}.nexus-plugin-toggle{align-self:flex-end}.nexus-plugin-action .account-action{align-self:flex-end}.nexus-plugin-actions{gap:8px}}
+
+/* ChatGPT-style integrations directory */
+.nexus-integration-search{margin:14px 0 8px}.nexus-integration-search input{width:100%;height:42px;padding:0 14px;border:1px solid #ffffff20;border-radius:12px;background:#303030;color:#eee;outline:none}.nexus-integration-search input:focus{border-color:#8b8b8b}.nexus-integration-list{gap:10px}.nexus-integration-card{display:grid;grid-template-columns:42px minmax(0,1fr) auto;align-items:center;gap:13px;padding:15px;border:1px solid #ffffff18;border-radius:14px;background:#292929}.nexus-integration-icon{width:42px;height:42px;display:grid;place-items:center;border-radius:12px;background:#3a3a3a;color:#f5f5f5;font-weight:750;font-size:18px}.nexus-integration-info{min-width:0}.nexus-integration-head{display:flex;align-items:center;gap:9px;flex-wrap:wrap}.nexus-integration-info b{font-size:14px;color:#f2f2f2}.nexus-integration-info p{margin:5px 0 0;color:#aaa;font-size:12px;line-height:1.5}.nexus-integration-badge{font-size:10px;border-radius:20px;padding:4px 8px;background:#3b3b3b;color:#bbb}.nexus-integration-badge.is-connected{background:#183b2e;color:#8fe0b6}.nexus-integration-badge.is-ready{background:#343c50;color:#b7c8ff}.nexus-integration-controls{display:flex;align-items:center;gap:7px}.nexus-integration-connect{background:#f2f2f2!important;color:#202020!important;border:0!important;border-radius:20px!important;min-height:36px}.nexus-integration-disconnect{margin:0;padding:8px 10px;font-size:11px}.nexus-integration-error{padding:14px;border:1px solid #8b4141;border-radius:12px;color:#ffb8b8;background:#3b2222;font-size:13px;line-height:1.5}.nexus-integration-card[hidden]{display:none!important}@media(max-width:620px){.nexus-integration-card{grid-template-columns:38px minmax(0,1fr);gap:10px}.nexus-integration-icon{width:38px;height:38px}.nexus-integration-controls{grid-column:2;justify-content:flex-start}.nexus-integration-head{gap:6px}}
 </style></body></html>
