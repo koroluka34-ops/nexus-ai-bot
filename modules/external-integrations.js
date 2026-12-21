@@ -1,0 +1,255 @@
+"use strict";
+
+const crypto = require("crypto");
+
+const PROVIDERS = {
+  github: {
+    label: "GitHub",
+    clientId: "GITHUB_OAUTH_CLIENT_ID",
+    clientSecret: "GITHUB_OAUTH_CLIENT_SECRET",
+    authorize: "https://github.com/login/oauth/authorize",
+    token: "https://github.com/login/oauth/access_token",
+    scope: "read:user repo"
+  },
+  google: {
+    label: "Google Drive",
+    clientId: "GOOGLE_OAUTH_CLIENT_ID",
+    clientSecret: "GOOGLE_OAUTH_CLIENT_SECRET",
+    authorize: "https://accounts.google.com/o/oauth2/v2/auth",
+    token: "https://oauth2.googleapis.com/token",
+    scope: "https://www.googleapis.com/auth/drive.readonly"
+  },
+  notion: {
+    label: "Notion",
+    clientId: "NOTION_OAUTH_CLIENT_ID",
+    clientSecret: "NOTION_OAUTH_CLIENT_SECRET",
+    authorize: "https://api.notion.com/v1/oauth/authorize",
+    token: "https://api.notion.com/v1/oauth/token",
+    scope: ""
+  }
+};
+
+function createIntegrationServer(options) {
+  const { botToken, publicUrl, kvConfigured, readKvJson, writeKvJson } = options;
+  const encryptionKey = crypto.createHash("sha256").update(String(botToken) + ":nexus-integrations-v1").digest();
+
+  function sign(value) {
+    return crypto.createHmac("sha256", botToken).update(value).digest("base64url");
+  }
+  function encrypt(value) {
+    const iv = crypto.randomBytes(12);
+    const cipher = crypto.createCipheriv("aes-256-gcm", encryptionKey, iv);
+    const data = Buffer.concat([cipher.update(JSON.stringify(value), "utf8"), cipher.final()]);
+    return { v: 1, iv: iv.toString("base64url"), tag: cipher.getAuthTag().toString("base64url"), data: data.toString("base64url") };
+  }
+  function decrypt(value) {
+    if (!value || value.v !== 1) return null;
+    const decipher = crypto.createDecipheriv("aes-256-gcm", encryptionKey, Buffer.from(value.iv, "base64url"));
+    decipher.setAuthTag(Buffer.from(value.tag, "base64url"));
+    const plain = Buffer.concat([decipher.update(Buffer.from(value.data, "base64url")), decipher.final()]);
+    return JSON.parse(plain.toString("utf8"));
+  }
+  function send(res, status, data) {
+    if (res.headersSent) return;
+    res.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
+    res.end(JSON.stringify(data));
+  }
+  function redirect(res, url) {
+    res.writeHead(302, { Location: url, "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" });
+    res.end();
+  }
+  async function readBody(req) {
+    let raw = "";
+    for await (const chunk of req) {
+      raw += chunk;
+      if (raw.length > 64000) throw new Error("Слишком большой запрос.");
+    }
+    return JSON.parse(raw || "{}");
+  }
+  function getSession(req) {
+    const token = String((req.headers.authorization || "").replace(/^Bearer\s+/i, ""));
+    if (!token) return null;
+    const parts = token.split(".");
+    if (parts.length !== 2) return null;
+    const expected = Buffer.from(sign(parts[0]));
+    const actual = Buffer.from(parts[1]);
+    if (expected.length !== actual.length || !crypto.timingSafeEqual(expected, actual)) return null;
+    try {
+      const payload = JSON.parse(Buffer.from(parts[0], "base64url").toString("utf8"));
+      if (!payload.userId || !Number.isFinite(payload.expiresAt) || payload.expiresAt <= Date.now()) return null;
+      return payload;
+    } catch { return null; }
+  }
+  function configured(provider) {
+    const p = PROVIDERS[provider];
+    return Boolean(p && process.env[p.clientId] && process.env[p.clientSecret]);
+  }
+  async function exchangeCode(provider, code, redirectUri) {
+    const p = PROVIDERS[provider];
+    const clientId = process.env[p.clientId];
+    const clientSecret = process.env[p.clientSecret];
+    let response;
+    if (provider === "notion") {
+      response = await fetch(p.token, {
+        method: "POST",
+        headers: { Authorization: "Basic " + Buffer.from(clientId + ":" + clientSecret).toString("base64"), "Content-Type": "application/json", "Notion-Version": "2022-06-28" },
+        body: JSON.stringify({ grant_type: "authorization_code", code, redirect_uri: redirectUri }),
+        signal: AbortSignal.timeout(15000)
+      });
+    } else if (provider === "github") {
+      response = await fetch(p.token, {
+        method: "POST",
+        headers: { Accept: "application/json", "Content-Type": "application/json" },
+        body: JSON.stringify({ client_id: clientId, client_secret: clientSecret, code, redirect_uri: redirectUri }),
+        signal: AbortSignal.timeout(15000)
+      });
+    } else {
+      response = await fetch(p.token, {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({ code, client_id: clientId, client_secret: clientSecret, redirect_uri: redirectUri, grant_type: "authorization_code" }),
+        signal: AbortSignal.timeout(15000)
+      });
+    }
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || data.error || !data.access_token) throw new Error(data.error_description || data.error || data.message || "Провайдер не выдал токен доступа.");
+    return data;
+  }
+  async function listResources(provider, accessToken, query) {
+    const q = String(query || "").trim().slice(0, 160);
+    let url, init;
+    if (provider === "github") {
+      url = q
+        ? "https://api.github.com/search/repositories?q=" + encodeURIComponent(q) + "&per_page=20"
+        : "https://api.github.com/user/repos?per_page=20&sort=updated";
+      init = { headers: { Authorization: "Bearer " + accessToken, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" } };
+    } else if (provider === "google") {
+      const params = new URLSearchParams({ pageSize: "25", orderBy: "modifiedTime desc", fields: "files(id,name,mimeType,modifiedTime,webViewLink),nextPageToken" });
+      if (q) params.set("q", "trashed = false and name contains '" + q.replace(/['\\]/g, "\\$&") + "'");
+      else params.set("q", "trashed = false");
+      url = "https://www.googleapis.com/drive/v3/files?" + params.toString();
+      init = { headers: { Authorization: "Bearer " + accessToken } };
+    } else if (provider === "notion") {
+      url = "https://api.notion.com/v1/search";
+      init = { method: "POST", headers: { Authorization: "Bearer " + accessToken, "Content-Type": "application/json", "Notion-Version": "2022-06-28" }, body: JSON.stringify({ page_size: 25, ...(q ? { query: q } : {}) }) };
+    } else {
+      throw new Error("Неизвестный сервис.");
+    }
+    const response = await fetch(url, { ...init, signal: AbortSignal.timeout(15000) });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.message || data.error?.message || "Не удалось получить данные от сервиса.");
+    if (provider === "github") {
+      const rows = Array.isArray(data) ? data : data.items || [];
+      return rows.map(x => ({ id: x.full_name, name: x.full_name, description: x.description || "", url: x.html_url, updatedAt: x.updated_at }));
+    }
+    if (provider === "google") return (data.files || []).map(x => ({ id: x.id, name: x.name, type: x.mimeType, url: x.webViewLink || "", updatedAt: x.modifiedTime }));
+    return (data.results || []).map(x => {
+      const title = (x.title ? [{ plain_text: x.title }] : (x.properties ? Object.values(x.properties).flatMap(v => v.title || v.rich_text || []) : [])).map(v => v.plain_text || "").join("");
+      return { id: x.id, name: title || "Страница Notion", type: x.object, url: x.url || "", updatedAt: x.last_edited_time || "" };
+    });
+  }
+
+  async function handle(req, res) {
+    const url = new URL(req.url, publicUrl);
+    const match = url.pathname.match(/^\/api\/integrations\/(github|google|notion)\/(callback)$/);
+    if (req.method === "GET" && match) {
+      const provider = match[1], code = url.searchParams.get("code"), state = url.searchParams.get("state");
+      if (url.searchParams.has("error")) return redirect(res, "/app?integration_error=" + encodeURIComponent(url.searchParams.get("error_description") || url.searchParams.get("error")));
+      try {
+        if (!code || !state || !kvConfigured()) throw new Error("Не удалось подтвердить подключение. Проверь хранилище NEXUS.");
+        const bits = state.split(".");
+        if (bits.length !== 2 || !crypto.timingSafeEqual(Buffer.from(sign(bits[0])), Buffer.from(bits[1]))) throw new Error("Проверка безопасности OAuth не пройдена.");
+        const payload = JSON.parse(Buffer.from(bits[0], "base64url").toString("utf8"));
+        if (payload.provider !== provider || !payload.userId || payload.expiresAt <= Date.now()) throw new Error("Ссылка подключения устарела.");
+        const nonceKey = "nexus:oauth:nonce:" + payload.nonce;
+        const nonce = await readKvJson(nonceKey, null);
+        if (!nonce || nonce.userId !== payload.userId || nonce.provider !== provider || nonce.expiresAt <= Date.now()) throw new Error("Ссылка уже использована или недействительна.");
+        await writeKvJson(nonceKey, null);
+        const redirectUri = publicUrl + "/api/integrations/" + provider + "/callback";
+        const tokenData = await exchangeCode(provider, code, redirectUri);
+        const stored = {
+          accessToken: tokenData.access_token,
+          refreshToken: tokenData.refresh_token || null,
+          expiresAt: tokenData.expires_in ? Date.now() + Number(tokenData.expires_in) * 1000 : null,
+          tokenType: tokenData.token_type || "Bearer",
+          connectedAt: Date.now(),
+          account: tokenData.login || tokenData.workspace_name || tokenData.bot_id || null
+        };
+        await writeKvJson("nexus:integration:" + payload.userId + ":" + provider, encrypt(stored));
+        return redirect(res, "/app?integration_connected=" + provider);
+      } catch (error) {
+        console.error("NEXUS OAUTH CALLBACK:", provider, error.message);
+        return redirect(res, "/app?integration_error=" + encodeURIComponent(error.message).slice(0, 300));
+      }
+    }
+
+    if (!url.pathname.startsWith("/api/integrations/")) return false;
+    if (req.method !== "POST") { send(res, 405, { error: "Метод не поддерживается." }); return true; }
+    let input;
+    try { input = await readBody(req); } catch (error) { send(res, 400, { error: error.message || "Некорректный запрос." }); return true; }
+    const session = getSession(req);
+    if (!session) { send(res, 401, { error: "Сессия истекла. Обнови страницу и войди снова." }); return true; }
+    if (!kvConfigured()) { send(res, 503, { error: "Для подключений нужно активное Cloudflare KV." }); return true; }
+
+    if (url.pathname === "/api/integrations/status") {
+      const result = {};
+      for (const provider of Object.keys(PROVIDERS)) {
+        const stored = await readKvJson("nexus:integration:" + session.userId + ":" + provider, null);
+        let valid = false;
+        if (stored) { try { valid = Boolean(decrypt(stored)?.accessToken); } catch {} }
+        result[provider] = { configured: configured(provider), connected: valid, label: PROVIDERS[provider].label };
+      }
+      send(res, 200, { integrations: result }); return true;
+    }
+    if (url.pathname === "/api/integrations/connect") {
+      const provider = String(input.provider || "");
+      const p = PROVIDERS[provider];
+      if (!p) { send(res, 400, { error: "Неизвестный сервис." }); return true; }
+      if (!configured(provider)) { send(res, 409, { error: "Для " + p.label + " ещё не заданы OAuth Client ID и Client Secret в Render Environment." }); return true; }
+      const nonce = crypto.randomBytes(24).toString("hex");
+      const expiresAt = Date.now() + 10 * 60 * 1000;
+      await writeKvJson("nexus:oauth:nonce:" + nonce, { userId: session.userId, provider, expiresAt });
+      const payload = Buffer.from(JSON.stringify({ userId: session.userId, provider, nonce, expiresAt })).toString("base64url");
+      const state = payload + "." + sign(payload);
+      const redirectUri = publicUrl + "/api/integrations/" + provider + "/callback";
+      const auth = new URL(p.authorize);
+      auth.searchParams.set("client_id", process.env[p.clientId]);
+      auth.searchParams.set("redirect_uri", redirectUri);
+      auth.searchParams.set("response_type", "code");
+      auth.searchParams.set("state", state);
+      if (provider === "notion") auth.searchParams.set("owner", "user");
+      if (provider === "google") {
+        auth.searchParams.set("scope", p.scope);
+        auth.searchParams.set("access_type", "offline");
+        auth.searchParams.set("prompt", "consent");
+        auth.searchParams.set("include_granted_scopes", "true");
+      } else if (p.scope) auth.searchParams.set("scope", p.scope);
+      send(res, 200, { authorizationUrl: auth.toString() }); return true;
+    }
+    if (url.pathname === "/api/integrations/disconnect") {
+      const provider = String(input.provider || "");
+      if (!PROVIDERS[provider]) { send(res, 400, { error: "Неизвестный сервис." }); return true; }
+      await writeKvJson("nexus:integration:" + session.userId + ":" + provider, null);
+      send(res, 200, { ok: true }); return true;
+    }
+    if (url.pathname === "/api/integrations/action") {
+      const provider = String(input.provider || "");
+      if (!PROVIDERS[provider]) { send(res, 400, { error: "Неизвестный сервис." }); return true; }
+      const encrypted = await readKvJson("nexus:integration:" + session.userId + ":" + provider, null);
+      let credentials;
+      try { credentials = decrypt(encrypted); } catch {}
+      if (!credentials?.accessToken) { send(res, 409, { error: "Сначала подключи этот сервис." }); return true; }
+      try {
+        const items = await listResources(provider, credentials.accessToken, input.query);
+        send(res, 200, { items }); return true;
+      } catch (error) {
+        send(res, 502, { error: error.message || "Сервис не ответил." }); return true;
+      }
+    }
+    send(res, 404, { error: "Маршрут интеграции не найден." }); return true;
+  }
+
+  return { handle };
+}
+
+module.exports = { createIntegrationServer };
