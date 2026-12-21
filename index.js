@@ -1586,6 +1586,22 @@ function mainMenu() {
 // GROQ
 // ======================================================
 
+// Convert stored chat history to the provider's supported schema.
+// Media is stored separately for the UI; never send the custom "media" field
+// to OpenAI-compatible chat APIs, which reject unknown message properties.
+function normalizeProviderMessages(messages) {
+  return (Array.isArray(messages) ? messages : []).map(message => {
+    const normalized = {
+      role: message?.role,
+      content: String(message?.content ?? "")
+    };
+    if (message?.media && /^image\\/(jpeg|png|webp|gif)$/i.test(String(message.media.mime || ""))) {
+      normalized.content += "\\n[В истории к этому сообщению было прикреплено изображение; файл не передаётся повторно в текстовый запрос.]";
+    }
+    return normalized;
+  });
+}
+
 async function askGroq(messages, searchMode = false, model = "openai/gpt-oss-120b") {
   if (!GROQ_API_KEY) {
     throw new Error("GROQ_API_KEY не настроен.");
@@ -1696,10 +1712,16 @@ async function askOpenRouter(messages, timeoutMs = 35000) {
     throw new Error(errorText(data));
   }
 
-  const answer = data?.choices?.[0]?.message?.content;
+  const rawContent = data?.choices?.[0]?.message?.content;
+  const answer = typeof rawContent === "string"
+    ? rawContent
+    : Array.isArray(rawContent)
+      ? rawContent.map(part => typeof part === "string" ? part : String(part?.text || "")).join("").trim()
+      : "";
 
   if (!answer) {
-    throw new Error("OpenRouter не вернул ответ.");
+    const finishReason = data?.choices?.[0]?.finish_reason || "не указан";
+    throw new Error("OpenRouter вернул пустой ответ (finish_reason: " + finishReason + "). " + errorText(data).slice(0, 500));
   }
 
   return {
