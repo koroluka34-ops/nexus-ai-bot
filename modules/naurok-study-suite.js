@@ -86,7 +86,7 @@ async function fetchPublicPage(startUrl) {
   throw new Error("Слишком много перенаправлений.");
 }
 
-async function handleNaurokLink(ctx, raw, askAI) {
+async async function handleNaurokLink(ctx, raw, askAI, storage = {}) {
   if (ctx.chat?.type !== "private") return ctx.reply("Для безопасности отправь ссылку NEXUS в личном чате.");
   const url = validateUrl(raw);
   if (/\/test\/join\/?$/i.test(url.pathname)) {
@@ -94,7 +94,9 @@ async function handleNaurokLink(ctx, raw, askAI) {
     if (!/^\d{4,16}$/.test(gamecode)) {
       return ctx.reply("⚠️ Не удалось распознать код игры в ссылке. Пришли полную ссылку Naurok ещё раз.");
     }
-    pendingNaurokNames.set(String(ctx.from.id), { gamecode, url: url.toString(), createdAt: Date.now() });
+    const pendingRecord = { gamecode, url: url.toString(), createdAt: Date.now() };
+    pendingNaurokNames.set(String(ctx.from.id), pendingRecord);
+    if (storage.writeKvJson) await storage.writeKvJson("nexus:naurok:pending:" + String(ctx.from.id), pendingRecord);
     return ctx.reply(
       "📚 Код игры распознан: " + gamecode + "\n\n" +
       "Напиши своё имя и фамилию — например: Андрей Королюк.\n" +
@@ -184,20 +186,25 @@ async function joinNaurokWithCloudBrowser(testUrl, fullName) {
   }
 }
 
-function installNaurokStudySuite(bot, askAI) {
+function installNaurokStudySuite(bot, askAI, storage = {}) {
   bot.command("naurok", async ctx => {
     const raw = String(ctx.match || "").trim();
     if (!raw) return ctx.reply("📚 Пришли ссылку командой /naurok https://naurok.com.ua/...");
-    try { await handleNaurokLink(ctx, raw, askAI); }
+    try { await handleNaurokLink(ctx, raw, askAI, storage); }
     catch (error) { await ctx.reply("⚠️ " + String(error.message || error)); }
   });
 
   bot.on("message:text", async (ctx, next) => {
     if (ctx.chat?.type !== "private" || String(ctx.message.text || "").startsWith("/")) return next();
-    const pending = pendingNaurokNames.get(String(ctx.from.id));
+    let pending = pendingNaurokNames.get(String(ctx.from.id));
+    if (!pending && storage.readKvJson) {
+      pending = await storage.readKvJson("nexus:naurok:pending:" + String(ctx.from.id), null);
+      if (pending && pending.createdAt) pendingNaurokNames.set(String(ctx.from.id), pending);
+    }
     if (!pending) return next();
     if (Date.now() - pending.createdAt > NAME_TTL_MS) {
       pendingNaurokNames.delete(String(ctx.from.id));
+      if (storage.writeKvJson) await storage.writeKvJson("nexus:naurok:pending:" + String(ctx.from.id), null);
       await ctx.reply("⌛ Запрос имени истёк. Отправь ссылку на тест Naurok ещё раз.");
       return;
     }
@@ -207,6 +214,7 @@ function installNaurokStudySuite(bot, askAI) {
       return;
     }
     pendingNaurokNames.delete(String(ctx.from.id));
+    if (storage.writeKvJson) await storage.writeKvJson("nexus:naurok:pending:" + String(ctx.from.id), null);
     await ctx.reply("☁️ NEXUS Cloud Browser открывает Naurok и заполняет имя. Это может занять несколько секунд...");
     try {
       const joined = await joinNaurokWithCloudBrowser(pending.url, fullName);
@@ -234,7 +242,7 @@ function installNaurokStudySuite(bot, askAI) {
   bot.hears(/https?:\/\/(?:www\.)?naurok\.com\.ua\/[^\s]+/i, async ctx => {
     const match = String(ctx.message?.text || "").match(/https?:\/\/(?:www\.)?naurok\.com\.ua\/[^\s]+/i);
     if (!match) return;
-    try { await handleNaurokLink(ctx, match[0].replace(/[)\],.!?]+$/, ""), askAI); }
+    try { await handleNaurokLink(ctx, match[0].replace(/[)\],.!?]+$/, ""), askAI, storage); }
     catch (error) { await ctx.reply("⚠️ " + String(error.message || error)); }
   });
 }
