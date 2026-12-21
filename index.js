@@ -90,7 +90,7 @@ if (!BOT_TOKEN) {
 const bot = new Bot(BOT_TOKEN);
 
 // Register Naurok name/link handlers before broad text handlers.
-installNaurokStudySuite(bot, askAI);
+installNaurokStudySuite(bot, askAI, { readKvJson, writeKvJson });
 
 // Resolve short follow-ups ("где бот?", "дай ссылку") against the user's last generated project.
 bot.use(async (ctx, next) => {
