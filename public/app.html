@@ -244,8 +244,57 @@ syncDownloadButtons();
 async function api(path,data={}){const r=await fetch(path,{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+token},body:JSON.stringify(data)});const j=await r.json().catch(()=>({error:"Сервер вернул неверный ответ"}));if(!r.ok)throw Error(j.error||"Ошибка сервера");return j}
 function toast(text){let t=$("nexusToast");if(!t){t=document.createElement("div");t.id="nexusToast";t.className="nexus-toast";document.body.append(t)}t.textContent=text;t.classList.add("show");clearTimeout(t._timer);t._timer=setTimeout(()=>t.classList.remove("show"),1800)}
 async function copyText(text){try{if(navigator.clipboard&&window.isSecureContext){await navigator.clipboard.writeText(text)}else{const el=document.createElement("textarea");el.value=text;el.style.position="fixed";el.style.opacity="0";document.body.append(el);el.focus();el.select();if(!document.execCommand("copy"))throw Error("copy failed");el.remove()}toast("Скопировано")}catch(e){toast("Не удалось скопировать: разреши доступ к буферу обмена")}}
-function cleanAssistantDisplay(value){let text=String(value??"");if(!text)return text;return text.replace(/^(?:[ \\t]*(?:svg){1,}[ \\t]*(?:\\r?\\n|$))+/, "").trimStart()}
-function addMessage(role,text,annotations=[],media=null){thread.querySelector(".welcome")?.remove();const row=document.createElement("article");row.className="msg "+role;const av=document.createElement("div");av.className="avatar";av.textContent=role==="assistant"?"N":"Я";const body=document.createElement("div");body.className="content";const p=document.createElement("p");p.textContent=role==="assistant"?cleanAssistantDisplay(text):text;body.append(p);if(media&&typeof media.data==="string"&&media.data.length>100&&/^image\/(jpeg|png|webp|gif)$/i.test(media.mime||"")){const image=document.createElement("img");image.src="data:"+media.mime+";base64,"+media.data;image.alt="Изображение в истории чата";image.className="generated-image";body.append(image)}if(Array.isArray(annotations)&&annotations.length){const src=document.createElement("div");src.className="sources";src.textContent="Источники";annotations.forEach(x=>{if(!x?.url||!/^https?:\/\//i.test(x.url))return;const a=document.createElement("a");a.href=x.url;a.target="_blank";a.rel="noopener noreferrer";a.textContent=x.title||x.url;src.append(a)});body.append(src)}row.append(av,body);
+function cleanAssistantDisplay(value){
+ let text=String(value??"").replace(/\\r\\n?/g,"\\n");
+ text=text.replace(/^(?:[ \\t]*(?:svg){1,}[ \\t]*(?:\\n|$))+/i,"");
+ text=text.replace(/^\\s*(?:svg\\s*){2,}/i,"");
+ text=text.replace(/^\\s*[.*_~\\-]{1,3}\\s*$/gm,"");
+ return text.trim();
+}
+function renderAssistantText(target,value){
+ const text=cleanAssistantDisplay(value);
+ const lines=text.split("\\n");
+ let paragraph=[];
+ let list=null;
+ const flushParagraph=()=>{
+  if(!paragraph.length)return;
+  const p=document.createElement("p");
+  appendInlineMarkdown(p,paragraph.join(" "));
+  target.append(p);paragraph=[];
+ };
+ const flushList=()=>{if(list){target.append(list);list=null}};
+ for(const raw of lines){
+  const line=raw.trim();
+  if(!line){flushParagraph();flushList();continue}
+  const heading=line.match(/^#{1,3}\\s+(.+)$/);
+  if(heading){flushParagraph();flushList();const h=document.createElement("h3");appendInlineMarkdown(h,heading[1]);target.append(h);continue}
+  const bullet=line.match(/^(?:[-•]\\s+|\\*\\s+)(.+)$/);
+  const numbered=line.match(/^\\d+[.)]\\s+(.+)$/);
+  if(bullet||numbered){
+   flushParagraph();
+   if(!list){list=document.createElement(numbered?"ol":"ul")}
+   const li=document.createElement("li");appendInlineMarkdown(li,(bullet||numbered)[1]);list.append(li);continue;
+  }
+  flushList();paragraph.push(line);
+ }
+ flushParagraph();flushList();
+ if(!target.childNodes.length){const p=document.createElement("p");p.textContent=text;target.append(p)}
+}
+function appendInlineMarkdown(parent,value){
+ const source=String(value??"");
+ const pattern=/\\*\\*(.+?)\\*\\*|\\*(.+?)\\*|\x60([^\x60]+)\x60|\\[([^\\]]+)\\]\\((https?:\\/\\/[^\\s)]+)\\)/g;
+ let last=0,match;
+ while((match=pattern.exec(source))){
+  if(match.index>last)parent.append(document.createTextNode(source.slice(last,match.index)));
+  if(match[1]){const el=document.createElement("strong");el.textContent=match[1];parent.append(el)}
+  else if(match[2]){const el=document.createElement("em");el.textContent=match[2];parent.append(el)}
+  else if(match[3]){const el=document.createElement("code");el.textContent=match[3];parent.append(el)}
+  else if(match[4]){const a=document.createElement("a");a.textContent=match[4];a.href=match[5];a.target="_blank";a.rel="noopener noreferrer";parent.append(a)}
+  last=pattern.lastIndex;
+ }
+ if(last<source.length)parent.append(document.createTextNode(source.slice(last)));
+}
+function addMessage(role,text,annotations=[],media=null){thread.querySelector(".welcome")?.remove();const row=document.createElement("article");row.className="msg "+role;const av=document.createElement("div");av.className="avatar";av.textContent=role==="assistant"?"N":"Я";const body=document.createElement("div");body.className="content";if(role==="assistant")renderAssistantText(body,text);else{const p=document.createElement("p");p.textContent=text;body.append(p);}if(media&&typeof media.data==="string"&&media.data.length>100&&/^image\/(jpeg|png|webp|gif)$/i.test(media.mime||"")){const image=document.createElement("img");image.src="data:"+media.mime+";base64,"+media.data;image.alt="Изображение в истории чата";image.className="generated-image";body.append(image)}if(Array.isArray(annotations)&&annotations.length){const src=document.createElement("div");src.className="sources";src.textContent="Источники";annotations.forEach(x=>{if(!x?.url||!/^https?:\/\//i.test(x.url))return;const a=document.createElement("a");a.href=x.url;a.target="_blank";a.rel="noopener noreferrer";a.textContent=x.title||x.url;src.append(a)});body.append(src)}row.append(av,body);
 if(!(role==="assistant"&&text==="🤔 Думаю…")){const toolbar=document.createElement("div");toolbar.className="message-actions";const add=(label,icon,fn)=>{const b=document.createElement("button");b.type="button";b.className="msg-action";b.title=label;b.setAttribute("aria-label",label);b.innerHTML=icon;b.addEventListener("click",fn);toolbar.append(b)};
 const icons={copy:'<svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></svg>',reply:'<svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h9a7 7 0 0 1 7 7v3"/></svg>',retry:'<svg viewBox="0 0 24 24"><path d="M20 7v5h-5"/><path d="M4 17v-5h5"/><path d="M5.6 9A7 7 0 0 1 18 6l2 6M4 12l2 6a7 7 0 0 0 12.4-3"/></svg>',more:'<svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg>'};
 add("Копировать",icons.copy,()=>copyText(text));add("Ответить",icons.reply,()=>{prompt.value="Ответь на это сообщение:\n"+text.slice(0,1800)+"\n\n";prompt.focus();prompt.dispatchEvent(new Event("input"))});
@@ -277,13 +326,13 @@ send.type="button";send.onclick=null;send.addEventListener("click",e=>{e.prevent
 $("newChat").onclick=async()=>{closeSidebar();try{const r=await api("/api/web/chat/create");await refreshChats();await selectChat(r.chat.id)}catch(e){toast(e.message)}};
 function openAccount(){const isTelegramSession=!!(token&&!token.includes("nexus-web-guest:"));showPanel("Аккаунт NEXUS",["Статус: "+(isTelegramSession?"подключён через Telegram":"гостевая веб-сессия"),"Имя профиля: "+(isTelegramSession?"Telegram-пользователь":"Гость"),"Для привязки личной сессии открой бота NEXUS AI в Telegram, отправь /web и перейди по персональной ссылке."]);const panel=thread.querySelector(".tool-panel");const logout=document.createElement("button");logout.type="button";logout.className="account-action";logout.textContent="Сбросить веб-сессию";logout.onclick=()=>{localStorage.removeItem("nexus_web_token");token="";location.reload()};panel.append(logout)}document.querySelectorAll("#userName").forEach(el=>{el.addEventListener("click",openAccount);el.setAttribute("role","button");el.setAttribute("tabindex","0");el.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();openAccount()}})});function openTools(){
  closeSidebar();
- showPanel("Плагины",["Подключённые приложения и режимы NEXUS — отдельно от инструментов работы с файлами и медиа."]);
+ showPanel("Магазин NEXUS",["Плагины подключают внешние сервисы. Инструменты помогают выполнять действия с файлами, кодом и медиа — это разные разделы."]);
  const panel=thread.querySelector(".tool-panel");
  const tabs=document.createElement("div");tabs.className="nexus-tools-tabs";
  const pluginGroup=document.createElement("section");pluginGroup.className="nexus-tools-tab-content";
  const toolGroup=document.createElement("section");toolGroup.className="nexus-tools-tab-content";toolGroup.hidden=true;
- const pluginTab=document.createElement("button");pluginTab.type="button";pluginTab.textContent="Плагины";pluginTab.className="active";
- const toolTab=document.createElement("button");toolTab.type="button";toolTab.textContent="Инструменты";
+ const pluginTab=document.createElement("button");pluginTab.type="button";pluginTab.textContent="Магазин плагинов";pluginTab.className="active";
+ const toolTab=document.createElement("button");toolTab.type="button";toolTab.textContent="Магазин инструментов";
  const selectTab=(which)=>{const plugins=which==="plugins";pluginGroup.hidden=!plugins;toolGroup.hidden=plugins;pluginTab.classList.toggle("active",plugins);toolTab.classList.toggle("active",!plugins);};
  pluginTab.addEventListener("click",()=>selectTab("plugins"));toolTab.addEventListener("click",()=>selectTab("tools"));tabs.append(pluginTab,toolTab);panel.append(tabs,pluginGroup,toolGroup);
  const catalog=[
