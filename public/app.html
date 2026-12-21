@@ -315,7 +315,46 @@ function openAccount(){const isTelegramSession=!!(token&&!token.includes("nexus-
  addAction("Проекты","Открывает список проектов и отдельные чаты.","Открыть проекты",()=>{panel.querySelector(".panel-close")?.click();openProjects()});
  addAction("Галерея изображений","Открывает сохранённые изображения из чатов.","Открыть галерею",()=>{panel.querySelector(".panel-close")?.click();openImageGallery()});
  panel.append(actions);
- const external=document.createElement("p");external.className="nexus-plugin-footnote";external.textContent="Внешние подключения (GitHub, Google Drive, Notion) пока не настроены. Я не показываю их как работающие плагины.";panel.append(external);
+ const extTitle=document.createElement("h3");extTitle.className="nexus-plugin-section-title";extTitle.textContent="Подключения аккаунтов";panel.append(extTitle);
+ const extIntro=document.createElement("p");extIntro.className="nexus-plugin-footnote";extIntro.textContent="Подключай аккаунты через официальное окно сервиса. Доступ можно отозвать в любой момент.";panel.append(extIntro);
+ const extList=document.createElement("div");extList.className="nexus-plugin-list";panel.append(extList);
+ const integrations=[{id:"github",name:"GitHub",desc:"Репозитории и поиск по ним."},{id:"google",name:"Google Drive",desc:"Поиск файлов на Google Диске."},{id:"notion",name:"Notion",desc:"Поиск доступных страниц и баз данных."}];
+ const renderExternalItems=async()=>{
+  extList.innerHTML="";let status;
+  try{status=(await api("/api/integrations/status")).integrations||{}}
+  catch(e){const error=document.createElement("p");error.className="nexus-plugin-footnote";error.textContent=e.message;extList.append(error);return}
+  integrations.forEach(item=>{
+   const state=status[item.id]||{},card=document.createElement("div");card.className="nexus-plugin-card";
+   const info=document.createElement("div");info.className="nexus-plugin-info";
+   const name=document.createElement("b");name.textContent=item.name;
+   const desc=document.createElement("p");desc.textContent=item.desc;
+   const badge=document.createElement("small");badge.className="nexus-plugin-status";badge.textContent=state.connected?"Подключено":state.configured?"Не подключено":"Нужна настройка OAuth на сервере";
+   info.append(name,desc,badge);
+   const controls=document.createElement("div");controls.className="nexus-plugin-actions";
+   const action=document.createElement("button");action.type="button";action.className="nexus-plugin-toggle";action.textContent=state.connected?"Показать ресурсы":"Подключить";
+   action.onclick=async()=>{
+    if(state.connected){
+     const query=window.prompt(item.id==="github"?"Найти репозитории (пусто — свои):":item.id==="google"?"Найти файлы на Google Диске (пусто — последние):":"Найти страницы Notion (пусто — все доступные):","");
+     if(query===null)return;action.disabled=true;action.textContent="Загрузка…";
+     try{
+      const result=await api("/api/integrations/action",{provider:item.id,query}),box=document.createElement("div");box.className="nexus-plugin-results";
+      if(!(result.items||[]).length){const empty=document.createElement("p");empty.textContent="Ничего не найдено.";box.append(empty)}
+      (result.items||[]).forEach(entry=>{const row=document.createElement("div");row.className="nexus-plugin-result";const title=document.createElement("b");title.textContent=entry.name||"Без названия";row.append(title);if(entry.description){const detail=document.createElement("p");detail.textContent=entry.description;row.append(detail)}if(entry.url&&/^https:\/\//i.test(entry.url)){const link=document.createElement("a");link.href=entry.url;link.target="_blank";link.rel="noopener noreferrer";link.textContent="Открыть";row.append(link)}box.append(row)});
+      card.querySelector(".nexus-plugin-results")?.remove();card.append(box);
+     }catch(e){toast(e.message)}finally{action.disabled=false;action.textContent="Обновить список"}
+     return;
+    }
+    if(!state.configured){toast("Добавь OAuth Client ID и Secret в Render → Environment");return}
+    action.disabled=true;action.textContent="Открываю…";
+    try{const result=await api("/api/integrations/connect",{provider:item.id});if(!result.authorizationUrl)throw Error("Сервис не вернул ссылку авторизации.");location.href=result.authorizationUrl}
+    catch(e){toast(e.message);action.disabled=false;action.textContent="Подключить"}
+   };
+   controls.append(action);
+   if(state.connected){const disconnect=document.createElement("button");disconnect.type="button";disconnect.className="account-action";disconnect.textContent="Отключить";disconnect.onclick=async()=>{if(!confirm("Отключить "+item.name+" от NEXUS?"))return;disconnect.disabled=true;try{await api("/api/integrations/disconnect",{provider:item.id});toast(item.name+" отключён");await renderExternalItems()}catch(e){toast(e.message);disconnect.disabled=false}};controls.append(disconnect)}
+   card.append(info,controls);extList.append(card);
+  });
+ };
+ void renderExternalItems();
 }
 function openSettings(){
  closeSidebar();
