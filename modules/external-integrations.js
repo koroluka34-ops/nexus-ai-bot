@@ -165,7 +165,7 @@ function createIntegrationServer(options) {
     // Parse owner/repository as two distinct path segments. The previous expression
     // allowed slashes inside the repository capture, making paths such as
     // owner/repo/index.js ambiguous and causing false file-not-found responses.
-    const repoMatch = prompt.match(/(?:https?:\/\/)?(?:www\.)?github\.com\/)?([A-Za-z0-9_.-]{1,100})\/([A-Za-z0-9_.-]{1,100})(?=\/|[\s?#]|$)/i)
+    const repoMatch = prompt.match(/(?:https?:\/\/)?(?:www\.)?github\.com\/([A-Za-z0-9_.-]{1,100})\/([A-Za-z0-9_.-]{1,100})(?=\/|[\s?#]|$)/i)
       || prompt.match(/\b([A-Za-z0-9_.-]{1,100})\/([A-Za-z0-9_.-]{1,100})(?=\/|[\s?#]|$)/);
     if (!repoMatch) {
       const repos = await apiGet("https://api.github.com/user/repos?per_page=50&sort=updated");
