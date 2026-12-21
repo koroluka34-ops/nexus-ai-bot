@@ -127,6 +127,63 @@ async function handleNaurokLink(ctx, raw, askAI) {
   }
 }
 
+async function joinNaurokWithCloudBrowser(testUrl, fullName) {
+  let browser;
+  try {
+    const chromium = require("@sparticuz/chromium");
+    const { chromium: playwright } = require("playwright-core");
+    browser = await playwright.launch({
+      args: chromium.args,
+      executablePath: await chromium.executablePath(),
+      headless: true
+    });
+    const context = await browser.newContext({ locale: "uk-UA" });
+    const page = await context.newPage();
+    page.setDefaultTimeout(12000);
+    await page.goto(testUrl, { waitUntil: "domcontentloaded", timeout: 25000 });
+
+    const fields = page.locator("input:visible");
+    const fieldCount = await fields.count();
+    let nameField = null;
+    for (let i = 0; i < fieldCount; i++) {
+      const field = fields.nth(i);
+      const meta = await field.evaluate(el => [
+        el.getAttribute("placeholder"), el.getAttribute("name"),
+        el.getAttribute("aria-label"), el.getAttribute("id"),
+        el.getAttribute("type"), el.labels ? Array.from(el.labels).map(x => x.innerText).join(" ") : ""
+      ].join(" "));
+      if (/прізвищ|прізвище|ім.?я|name|surname|фамил/i.test(meta) &&
+          !/password|email|search/i.test(meta)) {
+        nameField = field;
+        break;
+      }
+    }
+    if (!nameField && fieldCount === 1) nameField = fields.first();
+    if (!nameField) {
+      return { ok: false, reason: "Не удалось безопасно определить поле имени на странице. Страница открыта, но нужно заполнить поле вручную.", title: await page.title(), url: page.url() };
+    }
+
+    await nameField.fill(fullName);
+    const joinButton = page.getByRole("button", { name: /приєднатися|присоединиться|join/i }).first();
+    if (await joinButton.count()) {
+      await joinButton.click();
+    } else {
+      const submit = page.locator('button[type="submit"], input[type="submit"]').first();
+      if (await submit.count()) await submit.click();
+      else return { ok: false, reason: "Имя заполнено, но кнопка «Приєднатися» не найдена. Нажми её вручную в открытой сессии браузера недоступно; открой ссылку самостоятельно.", title: await page.title(), url: page.url() };
+    }
+    await page.waitForTimeout(1800);
+    const title = await page.title();
+    const bodyText = (await page.locator("body").innerText().catch(() => "")).slice(0, 1800);
+    if (/captcha|перевір.*людин|робот/i.test(bodyText)) {
+      return { ok: false, reason: "Naurok запросил дополнительную проверку. Я не обхожу CAPTCHA или защиту сайта.", title, url: page.url() };
+    }
+    return { ok: true, title, url: page.url(), preview: bodyText.slice(0, 700) };
+  } finally {
+    if (browser) await browser.close().catch(() => {});
+  }
+}
+
 function installNaurokStudySuite(bot, askAI) {
   bot.command("naurok", async ctx => {
     const raw = String(ctx.match || "").trim();
@@ -150,12 +207,27 @@ function installNaurokStudySuite(bot, askAI) {
       return;
     }
     pendingNaurokNames.delete(String(ctx.from.id));
-    await ctx.reply(
-      "✅ Имя принято: " + fullName + "\n" +
-      "🎮 Код игры: " + pending.gamecode + "\n\n" +
-      "Открой игру по ссылке: " + pending.url + "\n\n" +
-      "Telegram не может напрямую управлять полями чужой страницы, а Naurok не предоставляет подтверждённый параметр автозаполнения имени. Поэтому впиши это имя в поле «Прізвище та ім’я» и нажми «Приєднатися». После входа пришли вопрос — помогу разобраться."
-    );
+    await ctx.reply("☁️ NEXUS Cloud Browser открывает Naurok и заполняет имя. Это может занять несколько секунд...");
+    try {
+      const joined = await joinNaurokWithCloudBrowser(pending.url, fullName);
+      if (joined.ok) {
+        await ctx.reply(
+          "✅ Имя заполнено, NEXUS нажал «Приєднатися».\n" +
+          "🎮 Код игры: " + pending.gamecode + "\n" +
+          "📄 Страница: " + (joined.title || "Naurok") + "\n\n" +
+          "Облачный браузер завершил подключение. Он не будет выбирать или отправлять ответы теста. Если страница просит войти в аккаунт или пройти проверку, продолжи вручную."
+        );
+      } else {
+        await ctx.reply(
+          "⚠️ " + joined.reason + "\n" +
+          "🎮 Код игры: " + pending.gamecode + "\n" +
+          "Ссылка: " + pending.url
+        );
+      }
+    } catch (error) {
+      console.error("NEXUS NAUROK CLOUD BROWSER:", error?.stack || error?.message || String(error));
+      await ctx.reply("⚠️ Облачный браузер не смог открыть Naurok: " + String(error.message || error).slice(0, 500) + "\nСсылка: " + pending.url);
+    }
   });
 
   // Catch a bare Naurok URL before the generic AI/project-generation handler.
@@ -167,4 +239,4 @@ function installNaurokStudySuite(bot, askAI) {
   });
 }
 
-module.exports = { installNaurokStudySuite, fetchPublicPage, handleNaurokLink };
+module.exports = { installNaurokStudySuite, fetchPublicPage, handleNaurokLink, joinNaurokWithCloudBrowser };
