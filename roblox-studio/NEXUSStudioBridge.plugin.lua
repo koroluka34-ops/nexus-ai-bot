@@ -48,7 +48,7 @@ local function execute(task)
  local p=task.params or {}
  ChangeHistoryService:SetWaypoint("Before NEXUS AI change")
  if task.action=="create_part" or task.action=="create_spawn" then
-  local part=Instance.new("Part"); part.Name=p.name or "NEXUS_Part"; part.Size=Vector3.new(unpack(p.size or {4,4,4})); part.Position=Vector3.new(p.x or 0,p.y or 5,p.z or 0); part.Anchored=true
+  local part=Instance.new(task.action=="create_spawn" and "SpawnLocation" or "Part"); part.Name=p.name or "NEXUS_Part"; part.Size=Vector3.new(unpack(p.size or {4,4,4})); part.Position=Vector3.new(p.x or 0,p.y or 5,p.z or 0); part.Anchored=true
   if task.action=="create_spawn" then part.Transparency=0.35; part.Color=Color3.fromRGB(70,190,120); part:SetAttribute("NEXUS_Spawn",true) end
   part.Parent=workspace; Selection:Set({part})
  elseif task.action=="create_folder" then
