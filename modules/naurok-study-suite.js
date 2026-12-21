@@ -86,7 +86,7 @@ async function fetchPublicPage(startUrl) {
   throw new Error("Слишком много перенаправлений.");
 }
 
-async async function handleNaurokLink(ctx, raw, askAI, storage = {}) {
+async function handleNaurokLink(ctx, raw, askAI, storage = {}) {
   if (ctx.chat?.type !== "private") return ctx.reply("Для безопасности отправь ссылку NEXUS в личном чате.");
   const url = validateUrl(raw);
   if (/\/test\/join\/?$/i.test(url.pathname)) {
@@ -141,46 +141,44 @@ async function joinNaurokWithCloudBrowser(testUrl, fullName) {
     });
     const context = await browser.newContext({ locale: "uk-UA" });
     const page = await context.newPage();
-    page.setDefaultTimeout(12000);
+    page.setDefaultTimeout(8000);
     await page.goto(testUrl, { waitUntil: "domcontentloaded", timeout: 25000 });
 
-    const fields = page.locator("input:visible");
-    const fieldCount = await fields.count();
-    let nameField = null;
-    for (let i = 0; i < fieldCount; i++) {
-      const field = fields.nth(i);
-      const meta = await field.evaluate(el => [
+    // Inspect the DOM in one pass. Do not wait on nth(1): Naurok may render
+    // only one input, or replace inputs after its client-side app starts.
+    await page.waitForLoadState("networkidle", { timeout: 5000 }).catch(() => {});
+    const candidates = await page.locator("input").evaluateAll(nodes => nodes.map((el, index) => ({
+      index,
+      visible: !!(el.getClientRects().length && getComputedStyle(el).visibility !== "hidden"),
+      meta: [
         el.getAttribute("placeholder"), el.getAttribute("name"),
         el.getAttribute("aria-label"), el.getAttribute("id"),
-        el.getAttribute("type"), el.labels ? Array.from(el.labels).map(x => x.innerText).join(" ") : ""
-      ].join(" "));
-      if (/прізвищ|прізвище|ім.?я|name|surname|фамил/i.test(meta) &&
-          !/password|email|search/i.test(meta)) {
-        nameField = field;
-        break;
-      }
-    }
-    if (!nameField && fieldCount === 1) nameField = fields.first();
-    if (!nameField) {
-      return { ok: false, reason: "Не удалось безопасно определить поле имени на странице. Страница открыта, но нужно заполнить поле вручную.", title: await page.title(), url: page.url() };
+        el.getAttribute("type"),
+        el.labels ? Array.from(el.labels).map(x => x.innerText).join(" ") : ""
+      ].join(" ")
+    })));
+    const chosen = candidates.find(x => x.visible &&
+      /прізвищ|прізвище|ім.?я|name|surname|фамил/i.test(x.meta) &&
+      !/password|email|search/i.test(x.meta)) ||
+      candidates.find(x => x.visible && !/password|email|search|hidden/i.test(x.meta));
+
+    if (!chosen) {
+      return {
+        ok: false,
+        reason: "Naurok открылся, но поле имени не найдено: сайт, вероятно, изменил форму или не загрузил её. Открой ссылку и введи имя вручную.",
+        title: await page.title(),
+        url: page.url()
+      };
     }
 
-    await nameField.fill(fullName);
-    const joinButton = page.getByRole("button", { name: /приєднатися|присоединиться|join/i }).first();
-    if (await joinButton.count()) {
-      await joinButton.click();
-    } else {
-      const submit = page.locator('button[type="submit"], input[type="submit"]').first();
-      if (await submit.count()) await submit.click();
-      else return { ok: false, reason: "Имя заполнено, но кнопка «Приєднатися» не найдена. Нажми её вручную в открытой сессии браузера недоступно; открой ссылку самостоятельно.", title: await page.title(), url: page.url() };
-    }
-    await page.waitForTimeout(1800);
-    const title = await page.title();
-    const bodyText = (await page.locator("body").innerText().catch(() => "")).slice(0, 1800);
-    if (/captcha|перевір.*людин|робот/i.test(bodyText)) {
-      return { ok: false, reason: "Naurok запросил дополнительную проверку. Я не обхожу CAPTCHA или защиту сайта.", title, url: page.url() };
-    }
-    return { ok: true, title, url: page.url(), preview: bodyText.slice(0, 700) };
+    await page.locator("input").nth(chosen.index).fill(fullName);
+    return {
+      ok: false,
+      filledInCloudSession: true,
+      reason: "Поле найдено и заполнено в изолированной облачной сессии. Эта сессия не передаётся на твой телефон, поэтому открой ссылку ниже и введи имя там; кнопку подключения нажми самостоятельно.",
+      title: await page.title(),
+      url: page.url()
+    };
   } finally {
     if (browser) await browser.close().catch(() => {});
   }
@@ -215,7 +213,7 @@ function installNaurokStudySuite(bot, askAI, storage = {}) {
     }
     pendingNaurokNames.delete(String(ctx.from.id));
     if (storage.writeKvJson) await storage.writeKvJson("nexus:naurok:pending:" + String(ctx.from.id), null);
-    await ctx.reply("☁️ NEXUS Cloud Browser открывает Naurok и заполняет имя. Это может занять несколько секунд...");
+    await ctx.reply("☁️ NEXUS проверяет форму Naurok в облачном браузере...");
     try {
       const joined = await joinNaurokWithCloudBrowser(pending.url, fullName);
       if (joined.ok) {
