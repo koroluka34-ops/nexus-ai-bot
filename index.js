@@ -1595,8 +1595,8 @@ function normalizeProviderMessages(messages) {
       role: message?.role,
       content: String(message?.content ?? "")
     };
-    if (message?.media && /^image\\/(jpeg|png|webp|gif)$/i.test(String(message.media.mime || ""))) {
-      normalized.content += "\\n[В истории к этому сообщению было прикреплено изображение; файл не передаётся повторно в текстовый запрос.]";
+    if (message?.media && /^image\/(jpeg|png|webp|gif)$/i.test(String(message.media.mime || ""))) {
+      normalized.content += "\n[В истории к этому сообщению было прикреплено изображение; файл не передаётся повторно в текстовый запрос.]";
     }
     return normalized;
   });
