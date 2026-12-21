@@ -1922,10 +1922,10 @@ async function askAI(userId, question, searchMode = false, options = {}) {
   // Exact GitHub file excerpts are data retrieval, not a generative task.
   // Return the server-fetched lines directly so provider token limits/history
   // cannot corrupt or block a verbatim file-reading request.
-  if (options.githubContext && /(?:первые|first)\\s+\\d{1,3}\\s+(?:строк|lines?)/iu.test(String(question || ""))) {
+  if (options.githubContext && /(?:первые|first)\s+\d{1,3}\s+(?:строк|lines?)/iu.test(String(question || ""))) {
     try {
       const contextText = String(options.githubContext);
-      const jsonStart = contextText.indexOf("\\n");
+      const jsonStart = contextText.indexOf("\n");
       const githubData = JSON.parse(jsonStart >= 0 ? contextText.slice(jsonStart + 1) : contextText);
       let exactAnswer = "";
       if (typeof githubData.requestedFile?.content === "string") {
