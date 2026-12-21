@@ -29,6 +29,7 @@ const { prepareAutonomousSkill, installAutonomousSkillForge } = require("./modul
 const { preparePublicApiCapability, installCapabilityEngine } = require("./modules/autonomous-capability-engine");
 const { handleGameStudioRequest, handleProjectHostingApproval, handleProjectBotToken, handleProjectModification, handleProjectFollowup, getProjectReplyContext, beginCodeStudioPrompt, handlePendingCodePrompt } = require("./modules/game-studio");
 const { createIntegrationServer } = require("./modules/external-integrations");
+const { createRobloxStudioBridge } = require("./modules/roblox-studio-bridge");
 
 // ======================================================
 // CONFIG
@@ -7544,7 +7545,12 @@ async function start() {
   }
 
   const integrations = createIntegrationServer({ botToken: BOT_TOKEN, publicUrl: NEXUS_PUBLIC_URL, kvConfigured, readKvJson, writeKvJson });
+  const robloxStudioBridge = createRobloxStudioBridge({ readKvJson, writeKvJson, verifySession: verifyNexusWebToken });
   const server = http.createServer((req, res) => {
+    if (req.url.startsWith("/api/roblox/studio/")) {
+      robloxStudioBridge.handle(req, res).then(handled => { if (!handled && !res.headersSent) { res.writeHead(404); res.end(); } }).catch(error => { console.error("NEXUS ROBLOX STUDIO:", error.message); if (!res.headersSent) { res.writeHead(500, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }); res.end(JSON.stringify({ error: "Ошибка Roblox Studio bridge." })); } });
+      return;
+    }
     if (req.url.startsWith("/api/integrations/")) {
       integrations.handle(req, res).catch(error => { console.error("NEXUS INTEGRATIONS:", error.message); if (!res.headersSent) { res.writeHead(500, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }); res.end(JSON.stringify({ error: "Ошибка сервера подключений." })); } });
       return;
