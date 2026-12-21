@@ -180,7 +180,7 @@ function createIntegrationServer(options) {
       return {path:item.path,size:item.size,content:content.slice(0,24000),truncated:content.length>24000,url:item.html_url};
     };
     const output={repository:repoInfo.full_name,description:repoInfo.description||"",defaultBranch:repoInfo.default_branch,url:repoInfo.html_url,rootEntries:entries};
-    const pathMatch=prompt.match(/(?:файл|прочитай|открой|содержимое|read)\s+(?:файла\s+)?([A-Za-z0-9_.@/-]+\.[A-Za-z0-9_.-]{1,12})/i);
+    const pathMatch=prompt.match(/(?:файл|прочитай|открой|содержимое|read)\s+(?:(?:файл|файла)\s+)?([A-Za-z0-9_.@/-]+\.[A-Za-z0-9_.-]{1,12})/i);
     const requestedPath=pathMatch?pathMatch[1].replace(/^\/+/, "").replace(/\.\./g,""):"";
     if(requestedPath){try{output.requestedFile=await readFile(requestedPath)}catch(error){output.requestedFileError=error.status===404?"Файл не найден в репозитории.":error.message}}
     else {
