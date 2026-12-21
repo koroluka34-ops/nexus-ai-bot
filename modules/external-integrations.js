@@ -224,11 +224,11 @@ function createIntegrationServer(options) {
           // For "first N lines" requests, send only those exact lines, not the whole source file.
           const firstLinesMatch = prompt.match(/(?:первые|first)\s+(\d{1,3})\s+(?:строк|lines?)/i);
           if (firstLinesMatch) {
-            const lines = String(output.requestedFile.content || "").split(/\r?\n/);
-            output.requestedFile.content = lines.slice(0, count).join("\n");
-            output.requestedFile.content = lines.slice(0, count).join("\\n");
-            output.requestedFile.returnedLines = Math.min(count, lines.length);
-            output.requestedFile.totalLines = lines.length;
+            const count = Math.max(1, Math.min(300, Number(firstLinesMatch[1]) || 30));
+            const fileLines = String(output.requestedFile.content || "").split(/\r?\n/);
+            output.requestedFile.content = fileLines.slice(0, count).join("\n");
+            output.requestedFile.returnedLines = Math.min(count, fileLines.length);
+            output.requestedFile.totalLines = fileLines.length;
             output.requestedFile.truncated = false;
           }
           // A requested file is the useful payload; omit the potentially large root listing.
