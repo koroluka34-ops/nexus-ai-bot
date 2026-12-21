@@ -172,6 +172,7 @@ async function joinNaurokWithCloudBrowser(testUrl, fullName, gamecode) {
           style.visibility !== "hidden" && style.opacity !== "0" && !el.disabled);
         const labels = el.labels ? Array.from(el.labels).map(label => label.innerText).join(" ") : "";
         return {
+          index: Array.from(document.querySelectorAll("input, textarea")).indexOf(el),
           tag: el.tagName, type: el.type || "", placeholder: el.placeholder || "",
           name: el.name || "", id: el.id || "", aria: el.getAttribute("aria-label") || "",
           labels, visible
@@ -203,31 +204,14 @@ async function joinNaurokWithCloudBrowser(testUrl, fullName, gamecode) {
       };
     }
 
-    // Mark the semantically matched controls and address them directly.
-    // This avoids stale positional locators if Naurok inserts its search box dynamically.
-    await page.evaluate(() => {
-      const visible = el => {
-        const s = getComputedStyle(el);
-        return !!(el.getClientRects().length && s.display !== "none" &&
-          s.visibility !== "hidden" && s.opacity !== "0" && !el.disabled);
-      };
-      const inputs = Array.from(document.querySelectorAll("input, textarea")).filter(visible);
-      const describe = el => [
-        el.placeholder, el.name, el.id, el.getAttribute("aria-label") || "",
-        el.labels ? Array.from(el.labels).map(x => x.innerText).join(" ") : ""
-      ].join(" ");
-      const code = inputs.find(el => /код|code/i.test(describe(el)) &&
-        !/search|пошук|запит/i.test(describe(el)));
-      const name = inputs.find(el => /прізвищ|ім.?я|surname|наприклад|ваше прізвище/i.test(describe(el)) &&
-        !/код|code|search|пошук|запит/i.test(describe(el)));
-      if (code) code.setAttribute("data-nexus-naurok-field", "code");
-      if (name) name.setAttribute("data-nexus-naurok-field", "name");
-    });
-
-    const codeLocator = page.locator('[data-nexus-naurok-field="code"]');
-    const nameLocator = page.locator('[data-nexus-naurok-field="name"]');
-    await codeLocator.waitFor({ state: "visible", timeout: 5000 });
-    await nameLocator.waitFor({ state: "visible", timeout: 5000 });
+    // Use the original DOM indexes from the same snapshot used to identify fields.
+    // Do not stamp temporary data attributes: Naurok's React hydration can replace nodes
+    // between evaluate() calls and silently discard those attributes.
+    const allFields = page.locator("input, textarea");
+    const codeLocator = allFields.nth(codeField.index);
+    const nameLocator = allFields.nth(nameField.index);
+    await codeLocator.waitFor({ state: "visible", timeout: 10000 });
+    await nameLocator.waitFor({ state: "visible", timeout: 10000 });
     await codeLocator.fill(String(gamecode || ""), { timeout: 10000 });
     await nameLocator.fill(fullName, { timeout: 10000 });
     await page.waitForTimeout(500);
