@@ -1916,9 +1916,35 @@ async function askAI(userId, question, searchMode = false, options = {}) {
     /(?:minecraft|майнкрафт|roblox|роблокс|android|андроид|windows|виндовс|unity)/iu.test(String(question || "")) &&
     (/(?:\b\d+\.\d+(?:\.\d+){0,2}\b|последн|актуальн|вышел|релиз|обновлен|совместим|верси)/iu.test(String(question || "")))
   );
-  const memory = await loadMemory(userId);
   const historyKey = options.historyKey || userId;
   await loadHistory(historyKey);
+
+  // Exact GitHub file excerpts are data retrieval, not a generative task.
+  // Return the server-fetched lines directly so provider token limits/history
+  // cannot corrupt or block a verbatim file-reading request.
+  if (options.githubContext && /(?:первые|first)\\s+\\d{1,3}\\s+(?:строк|lines?)/iu.test(String(question || ""))) {
+    try {
+      const contextText = String(options.githubContext);
+      const jsonStart = contextText.indexOf("\\n");
+      const githubData = JSON.parse(jsonStart >= 0 ? contextText.slice(jsonStart + 1) : contextText);
+      let exactAnswer = "";
+      if (typeof githubData.requestedFile?.content === "string") {
+        exactAnswer = githubData.requestedFile.content;
+      } else if (githubData.requestedFileError) {
+        exactAnswer = "⚠️ Не удалось прочитать файл через GitHub: " + String(githubData.requestedFileError);
+      } else {
+        exactAnswer = "⚠️ GitHub не вернул содержимое запрошенного файла.";
+      }
+      addHistory(historyKey, "user", String(question || ""));
+      addHistory(historyKey, "assistant", exactAnswer);
+      await saveHistory(historyKey);
+      return { answer: exactAnswer, annotations: [], provider: "GitHub" };
+    } catch (error) {
+      console.error("NEXUS GITHUB EXACT READ:", String(error?.message || error).slice(0, 240));
+    }
+  }
+
+  const memory = await loadMemory(userId);
   const includePersonalMemory = options.includePersonalMemory !== false;
   const learningText = await getLearningContext(userId, question).catch(() => "");
 
