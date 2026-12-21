@@ -208,6 +208,8 @@ function createIntegrationServer(options) {
     if(requestedPath.toLowerCase().startsWith(repositoryPathPrefix.toLowerCase())) {
       requestedPath=requestedPath.slice(repositoryPathPrefix.length);
     }
+    // Strip sentence punctuation captured after the filename (for example "index.js.").
+    requestedPath=requestedPath.replace(/[.,!?;:]+$/g, "");
     if(requestedPath){
       try {
         output.requestedFile = await readFile(requestedPath);
