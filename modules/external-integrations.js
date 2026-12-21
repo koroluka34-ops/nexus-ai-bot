@@ -219,6 +219,21 @@ function createIntegrationServer(options) {
       try {
         output.requestedFile = await readFile(requestedPath);
         if (!output.requestedFile) output.requestedFileError = "GitHub не вернул содержимое файла; проверь тип объекта и SHA в списке корня.";
+        else {
+          // Keep file-reading requests small enough for the AI provider's context limits.
+          // For "first N lines" requests, send only those exact lines, not the whole source file.
+          const firstLinesMatch = prompt.match(/(?:первые|first)\\s+(\\d{1,3})\\s+(?:строк|lines?)/i);
+          if (firstLinesMatch) {
+            const count = Math.max(1, Math.min(300, Number(firstLinesMatch[1]) || 30));
+            const lines = String(output.requestedFile.content || "").split(/\\r?\\n/);
+            output.requestedFile.content = lines.slice(0, count).join("\\n");
+            output.requestedFile.returnedLines = Math.min(count, lines.length);
+            output.requestedFile.totalLines = lines.length;
+            output.requestedFile.truncated = false;
+          }
+          // A requested file is the useful payload; omit the potentially large root listing.
+          delete output.rootEntries;
+        }
       } catch(error) {
         output.requestedFileError = "Ошибка чтения GitHub API (HTTP " + (error.status || "unknown") + "): " + String(error.message || error).slice(0,300);
         console.warn("NEXUS GITHUB FILE READ:", JSON.stringify({repository:repoInfo.full_name,path:requestedPath,status:error.status||null,message:String(error.message||error).slice(0,180)}));
