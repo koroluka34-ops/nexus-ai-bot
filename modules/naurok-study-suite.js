@@ -3,6 +3,8 @@
 const MAX_HTML_BYTES = 900_000;
 const MAX_TEXT_CHARS = 18_000;
 const ALLOWED_HOST = /(^|\.)naurok\.com\.ua$/i;
+const pendingNaurokNames = new Map();
+const NAME_TTL_MS = 10 * 60 * 1000;
 
 function decodeEntities(value) {
   return String(value || "")
