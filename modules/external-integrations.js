@@ -19,6 +19,14 @@ const PROVIDERS = {
     token: "https://oauth2.googleapis.com/token",
     scope: "https://www.googleapis.com/auth/drive.readonly"
   },
+  google_calendar: {
+    label: "Google Calendar",
+    clientId: "GOOGLE_OAUTH_CLIENT_ID",
+    clientSecret: "GOOGLE_OAUTH_CLIENT_SECRET",
+    authorize: "https://accounts.google.com/o/oauth2/v2/auth",
+    token: "https://oauth2.googleapis.com/token",
+    scope: "https://www.googleapis.com/auth/calendar.readonly"
+  },
   notion: {
     label: "Notion",
     clientId: "NOTION_OAUTH_CLIENT_ID",
@@ -129,6 +137,11 @@ function createIntegrationServer(options) {
       else params.set("q", "trashed = false");
       url = "https://www.googleapis.com/drive/v3/files?" + params.toString();
       init = { headers: { Authorization: "Bearer " + accessToken } };
+    } else if (provider === "google_calendar") {
+      const params = new URLSearchParams({ timeMin: new Date().toISOString(), maxResults: "25", orderBy: "startTime", singleEvents: "true" });
+      if (q) params.set("q", q);
+      url = "https://www.googleapis.com/calendar/v3/calendars/primary/events?" + params.toString();
+      init = { headers: { Authorization: "Bearer " + accessToken } };
     } else if (provider === "notion") {
       url = "https://api.notion.com/v1/search";
       init = { method: "POST", headers: { Authorization: "Bearer " + accessToken, "Content-Type": "application/json", "Notion-Version": "2022-06-28" }, body: JSON.stringify({ page_size: 25, ...(q ? { query: q } : {}) }) };
@@ -143,6 +156,7 @@ function createIntegrationServer(options) {
       return rows.map(x => ({ id: x.full_name, name: x.full_name, description: x.description || "", url: x.html_url, updatedAt: x.updated_at }));
     }
     if (provider === "google") return (data.files || []).map(x => ({ id: x.id, name: x.name, type: x.mimeType, url: x.webViewLink || "", updatedAt: x.modifiedTime }));
+    if (provider === "google_calendar") return (data.items || []).map(x => ({ id: x.id, name: x.summary || "Событие без названия", description: [x.start?.dateTime || x.start?.date, x.location].filter(Boolean).join(" · "), url: x.htmlLink || "", updatedAt: x.updated || "" }));
     return (data.results || []).map(x => {
       const title = (x.title ? [{ plain_text: x.title }] : (x.properties ? Object.values(x.properties).flatMap(v => v.title || v.rich_text || []) : [])).map(v => v.plain_text || "").join("");
       return { id: x.id, name: title || "Страница Notion", type: x.object, url: x.url || "", updatedAt: x.last_edited_time || "" };
@@ -249,7 +263,7 @@ function createIntegrationServer(options) {
 
   async function handle(req, res) {
     const url = new URL(req.url, publicUrl);
-    const match = url.pathname.match(/^\/api\/integrations\/(github|google|notion)\/(callback)$/);
+    const match = url.pathname.match(/^\/api\/integrations\/(github|google|google_calendar|notion)\/(callback)$/);
     if (req.method === "GET" && match) {
       const provider = match[1], code = url.searchParams.get("code"), state = url.searchParams.get("state");
       if (url.searchParams.has("error")) return redirect(res, "/app?integration_error=" + encodeURIComponent(url.searchParams.get("error_description") || url.searchParams.get("error")));
