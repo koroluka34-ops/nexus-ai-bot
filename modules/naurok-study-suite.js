@@ -129,7 +129,7 @@ async function handleNaurokLink(ctx, raw, askAI, storage = {}) {
   }
 }
 
-async function joinNaurokWithCloudBrowser(testUrl, fullName) {
+async function joinNaurokWithCloudBrowser(testUrl, fullName, gamecode) {
   let browser;
   try {
     const chromium = require("@sparticuz/chromium");
@@ -141,58 +141,99 @@ async function joinNaurokWithCloudBrowser(testUrl, fullName) {
     });
     const context = await browser.newContext({ locale: "uk-UA" });
     const page = await context.newPage();
-    await page.goto(testUrl, { waitUntil: "domcontentloaded", timeout: 25000 });
-    await page.waitForLoadState("networkidle", { timeout: 4000 }).catch(() => {});
+    await page.goto(testUrl, { waitUntil: "domcontentloaded", timeout: 30000 });
+    await page.waitForLoadState("networkidle", { timeout: 5000 }).catch(() => {});
+    await page.waitForTimeout(1200);
 
-    // Find and fill in one browser-side operation. A separate locator.nth()
-    // can become stale when Naurok replaces its inputs during hydration.
-    const result = await page.evaluate((value) => {
+    const form = await page.evaluate(({ name, code }) => {
       const visible = el => {
         const style = getComputedStyle(el);
         return !!(el.getClientRects().length && style.display !== "none" &&
-          style.visibility !== "hidden" && style.opacity !== "0");
+          style.visibility !== "hidden" && style.opacity !== "0" &&
+          !el.disabled);
       };
-      const frames = [document];
-      for (const frame of Array.from(document.querySelectorAll("iframe"))) {
-        try { if (frame.contentDocument) frames.push(frame.contentDocument); } catch {}
-      }
-      for (const doc of frames) {
-        const inputs = Array.from(doc.querySelectorAll("input")).filter(visible);
-        const field = inputs.find(el => {
-          const meta = [
-            el.placeholder, el.name, el.getAttribute("aria-label"), el.id,
-            el.type, el.labels ? Array.from(el.labels).map(x => x.innerText).join(" ") : ""
-          ].join(" ");
-          return /прізвищ|прізвище|ім.?я|name|surname|фамил/i.test(meta) &&
-            !/password|email|search/i.test(meta);
-        }) || inputs.find(el => !/password|email|search|hidden/i.test(el.type || ""));
-        if (!field) continue;
-        const setter = Object.getOwnPropertyDescriptor(
-          Object.getPrototypeOf(field), "value"
-        )?.set;
+      const inputs = Array.from(document.querySelectorAll("input, textarea")).filter(visible);
+      const codeField = inputs.find(el => /код|code/i.test([
+        el.placeholder, el.name, el.id, el.getAttribute("aria-label") || ""
+      ].join(" ")));
+      const nameField = inputs.find(el => /прізвищ|ім.?я|surname|name/i.test([
+        el.placeholder, el.name, el.id, el.getAttribute("aria-label") || "",
+        el.labels ? Array.from(el.labels).map(label => label.innerText).join(" ") : ""
+      ].join(" "))) || inputs.find(el => el.tagName === "INPUT" &&
+        !/password|email|search|hidden|number/i.test(el.type || ""));
+      if (!nameField) return { ok: false, reason: "Поле «Прізвище та ім’я» не знайдено." };
+      const setValue = (field, value) => {
+        if (!field) return;
+        const proto = field.tagName === "TEXTAREA" ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+        const setter = Object.getOwnPropertyDescriptor(proto, "value")?.set;
         if (setter) setter.call(field, value);
         else field.value = value;
         field.dispatchEvent(new Event("input", { bubbles: true }));
         field.dispatchEvent(new Event("change", { bubbles: true }));
-        return { filled: true, fieldType: field.type || "text" };
-      }
-      return { filled: false };
-    }, fullName);
-
-    if (!result.filled) {
+      };
+      if (codeField && code) setValue(codeField, code);
+      setValue(nameField, name);
       return {
-        ok: false,
-        reason: "Страница открылась, но доступное поле имени не найдено. Возможно, форма Naurok загружается внутри защищённого виджета или изменилась. Открой ссылку и введи имя вручную.",
+        ok: true,
+        nameValue: nameField.value,
+        codeFilled: !!(codeField && codeField.value === code)
+      };
+    }, { name: fullName, code: String(gamecode || "") });
+
+    if (!form.ok) {
+      return { ok: false, reason: form.reason, title: await page.title(), url: page.url() };
+    }
+    if (form.nameValue !== fullName) {
+      return { ok: false, reason: "Сайт не подтвердил ввод имени в поле.", title: await page.title(), url: page.url() };
+    }
+
+    const joinButton = page.getByRole("button", { name: /приєднатись|приєднатися|присоединиться/i }).first();
+    if (!(await joinButton.count())) {
+      return { ok: false, reason: "Имя введено, но кнопка «Приєднатись» не найдена. NEXUS не отправлял форму.", title: await page.title(), url: page.url() };
+    }
+    if (!(await joinButton.isVisible()) || !(await joinButton.isEnabled())) {
+      return { ok: false, reason: "Кнопка подключения пока недоступна. Возможно, сайт требует дополнительную проверку.", title: await page.title(), url: page.url() };
+    }
+
+    const beforeUrl = page.url();
+    await joinButton.click({ timeout: 10000 });
+    await page.waitForTimeout(1800);
+    await page.waitForLoadState("domcontentloaded", { timeout: 5000 }).catch(() => {});
+    await page.waitForTimeout(1800);
+
+    const state = await page.evaluate(() => {
+      const text = (document.body?.innerText || "").replace(/\s+/g, " ").trim().slice(0, 12000);
+      const lower = text.toLowerCase();
+      const captcha = /captcha|капч|підтверд(іть|ити), що ви не робот|я не робот/.test(lower);
+      const error = /невірн(ий|а|е) код|неправильн(ый|ая) код|код не знайдено|тест не знайдено|спробуйте ще раз|помилка приєднання/.test(lower);
+      const success = /ви приєдналися|ви приєдналися до тесту|очікуйте початку|очікування початку|тест розпочнеться|очікуйте старту|чекайте початку|учасник тесту|розпочати виконання|почати тест/.test(lower);
+      return { captcha, error, success, text: text.slice(0, 1800) };
+    });
+
+    if (state.captcha) {
+      return { ok: false, reason: "Naurok запросил CAPTCHA или проверку человека. NEXUS не обходит защиту сайта; подключение не подтверждено.", title: await page.title(), url: page.url() };
+    }
+    if (state.error) {
+      return { ok: false, reason: "Naurok отклонил подключение или показал ошибку. " + state.text.slice(0, 500), title: await page.title(), url: page.url() };
+    }
+    if (state.success) {
+      return {
+        ok: true,
+        joined: true,
         title: await page.title(),
-        url: page.url()
+        url: page.url(),
+        confirmation: state.text.slice(0, 700),
+        note: "Naurok показал экран ожидания или подтверждение участника. Облачная сессия будет закрыта после проверки; она не переносится на телефон."
       };
     }
     return {
       ok: false,
-      filledInCloudSession: true,
-      reason: "Поле имени найдено и заполнено в облачной проверочной сессии. Сессия не передаётся на телефон, поэтому открой ссылку ниже, введи имя на своей странице и сам нажми «Приєднатися».",
+      reason: page.url() !== beforeUrl
+        ? "Форма отправлена, но NEXUS не распознал однозначное подтверждение участия. Автоматически засчитывать подключение нельзя."
+        : "Кнопка нажата, но Naurok не показал распознаваемое подтверждение участия. Подключение не подтверждено.",
       title: await page.title(),
-      url: page.url()
+      url: page.url(),
+      pageText: state.text.slice(0, 700)
     };
   } finally {
     if (browser) await browser.close().catch(() => {});
@@ -230,13 +271,13 @@ function installNaurokStudySuite(bot, askAI, storage = {}) {
     if (storage.writeKvJson) await storage.writeKvJson("nexus:naurok:pending:" + String(ctx.from.id), null);
     await ctx.reply("☁️ NEXUS проверяет форму Naurok в облачном браузере...");
     try {
-      const joined = await joinNaurokWithCloudBrowser(pending.url, fullName);
+      const joined = await joinNaurokWithCloudBrowser(pending.url, fullName, pending.gamecode);
       if (joined.ok) {
         await ctx.reply(
           "✅ Имя заполнено, NEXUS нажал «Приєднатися».\n" +
           "🎮 Код игры: " + pending.gamecode + "\n" +
           "📄 Страница: " + (joined.title || "Naurok") + "\n\n" +
-          "Браузер отправил форму подключения. Дождись подтверждения Naurok; если сайт показывает ошибку, войди или продолжи вручную. NEXUS не будет выбирать или отправлять ответы теста."
+          "Naurok подтвердил подключение. Важно: это подтверждение получено в облачной сессии, которая не переносится на телефон. NEXUS не будет выбирать или отправлять ответы теста."
         );
       } else {
         await ctx.reply(
