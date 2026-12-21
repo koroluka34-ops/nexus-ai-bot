@@ -245,15 +245,15 @@ async function api(path,data={}){const r=await fetch(path,{method:"POST",headers
 function toast(text){let t=$("nexusToast");if(!t){t=document.createElement("div");t.id="nexusToast";t.className="nexus-toast";document.body.append(t)}t.textContent=text;t.classList.add("show");clearTimeout(t._timer);t._timer=setTimeout(()=>t.classList.remove("show"),1800)}
 async function copyText(text){try{if(navigator.clipboard&&window.isSecureContext){await navigator.clipboard.writeText(text)}else{const el=document.createElement("textarea");el.value=text;el.style.position="fixed";el.style.opacity="0";document.body.append(el);el.focus();el.select();if(!document.execCommand("copy"))throw Error("copy failed");el.remove()}toast("Скопировано")}catch(e){toast("Не удалось скопировать: разреши доступ к буферу обмена")}}
 function cleanAssistantDisplay(value){
- let text=String(value??"").replace(/\\r\\n?/g,"\\n");
- text=text.replace(/^(?:[ \\t]*(?:svg){1,}[ \\t]*(?:\\n|$))+/i,"");
- text=text.replace(/^\\s*(?:svg\\s*){2,}/i,"");
- text=text.replace(/^\\s*[.*_~\\-]{1,3}\\s*$/gm,"");
+ let text=String(value??"").replace(/\r\n?/g,"\n");
+ text=text.replace(/^(?:[ \t]*(?:svg){1,}[ \t]*(?:\n|$))+/i,"");
+ text=text.replace(/^\s*(?:svg\s*){2,}/i,"");
+ text=text.replace(/^\s*[.*_~-]{1,3}\s*$/gm,"");
  return text.trim();
 }
 function renderAssistantText(target,value){
  const text=cleanAssistantDisplay(value);
- const lines=text.split("\\n");
+ const lines=text.split("\n");
  let paragraph=[];
  let list=null;
  const flushParagraph=()=>{
@@ -266,10 +266,10 @@ function renderAssistantText(target,value){
  for(const raw of lines){
   const line=raw.trim();
   if(!line){flushParagraph();flushList();continue}
-  const heading=line.match(/^#{1,3}\\s+(.+)$/);
+  const heading=line.match(/^#{1,3}\s+(.+)$/);
   if(heading){flushParagraph();flushList();const h=document.createElement("h3");appendInlineMarkdown(h,heading[1]);target.append(h);continue}
-  const bullet=line.match(/^(?:[-•]\\s+|\\*\\s+)(.+)$/);
-  const numbered=line.match(/^\\d+[.)]\\s+(.+)$/);
+  const bullet=line.match(/^(?:[-•]\s+|\*\s+)(.+)$/);
+  const numbered=line.match(/^\d+[.)]\s+(.+)$/);
   if(bullet||numbered){
    flushParagraph();
    if(!list){list=document.createElement(numbered?"ol":"ul")}
@@ -282,7 +282,7 @@ function renderAssistantText(target,value){
 }
 function appendInlineMarkdown(parent,value){
  const source=String(value??"");
- const pattern=/\\*\\*(.+?)\\*\\*|\\*(.+?)\\*|\x60([^\x60]+)\x60|\\[([^\\]]+)\\]\\((https?:\\/\\/[^\\s)]+)\\)/g;
+ const pattern=/\*\*(.+?)\*\*|\*(.+?)\*|\x60([^\x60]+)\x60|\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g;
  let last=0,match;
  while((match=pattern.exec(source))){
   if(match.index>last)parent.append(document.createTextNode(source.slice(last,match.index)));
