@@ -85,38 +85,95 @@ async function getQueue() {
   }
 }
 
-const onlineWatchers = new Map();
+const statusMonitors = new Map();
 
-function watchForOnline(bot, chatId) {
-  if (!SERVER_ID || !chatId) return;
-  let watcher = onlineWatchers.get(SERVER_ID);
-  if (watcher) { watcher.chatIds.add(chatId); return; }
-  watcher = { chatIds: new Set([chatId]), startedAt: Date.now(), timer: null, running: false };
-  onlineWatchers.set(SERVER_ID, watcher);
-  const poll = async () => {
-    if (watcher.running) return;
-    watcher.running = true;
+function formatDuration(ms) {
+  const seconds = Math.max(0, Math.floor(ms / 1000));
+  const h = Math.floor(seconds / 3600);
+  const m = Math.floor((seconds % 3600) / 60);
+  const sec = seconds % 60;
+  return [h, m, sec].map(value => String(value).padStart(2, "0")).join(":");
+}
+
+function isOnline(status) {
+  return /running|online|started/i.test(String(status));
+}
+
+function isOffline(status) {
+  return /offline|stopped|suspended|sleeping/i.test(String(status));
+}
+
+function monitorKeyboard(status) {
+  return isOffline(status)
+    ? { inline_keyboard: [[{ text: "▶️ Запустить сервер", callback_data: "skyforge:start" }]] }
+    : undefined;
+}
+
+function monitorText(result, monitor) {
+  const lines = [
+    "⛏️ <b>SKYFORGE · FalixNodes</b>",
+    "",
+    "Сервер: " + statusLabel(result.status),
+    "Адрес: <code>skyyforge.falix.pro</code>"
+  ];
+  if (isOffline(result.status)) {
+    if (!monitor.offlineSince) monitor.offlineSince = Date.now();
+    lines.push("Оффлайн: <code>" + formatDuration(Date.now() - monitor.offlineSince) + "</code>");
+    lines.push("", "Нажми кнопку ниже, чтобы запустить сервер.");
+  } else {
+    monitor.offlineSince = null;
+    if (/starting|booting|queued|pending/i.test(String(result.status))) {
+      lines.push("", "⏳ NEXUS проверяет запуск каждую секунду…");
+    }
+  }
+  const p = result.data || {};
+  const cpu = p.cpu_usage ?? p.cpu ?? p.resources?.cpu;
+  const memory = p.memory_usage ?? p.memory ?? p.resources?.memory;
+  if (cpu != null) lines.push("CPU: " + esc(cpu) + (typeof cpu === "number" ? "%" : ""));
+  if (memory != null) lines.push("RAM: " + esc(memory));
+  return lines.join("\n");
+}
+
+async function startStatusMonitor(bot, chatId, messageId) {
+  const key = String(chatId);
+  const previous = statusMonitors.get(key);
+  if (previous) clearTimeout(previous.timer);
+  const monitor = { chatId, messageId, timer: null, running: false, offlineSince: null, lastText: "", lastMarkup: "" };
+  statusMonitors.set(key, monitor);
+
+  const tick = async () => {
+    if (statusMonitors.get(key) !== monitor || monitor.running) return;
+    monitor.running = true;
+    let delay = 1000;
     try {
-      if (Date.now() - watcher.startedAt > 30 * 60 * 1000) {
-        onlineWatchers.delete(SERVER_ID); clearTimeout(watcher.timer);
-        console.warn("FALIX: stopped watching SkyForge after 30 minutes without online status");
-        return;
+      const result = await getStatus();
+      const text = monitorText(result, monitor);
+      const keyboard = monitorKeyboard(result.status);
+      const markupKey = keyboard ? "start" : "none";
+      if (text !== monitor.lastText || markupKey !== monitor.lastMarkup) {
+        await bot.api.editMessageText(chatId, messageId, text, {
+          parse_mode: "HTML",
+          link_preview_options: { is_disabled: true },
+          ...(keyboard ? { reply_markup: keyboard } : {})
+        });
+        monitor.lastText = text;
+        monitor.lastMarkup = markupKey;
       }
-      const current = await getStatus();
-      if (/running|online|started/i.test(String(current.status))) {
-        onlineWatchers.delete(SERVER_ID); clearTimeout(watcher.timer);
-        const message = "🟢 <b>SkyForge успешно запущен и уже онлайн!</b>\\nАдрес: <code>skyyforge.falix.pro</code>";
-        for (const targetChatId of watcher.chatIds) {
-          await bot.api.sendMessage(targetChatId, message, { parse_mode: "HTML", link_preview_options: { is_disabled: true } }).catch(error => console.warn("FALIX: could not send online notification:", error.message));
-        }
-        console.log("FALIX: SkyForge online notification sent");
-        return;
+    } catch (error) {
+      console.warn("FALIX status monitor:", error.message);
+      delay = 5000;
+      const text = "⛏️ <b>SKYFORGE · FalixNodes</b>\n\n⚠️ Не удалось обновить статус: " + esc(error.message).slice(0, 300) + "\nNEXUS повторит проверку.";
+      if (text !== monitor.lastText) {
+        await bot.api.editMessageText(chatId, messageId, text, { parse_mode: "HTML" }).catch(() => {});
+        monitor.lastText = text;
+        monitor.lastMarkup = "none";
       }
-    } catch (error) { console.warn("FALIX online watcher:", error.message); }
-    finally { watcher.running = false; }
-    if (onlineWatchers.get(SERVER_ID) === watcher) watcher.timer = setTimeout(poll, 10000);
+    } finally {
+      monitor.running = false;
+    }
+    if (statusMonitors.get(key) === monitor) monitor.timer = setTimeout(tick, delay);
   };
-  watcher.timer = setTimeout(poll, 5000);
+  await tick();
 }
 
 async function statusText() {
@@ -172,8 +229,12 @@ async function startServer() {
 
 function installFalixSuite(bot) {
   async function replyStatus(ctx) {
-    try { await ctx.reply(await statusText(), { parse_mode: "HTML", link_preview_options: { is_disabled: true } }); }
-    catch (error) { await ctx.reply("❌ Не удалось получить статус FalixNodes: " + esc(error.message).slice(0, 700), { parse_mode: "HTML" }); }
+    try {
+      const message = await ctx.reply("⛏️ Подключаю живой монитор SkyForge…");
+      await startStatusMonitor(bot, ctx.chat.id, message.message_id);
+    } catch (error) {
+      await ctx.reply("❌ Не удалось получить статус FalixNodes: " + esc(error.message).slice(0, 700), { parse_mode: "HTML" });
+    }
   }
 
   async function replyStart(ctx) {
@@ -184,7 +245,7 @@ function installFalixSuite(bot) {
       if (result.alreadyOnline) {
         await ctx.api.editMessageText(ctx.chat.id, message.message_id, "🟢 <b>SkyForge уже онлайн!</b>\n<code>skyyforge.falix.pro</code>", { parse_mode: "HTML" });
       } else if (result.alreadyStarting) {
-        watchForOnline(bot, ctx.chat.id);
+        
         const q = result.queue && queueDescription(result.queue);
         await ctx.api.editMessageText(ctx.chat.id, message.message_id, "🟡 <b>SkyForge уже запускается.</b>" + (q ? "\n" + esc(q) : "") + "\nNEXUS сообщит, когда сервер станет онлайн.", { parse_mode: "HTML" });
       } else if (result.cooldown) {
@@ -192,10 +253,10 @@ function installFalixSuite(bot) {
       } else if (result.busy) {
         await ctx.api.editMessageText(ctx.chat.id, message.message_id, "⏳ NEXUS уже обрабатывает запрос запуска SkyForge.", { parse_mode: "HTML" });
       } else if (result.verificationRequired) {
-        watchForOnline(bot, ctx.chat.id);
+        
         await ctx.api.editMessageText(ctx.chat.id, message.message_id, "🔐 Falix требует ручное подтверждение запуска. Открой ссылку и пройди проверку:\n" + esc(result.actionUrl) + "\n\nПосле подтверждения NEXUS автоматически дождётся запуска и напишет, когда сервер станет онлайн.", { parse_mode: "HTML", link_preview_options: { is_disabled: true } });
       } else {
-        watchForOnline(bot, ctx.chat.id);
+        
         const q = result.queue && queueDescription(result.queue);
         await ctx.api.editMessageText(ctx.chat.id, message.message_id, "✅ <b>Falix принял запрос запуска SkyForge.</b>\nNEXUS автоматически сообщит, когда сервер станет онлайн." + (q ? "\n" + esc(q) : ""), { parse_mode: "HTML" });
       }
@@ -209,6 +270,43 @@ function installFalixSuite(bot) {
       else await ctx.reply(msg, { parse_mode: "HTML" });
     }
   }
+
+  bot.callbackQuery("skyforge:start", async ctx => {
+    await ctx.answerCallbackQuery({ text: "Проверяю запуск SkyForge…" }).catch(() => {});
+    const chatId = ctx.chat?.id;
+    const messageId = ctx.callbackQuery?.message?.message_id;
+    if (!chatId || !messageId) return;
+    try {
+      const result = await startServer();
+      let text;
+      if (result.alreadyOnline) {
+        text = "🟢 <b>SkyForge уже онлайн!</b>\\n<code>skyyforge.falix.pro</code>";
+      } else if (result.alreadyStarting) {
+        text = "🟡 <b>SkyForge уже запускается.</b>\\nNEXUS проверяет статус каждую секунду.";
+      } else if (result.cooldown) {
+        text = "⏳ Повторный запуск пока недоступен. Подожди " + result.cooldown + " сек.";
+      } else if (result.busy) {
+        text = "⏳ NEXUS уже отправляет запрос запуска.";
+      } else if (result.verificationRequired) {
+        text = "🔐 <b>Falix требует подтверждение.</b>\\nОткрой ссылку и пройди проверку:\\n" + esc(result.actionUrl) + "\\n\\nNEXUS продолжит проверять сервер автоматически.";
+      } else {
+        text = "✅ <b>Запрос запуска принят FalixNodes.</b>\\nNEXUS проверяет статус каждую секунду.";
+      }
+      await bot.api.editMessageText(chatId, messageId, text, {
+        parse_mode: "HTML",
+        link_preview_options: { is_disabled: true }
+      });
+      const monitor = statusMonitors.get(String(chatId));
+      if (monitor && monitor.messageId === messageId) {
+        monitor.lastText = "";
+        monitor.lastMarkup = "";
+      } else {
+        await startStatusMonitor(bot, chatId, messageId);
+      }
+    } catch (error) {
+      await bot.api.sendMessage(chatId, "❌ Ошибка запуска FalixNodes: " + esc(error.message).slice(0, 500), { parse_mode: "HTML" }).catch(() => {});
+    }
+  });
 
   bot.command("skyforge", async ctx => {
     const action = String(ctx.match || "").trim().toLowerCase();
