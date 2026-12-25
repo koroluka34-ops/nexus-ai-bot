@@ -1129,7 +1129,7 @@ const rouletteSuite = installRoulette(bot, {
 });
 
 const { installFalixSuite } = require("./modules/falix-suite");
-installFalixSuite(bot);
+installFalixSuite(bot, { isAdmin: isNexusAdmin });
 
 // Shared generation queue: Premium jobs are picked before Free jobs.
 const generationQueue = [];
@@ -7695,6 +7695,9 @@ async function start() {
     { command: "minecraft", description: "Анализ Minecraft-логов и конфигов" },
     { command: "skyforge", description: "Статус и запуск сервера SkyForge на FalixNodes" },
     { command: "falix", description: "Проверить статус сервера FalixNodes" },
+    { command: "skyforge_info", description: "Информация и ресурсы SkyForge" },
+    { command: "skyforge_online", description: "Проверить онлайн/оффлайн SkyForge" },
+    { command: "skyforge_status", description: "Текущий статус SkyForge" },
     { command: "music", description: "Распознать или создать музыку" },
     { command: "editphoto", description: "Изменить фото с помощью ИИ" },
     { command: "website", description: "Создать HTML-сайт" },
@@ -7812,7 +7815,24 @@ async function start() {
       await bot.api.setMyCommands(menuCommands, { scope });
       await bot.api.setMyCommands(menuCommands, { scope, language_code: "ru" });
     }
-    console.log(`Telegram command menus registered (default + RU): ${Math.min(fullCommands.length, 100)} commands.`)
+    // Power controls are visible only in private chats belonging to NEXUS admins.
+    const skyforgeAdminCommands = [
+      { command: "skyforge_start", description: "Запустить SkyForge (админ)" },
+      { command: "skyforge_stop", description: "Остановить SkyForge (админ)" },
+      { command: "skyforge_restart", description: "Перезапустить SkyForge (админ)" }
+    ];
+    const adminIds = await getNexusAdmins();
+    for (const adminId of adminIds) {
+      const chatId = Number(adminId);
+      if (!Number.isSafeInteger(chatId)) continue;
+      const adminScope = { type: "chat", chat_id: chatId };
+      const adminPrivateCommands = [...fullCommands, ...skyforgeAdminCommands]
+        .filter((item, index, all) => all.findIndex(other => other.command === item.command) === index)
+        .slice(0, 100);
+      await bot.api.setMyCommands(adminPrivateCommands, { scope: adminScope });
+      await bot.api.setMyCommands(adminPrivateCommands, { scope: adminScope, language_code: "ru" });
+    }
+    console.log(`Telegram command menus registered (default + RU): ${Math.min(fullCommands.length, 100)} commands; SkyForge admin controls: ${adminIds.length} admins.`)
   } catch (error) {
     console.error("Command menu registration:", error.message);
   }
