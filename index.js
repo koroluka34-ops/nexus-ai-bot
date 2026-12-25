@@ -3758,16 +3758,29 @@ bot.command("create", async ctx => {
 // ======================================================
 // STICKERS — FREE IMAGE GENERATION + WEBP CONVERSION
 
-async function runFfmpeg(args) {
+async function runFfmpeg(args, timeoutMs = 30000) {
   if (!ffmpegPath) throw new Error("FFmpeg не найден.");
   await new Promise((resolve, reject) => {
-    const proc = spawn(ffmpegPath, args);
+    const proc = spawn(ffmpegPath, args, { stdio: ["ignore", "ignore", "pipe"] });
     let err = "";
-    proc.stderr.on("data", chunk => { err += chunk.toString(); });
-    proc.on("error", reject);
+    let settled = false;
+    let timer;
+    const finish = error => {
+      if (settled) return;
+      settled = true;
+      if (timer) clearTimeout(timer);
+      if (error) reject(error); else resolve();
+    };
+    timer = setTimeout(() => {
+      proc.kill("SIGKILL");
+      finish(new Error("Обработка изображения превысила 30 секунд. Попробуй другое фото."));
+    }, timeoutMs);
+    timer.unref?.();
+    proc.stderr.on("data", chunk => { err = (err + chunk.toString()).slice(-1200); });
+    proc.on("error", error => finish(error));
     proc.on("close", code => code === 0
-      ? resolve()
-      : reject(new Error(err.slice(-1200) || "FFmpeg завершился с ошибкой.")));
+      ? finish()
+      : finish(new Error(err.slice(-1200) || "FFmpeg завершился с ошибкой.")));
   });
 }
 
@@ -3813,36 +3826,54 @@ bot.command("sticker", async ctx => {
     await ctx.reply(
       "🎨 Создание стикера\n\n" +
       "Из текста: /sticker милый космический кот, мультяшный стиль\n" +
-      "Из фото: ответь командой /sticker на фотографию."    );
+      "Из фото: ответь командой /sticker на фотографию."
+    );
     return;
   }
 
   const quota = prompt ? await consumeQuota(userId, "image") : { ok: true };
   if (!quota.ok) return ctx.reply(quota.storageError ? "❌ Не удалось сохранить лимит в Cloudflare KV." : "⛔ Лимит ИИ-фото исчерпан. Проверь /premium");
+
   busyUsers.add(userId);
-  const status = await ctx.reply("🎨 Готовлю стикер...");
+  let status = null;
+  let timeout = null;
   try {
-    const image = repliedPhoto
-      ? await downloadTelegramFile(ctx, repliedPhoto.file_id, MAX_IMAGE_BYTES)
-      : await generateImage(prompt);
-    const webp = await makeStickerWebp(image);
-    await ctx.api.deleteMessage(ctx.chat.id, status.message_id).catch(() => {});
+    status = await ctx.reply("🎨 Готовлю стикер...");
+    const work = (async () => {
+      const image = repliedPhoto
+        ? await downloadTelegramFile(ctx, repliedPhoto.file_id, MAX_IMAGE_BYTES)
+        : await generateImage(prompt);
+      return makeStickerWebp(image);
+    })();
+    const webp = await Promise.race([
+      work,
+      new Promise((_, reject) => {
+        timeout = setTimeout(() => reject(new Error("Создание стикера заняло слишком много времени (90 секунд). Попробуй ещё раз или отправь фото меньшего размера.")), 90000);
+        timeout.unref?.();
+      })
+    ]);
+    if (timeout) clearTimeout(timeout);
     await ctx.api.sendSticker(
       ctx.chat.id,
       new InputFile(webp, "nexus-sticker.webp"),
       { reply_to_message_id: ctx.message.message_id }
     );
+    await ctx.api.deleteMessage(ctx.chat.id, status.message_id).catch(() => {});
   } catch (error) {
-    if (prompt) await refundQuota(userId, "image");
-    await ctx.api.editMessageText(
-      ctx.chat.id, status.message_id,
-      "❌ Не удалось создать стикер: " + String(error.message).slice(0, 1400)
-    ).catch(() => {});
+    if (timeout) clearTimeout(timeout);
+    if (prompt) await refundQuota(userId, "image").catch(() => {});
+    const message = "❌ Не удалось создать стикер: " + String(error.message || error).slice(0, 1000);
+    if (status) {
+      await ctx.api.editMessageText(ctx.chat.id, status.message_id, message).catch(() => ctx.reply(message).catch(() => {}));
+    } else {
+      await ctx.reply(message).catch(() => {});
+    }
+    console.error("NEXUS sticker task failed:", error.stack || error.message || error);
   } finally {
+    if (timeout) clearTimeout(timeout);
     busyUsers.delete(userId);
   }
 });
-
 // VIDEO NOTES — CONVERT USER MEDIA, NO AI VIDEO CLAIMS
 
 async function makeVideoNote(media) {
