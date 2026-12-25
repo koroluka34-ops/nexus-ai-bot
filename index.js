@@ -112,16 +112,16 @@ function groupMenuKeyboard() {
 }
 
 function groupCommandsText() {
-  return "👥 <b>NEXUS AI — режим группы</b>\\n\\n" +
-    "💬 Просто упомяни @"+ String(bot.botInfo?.username || "NEXUS") + " и напиши вопрос. Я отвечу участникам группы.\\n\\n" +
-    "🧮 <code>/calc 25*4</code> — калькулятор\\n" +
-    "🔄 <code>/convert 10 km mi</code> — конвертер\\n" +
-    "🔎 <code>/research тема</code> — поиск информации\\n" +
-    "📝 <code>/summary</code> — краткое содержание (ответом на текст)\\n" +
-    "🌍 <code>/translate английский Hello</code> — перевод\\n" +
-    "🎲 <code>/random 1 100</code> — случайное число\\n" +
-    "😂 <code>/joke</code> — шутка\\n" +
-    "🛡 Администраторам доступны команды модерации: /ban, /kick, /mute, /warn.\\n\\n" +
+  return "👥 <b>NEXUS AI — режим группы</b>\n\n" +
+    "💬 Просто упомяни @"+ String(bot.botInfo?.username || "NEXUS") + " и напиши вопрос. Я отвечу участникам группы.\n\n" +
+    "🧮 <code>/calc 25*4</code> — калькулятор\n" +
+    "🔄 <code>/convert 10 km mi</code> — конвертер\n" +
+    "🔎 <code>/research тема</code> — поиск информации\n" +
+    "📝 <code>/summary</code> — краткое содержание (ответом на текст)\n" +
+    "🌍 <code>/translate английский Hello</code> — перевод\n" +
+    "🎲 <code>/random 1 100</code> — случайное число\n" +
+    "😂 <code>/joke</code> — шутка\n" +
+    "🛡 Администраторам доступны команды модерации: /ban, /kick, /mute, /warn.\n\n" +
     "Личные функции, рулетка, мини-приложения, магазин и создание проектов в группе отключены.";
 }
 
@@ -132,7 +132,7 @@ bot.use(async (ctx, next) => {
   if (!match) return next();
   const command = match[1].toLowerCase();
   if (command === "start" || command === "menu") {
-    await ctx.reply("👋 Привет! Я NEXUS AI. В группе умею отвечать на вопросы, помогать с текстом и считать.\\n\\n" +
+    await ctx.reply("👋 Привет! Я NEXUS AI. В группе умею отвечать на вопросы, помогать с текстом и считать.\n\n" +
       "Напиши @"+ String(bot.botInfo?.username || "NEXUS") + " и свой вопрос или выбери действие ниже.", {
       parse_mode: "HTML", reply_markup: groupMenuKeyboard()
     });
@@ -155,7 +155,7 @@ bot.callbackQuery("nexusgroup:commands", async ctx => {
 });
 bot.callbackQuery("nexusgroup:calc", async ctx => {
   await ctx.answerCallbackQuery();
-  await ctx.reply("🧮 Калькулятор группы\\nПример: /calc (25+5)*3");
+  await ctx.reply("🧮 Калькулятор группы\nПример: /calc (25+5)*3");
 });
 bot.callbackQuery("nexusgroup:chat", async ctx => {
   await ctx.answerCallbackQuery();
