@@ -163,7 +163,7 @@ async function monitorText(result, monitor) {
     serverOfflineSince = null;
     monitor.offlineSince = null;
     if (/starting|booting|queued|pending/i.test(String(result.status))) {
-      lines.push("", "⏳ NEXUS проверяет запуск каждую секунду…");
+      lines.push("", "⏳ NEXUS проверяет запуск каждые 5 секунд…");
     }
   }
   const p = result.data || {};
