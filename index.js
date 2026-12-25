@@ -6144,7 +6144,8 @@ bot.on("message:new_chat_members", async ctx => {
   const saved = await writeKvJson(key, [...known].slice(-5000));
   if (!saved) console.warn("GROUP WELCOME: failed to persist member registry for", ctx.chat.id);
   const mentions = fresh.map(user => {
-    const name = String(user.first_name || user.username || "участник").replace(/[&<>"]/g, ch => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;" }[ch]));
+    const displayName = user.username ? "@" + user.username : [user.first_name, user.last_name].filter(Boolean).join(" ") || "участник";
+    const name = String(displayName).replace(/[&<>"]/g, ch => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;" }[ch]));
     return '<a href="tg://user?id=' + user.id + '">' + name + '</a>';
   }).join(", ");
   const keyboard = new InlineKeyboard()
