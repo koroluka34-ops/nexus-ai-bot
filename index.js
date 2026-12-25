@@ -106,27 +106,64 @@ const GROUP_ALLOWED_COMMANDS = new Set([
 
 function groupMenuKeyboard() {
   return new InlineKeyboard()
-    .text("📚 Команды группы", "nexusgroup:commands")
-    .text("🧮 Калькулятор", "nexusgroup:calc").row()
-    .text("💬 Как общаться", "nexusgroup:chat");
+    .text("💬 Возможности ИИ", "nexusgroup:user").text("🛡 Администраторам", "nexusgroup:admin").row()
+    .text("🎮 Характер NEXUS", "nexusgroup:personality").text("🧮 Калькулятор", "nexusgroup:calc").row()
+    .text("❔ Как позвать", "nexusgroup:chat");
 }
-
 function groupCommandsText() {
-  return "👥 <b>NEXUS AI — режим группы</b>\n\n" +
-    "💬 Просто упомяни @"+ String(bot.botInfo?.username || "NEXUS") + " и напиши вопрос. Я отвечу участникам группы.\n\n" +
-    "🧮 <code>/calc 25*4</code> — калькулятор\n" +
-    "🔄 <code>/convert 10 km mi</code> — конвертер\n" +
-    "🔎 <code>/research тема</code> — поиск информации\n" +
-    "📝 <code>/summary</code> — краткое содержание (ответом на текст)\n" +
-    "🌍 <code>/translate английский Hello</code> — перевод\n" +
-    "🎲 <code>/random 1 100</code> — случайное число\n" +
-    "😂 <code>/joke</code> — шутка\n" +
-    "🛡 Администраторам доступны команды модерации: /ban, /kick, /mute, /warn.\n\n" +
-    "Личные функции, рулетка, мини-приложения, магазин и создание проектов в группе отключены.";
+  return "👥 <b>NEXUS AI — игровой режим группы</b>\n\nЯ не вмешиваюсь в обычные разговоры. Позови меня через @" + String(bot.botInfo?.username || "NEXUS") + " или ответь на моё сообщение.\n\nВыбери раздел кнопками ниже. Личные функции и предложения подписки в группе отключены.";
+}
+function groupUserFeaturesText() {
+  return "💬 <b>ВОЗМОЖНОСТИ ДЛЯ УЧАСТНИКОВ</b>\n\n🧠 Ответы на вопросы\n🌍 Перевод\n📝 Краткое содержание\n🔎 Поиск информации\n🕒 Время в городах\n🧮 Калькулятор и конвертер\n🎲 Случайные числа и мини-игры\n\nНапиши @" + String(bot.botInfo?.username || "NEXUS") + " и свой вопрос.";
+}
+function groupAdminFeaturesText() {
+  return "🛡 <b>ИНСТРУМЕНТЫ АДМИНИСТРАТОРА</b>\n\n⚠️ /warn — предупреждение (ответом)\n🔇 /mute 10m — временный мут\n🔨 /ban — блокировка\n👢 /kick — удалить\n📋 /warnings — история нарушений\n🧹 /clearwarns — сбросить предупреждения\n🧽 /purge 10 — удалить сообщения\n📌 /pin и /unpin — закрепление\n\nДоступно только администраторам группы.";
+}
+// Automatic group moderation: first warning, second 10-minute mute, third ban.
+const groupRecentMessages = new Map();
+async function autoModerateGroupMessage(ctx) {
+  if (!isGroupChat(ctx) || !ctx.from || ctx.from.is_bot || !ctx.message) return false;
+  const body = String(ctx.message.text || ctx.message.caption || "").trim();
+  if (!body || body.startsWith("/")) return false;
+  try {
+    const member = await ctx.api.getChatMember(ctx.chat.id, ctx.from.id);
+    if (["creator", "administrator"].includes(member.status)) return false;
+  } catch (error) { console.warn("GROUP MODERATION member check:", error.message); return false; }
+  const now = Date.now(), key = String(ctx.chat.id) + ":" + String(ctx.from.id);
+  const recent = (groupRecentMessages.get(key) || []).filter(x => now - x.at < 30000);
+  const normalized = body.toLowerCase().replace(/https?:\/\/\S+/g, "<link>").replace(/\s+/g, " ").slice(0, 500);
+  recent.push({ at: now, text: normalized }); groupRecentMessages.set(key, recent.slice(-12));
+  const promo = /https?:\/\//i.test(body) && /(?:куп|продам|продаю|скидк|подпис|заработ|инвестиц|крипт|казино|розыгрыш|подпиш|переходи|заходи|регистрируй|реклама)/iu.test(body);
+  const repeated = recent.filter(x => x.text === normalized).length >= 3;
+  const flood = recent.filter(x => now - x.at < 8000).length >= 7;
+  const abuse = /(?:идиот|дебил|ублюд|мраз|тварь|заткнись|пош[её]л\s+нах)/iu.test(body);
+  if (!(promo || repeated || flood || abuse)) return false;
+  await ctx.api.deleteMessage(ctx.chat.id, ctx.message.message_id).catch(() => {});
+  const warnings = await getWarnings(ctx.chat.id, ctx.from.id);
+  if (warnings === null) { await ctx.reply("🛡 NEXUS заметил нарушение, но не смог проверить историю предупреждений. Администратор, проверьте хранилище."); return true; }
+  const reason = promo ? "реклама/спам" : (repeated || flood ? "флуд" : "оскорбления");
+  warnings.push({ at: new Date().toISOString(), by: "NEXUS_AUTO", reason });
+  if (!await saveWarnings(ctx.chat.id, ctx.from.id, warnings)) { await ctx.reply("⚠️ Нарушение замечено, но не удалось сохранить предупреждение."); return true; }
+  const strikes = warnings.length;
+  try {
+    if (strikes === 1) await ctx.reply("⚠️ " + ctx.from.first_name + ", предупреждение 1/3: " + reason + ". Повтор — мут.");
+    else if (strikes === 2) {
+      await ctx.api.restrictChatMember(ctx.chat.id, ctx.from.id, {
+        permissions: { can_send_messages:false, can_send_audios:false, can_send_documents:false, can_send_photos:false, can_send_videos:false, can_send_video_notes:false, can_send_voice_notes:false, can_send_polls:false, can_send_other_messages:false, can_add_web_page_previews:false },
+        until_date: Math.floor(now / 1000) + 600
+      });
+      await ctx.reply("🔇 " + ctx.from.first_name + ": второе нарушение. Мут на 10 минут. Третье — бан.");
+    } else {
+      await ctx.api.banChatMember(ctx.chat.id, ctx.from.id);
+      await ctx.reply("🔨 " + ctx.from.first_name + " заблокирован за третье нарушение (" + reason + ").");
+    }
+  } catch (error) { await ctx.reply("⚠️ Нарушение " + strikes + "/3 сохранено, но Telegram не разрешил наказание. Дайте NEXUS права блокировки и ограничения участников."); }
+  return true;
 }
 
 bot.use(async (ctx, next) => {
   if (ctx.chat?.type !== "group" && ctx.chat?.type !== "supergroup") return next();
+  if (await autoModerateGroupMessage(ctx)) return;
   const raw = String(ctx.message?.text || ctx.message?.caption || "");
   const match = raw.match(/^\/([a-z0-9_]+)(?:@[a-z0-9_]+)?(?:\s|$)/i);
   if (!match) return next();
@@ -149,18 +186,12 @@ bot.use(async (ctx, next) => {
   return next();
 });
 
-bot.callbackQuery("nexusgroup:commands", async ctx => {
-  await ctx.answerCallbackQuery();
-  await ctx.reply(groupCommandsText(), { parse_mode: "HTML", reply_markup: groupMenuKeyboard() });
-});
-bot.callbackQuery("nexusgroup:calc", async ctx => {
-  await ctx.answerCallbackQuery();
-  await ctx.reply("🧮 Калькулятор группы\nПример: /calc (25+5)*3");
-});
-bot.callbackQuery("nexusgroup:chat", async ctx => {
-  await ctx.answerCallbackQuery();
-  await ctx.reply("Упомяни меня через @"+ String(bot.botInfo?.username || "NEXUS") + " и напиши вопрос. Например: @"+ String(bot.botInfo?.username || "NEXUS") + " объясни, что такое искусственный интеллект.");
-});
+bot.callbackQuery("nexusgroup:commands", async ctx => { await ctx.answerCallbackQuery(); await ctx.reply(groupCommandsText(), { parse_mode: "HTML", reply_markup: groupMenuKeyboard() }); });
+bot.callbackQuery("nexusgroup:user", async ctx => { await ctx.answerCallbackQuery(); await ctx.reply(groupUserFeaturesText(), { parse_mode: "HTML", reply_markup: groupMenuKeyboard() }); });
+bot.callbackQuery("nexusgroup:admin", async ctx => { await ctx.answerCallbackQuery(); await ctx.reply(groupAdminFeaturesText(), { parse_mode: "HTML", reply_markup: groupMenuKeyboard() }); });
+bot.callbackQuery("nexusgroup:personality", async ctx => { await ctx.answerCallbackQuery(); await ctx.reply("🎮 <b>Характер группы: Roblox-компаньон</b>\nДружелюбный, живой, с лёгким игровым юмором. Не навязывается и не перебивает чужие разговоры.", { parse_mode: "HTML", reply_markup: groupMenuKeyboard() }); });
+bot.callbackQuery("nexusgroup:calc", async ctx => { await ctx.answerCallbackQuery(); await ctx.reply("🧮 Калькулятор группы\nПример: /calc (25+5)*3"); });
+bot.callbackQuery("nexusgroup:chat", async ctx => { await ctx.answerCallbackQuery(); await ctx.reply("Упомяни меня через @" + String(bot.botInfo?.username || "NEXUS") + " и напиши вопрос. Или ответь на любое моё сообщение. Обычные разговоры я не перебиваю."); });
 
 // Register Naurok name/link handlers before broad text handlers.
 installNaurokStudySuite(bot, askAI, { readKvJson, writeKvJson });
@@ -2112,7 +2143,8 @@ async function askAI(userId, question, searchMode = false, options = {}) {
           : "") +
         (memoryText
           ? "\n\nДОЛГОВРЕМЕННАЯ ПАМЯТЬ О ПОЛЬЗОВАТЕЛЕ:\n" + memoryText
-          : "")
+          : "") +
+        (options.groupMode ? "\n\nОТДЕЛЬНЫЙ ХАРАКТЕР ДЛЯ ГРУППЫ: Ты игровой ИИ-компаньон в духе Roblox. Общайся живо, дружелюбно, уверенно, с лёгким игровым юмором и уместными эмодзи. Не выдумывай игровые факты. Не вмешивайся в обычные разговоры. Не рекламируй Premium, подписки, оплату, личные меню или функции личного бота. Отвечай по делу и уважай участников." : "")
     },
     ...(effectiveSearchMode ? [] : getHistory(historyKey).slice(-30)),
     {
@@ -3304,7 +3336,7 @@ async function deliverAnswer(ctx, userId, result) {
   await sendSearchResultPhotos(ctx, userQuestion, result);
 
   // Дополняем ответ стикером из набора владельца; реакции сообщений остаются независимыми.
-  await personalStickerPack.maybeSend(ctx, userQuestion, answer);
+  if (!isGroupChat(ctx)) await personalStickerPack.maybeSend(ctx, userQuestion, answer);
 
   if (voiceUsers.has(userId)) {
     try {
@@ -7134,12 +7166,30 @@ bot.on("message:text", async ctx => {
 
   if (isGroupChat(ctx)) {
     if (!isAddressedToBot(ctx, question)) return;
-    const cleanedQuestion = removeBotMention(question);
+    const cleanedQuestion = removeBotMention(question).trim();
     if (/^(?:привет|здравствуй|здравствуйте|доброе утро|добрый день|добрый вечер|hello|hi|юз)$/iu.test(cleanedQuestion)) {
-      await ctx.reply("Привет! Я NEXUS AI. Задай вопрос через @"+ String(bot.botInfo?.username || "NEXUS") + " или напиши /commands, чтобы увидеть функции группы.", { reply_markup: groupMenuKeyboard() });
-      return;
+      await ctx.reply("Йо! 🎮 Я NEXUS — игровой ИИ-компаньон этой группы. Зови меня через @" + String(bot.botInfo?.username || "NEXUS") + " или ответом на моё сообщение. /commands — меню.", { reply_markup: groupMenuKeyboard() }); return;
+    }
+    if (/^(?:что ты умеешь|какие у тебя возможности|что можешь|какие функции|список команд|помощь|help|команды)[?!.,\\s]*$/iu.test(cleanedQuestion)) {
+      await ctx.reply(groupCommandsText(), { parse_mode: "HTML", reply_markup: groupMenuKeyboard() }); return;
     }
     if (cleanedQuestion) ctx.message.text = cleanedQuestion;
+    const groupQuestion = ctx.message.text.trim();
+    if (/^(?:сколько будет|посчитай|вычисли|калькулятор)\\b/iu.test(groupQuestion)) {
+      const expression = groupQuestion.replace(/^(?:сколько будет|посчитай|вычисли|калькулятор)\\s*/iu, "");
+      try { const value = calculateExpression(expression); if (value !== null && value !== undefined) { await ctx.reply("🧮 " + expression + " = " + value); return; } } catch {}
+    }
+    if (/(?:который час|сколько времени|время по москве|время в москве)/iu.test(groupQuestion) && await nexusHandleClock(ctx, groupQuestion)) return;
+    if (busyUsers.has(userId)) { await ctx.reply("⏳ Я ещё отвечаю на предыдущий вопрос группы."); return; }
+    busyUsers.add(userId); const status = await ctx.reply("🤔 NEXUS думает...");
+    try {
+      const result = await askAI(userId, groupQuestion, shouldAutoSearch(groupQuestion), { historyKey:"group:"+String(ctx.chat.id), includePersonalMemory:false, groupMode:true });
+      await ctx.api.deleteMessage(ctx.chat.id, status.message_id).catch(() => {});
+      await deliverAnswer(ctx, userId, result);
+    } catch (error) {
+      await ctx.api.editMessageText(ctx.chat.id, status.message_id, "⚠️ Не получилось ответить: " + String(error.message || error).slice(0, 300)).catch(() => {});
+    } finally { busyUsers.delete(userId); }
+    return;
   }
   const addressedQuestion = ctx.message.text.trim();
 
@@ -7369,7 +7419,7 @@ bot.on("message:text", async ctx => {
   }
 
   const textQuota = await consumeQuota(userId, "text");
-  if (!textQuota.ok) return ctx.reply(textQuota.storageError ? "❌ Не удалось сохранить лимит в Cloudflare KV." : "⛔ Дневной лимит ИИ-запросов исчерпан. Посмотри тариф: /premium");
+  if (!textQuota.ok) return ctx.reply(textQuota.storageError ? "❌ Не удалось сохранить лимит в Cloudflare KV." : (isGroupChat(ctx) ? "⏳ Лимит запросов NEXUS в группе на сегодня исчерпан. Попробуйте позже." : "⛔ Дневной лимит ИИ-запросов исчерпан. Посмотри тариф: /premium"));
 
   busyUsers.add(userId);
 
