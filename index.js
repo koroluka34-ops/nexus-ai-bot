@@ -171,14 +171,14 @@ function groupCatalogItems(key) {
   });
 }
 function groupMenuKeyboard() {
-  const keyboard = new InlineKeyboard();
   const preferred = ["chat", "search", "media", "voice", "files", "agent", "tools", "security", "community", "crypto", "info"];
   const keys = preferred.filter(key => groupCatalogItems(key).length);
-  // One full-width row per category prevents the keyboard from being pushed sideways.
-  for (const key of keys) keyboard.text(COMMAND_CATALOG[key].title, "nexusgroup:cat:" + key).row();
-  return keyboard.text("📝 Подать жалобу", { copy_text: { text: "/report " } }).row()
-    .text("🛡 Модерация группы", "nexusgroup:admin").row()
-    .text("ℹ️ Как пользоваться", "nexusgroup:about");
+  const rows = keys.map(key => [{ text: COMMAND_CATALOG[key].title, callback_data: "nexusgroup:cat:" + key }]);
+  rows.unshift([{ text: "🖥 SkyForge — сервер Minecraft", callback_data: "nexusgroup:skyforge" }]);
+  rows.push([{ text: "📝 Подать жалобу", callback_data: "nexusgroup:reporthelp" }]);
+  rows.push([{ text: "🛡 Модерация группы", callback_data: "nexusgroup:admin" }]);
+  rows.push([{ text: "ℹ️ Как пользоваться", callback_data: "nexusgroup:about" }]);
+  return { inline_keyboard: rows };
 }
 function groupCategoryKeyboard(key) {
   const keyboard = new InlineKeyboard();
@@ -188,7 +188,6 @@ function groupCategoryKeyboard(key) {
   return keyboard.text("⬅️ Все разделы", "nexusgroup:home");
 }
 function groupAdminKeyboard() {
-  const keyboard = new InlineKeyboard();
   const actions = [
     ["/warn", "⚠️ Предупредить"], ["/warnings", "📋 История предупреждений"],
     ["/clearwarns", "🧹 Очистить предупреждения"], ["/mute 10m", "🔇 Мут 10 минут"],
@@ -202,11 +201,18 @@ function groupAdminKeyboard() {
     ["/antiflood status", "🌊 Антифлуд"], ["/lock", "🔒 Закрыть чат"],
     ["/unlock", "🔓 Открыть чат"], ["/groupstats", "📊 Статистика"]
   ];
-  for (const [command, label] of actions) keyboard.text(label, { copy_text: { text: command } }).row();
-  return keyboard.text("⬅️ Все разделы", "nexusgroup:home");
+  const rows = actions.map(([command, label]) => [{ text: label, copy_text: { text: command } }]);
+  rows.push([{ text: "⬅️ Все разделы", callback_data: "nexusgroup:home" }]);
+  return { inline_keyboard: rows };
 }
 function groupCommandsText() {
-  return "👋 <b>NEXUS AI — меню группы</b>\n\nПолноценные общие функции основного бота: ИИ и поиск, фото и изображения, голос и аудио, документы, генерация, агенты и инструменты. Игры с колесом, личная память и персональные настройки здесь отключены.\n\nПозови меня через @" + String(bot.botInfo?.username || "NEXUS") + " или ответь на моё сообщение. В обычный разговор не вмешиваюсь. Выбери раздел ниже:";
+  return "👋 <b>NEXUS AI — главное меню группы</b>\n\n" +
+    "🖥 <b>Сервер:</b> /skyforge — статус и управление, /skyforge_start — запуск, /skyforge_info — информация, /skyforge_online — проверка игроков.\n" +
+    "🛡 <b>Администраторам:</b> /skyforge_stop и /skyforge_restart, а также раздел модерации в меню.\n" +
+    "🤖 <b>Функции NEXUS:</b> открой разделы кнопками ниже — ИИ, поиск, изображения, видео, файлы, голос и инструменты.\n\n" +
+    "📚 /commands — открыть каталог функций.\n" +
+    "📊 /status — проверить состояние сервисов бота.\n\n" +
+    "Выбери нужный раздел:";
 }
 function groupAdminFeaturesText() {
   return "🛡 <b>АДМИНИСТРИРОВАНИЕ ГРУППЫ</b>\n\nЖалобы: /report, /reports, /report_done.\nУчастники: /warn, /warnings, /clearwarns, /reprimand, /reprimands, /clearreprimands, /mute, /unmute, /kick, /ban, /unban.\nСообщения: /purge, /pin, /unpin.\nЗащита: /antispam, /antiflood, /lock, /unlock.\nСтатистика: /groupstats.\n\nКоманды доступны только администраторам этой группы. Для удаления сообщений, блокировок и ограничений NEXUS нужны соответствующие права администратора Telegram.";
@@ -308,6 +314,21 @@ bot.callbackQuery("nexusgroup:admin", async ctx => {
   if (!allowed) return ctx.answerCallbackQuery({ text: "Раздел доступен только администраторам этой группы.", show_alert: true });
   await ctx.answerCallbackQuery();
   await ctx.editMessageText(groupAdminFeaturesText(), { parse_mode: "HTML", reply_markup: groupAdminKeyboard() }).catch(() => {});
+});
+bot.callbackQuery("nexusgroup:skyforge", async ctx => {
+  await ctx.answerCallbackQuery();
+  await ctx.reply("🖥 <b>SKYFORGE — команды сервера</b>\n\n" +
+    "/skyforge — текущий статус и панель управления\n" +
+    "/skyforge_start — запустить сервер (доступно всем)\n" +
+    "/skyforge_info — адрес и информация\n" +
+    "/skyforge_online — проверить игровой ping и игроков\n" +
+    "/skyforge_status — обновить статус\n" +
+    "/skyforge_stop — остановить (только администраторы)\n" +
+    "/skyforge_restart — перезапустить (только администраторы)", { parse_mode: "HTML" });
+});
+bot.callbackQuery("nexusgroup:reporthelp", async ctx => {
+  await ctx.answerCallbackQuery();
+  await ctx.reply("📝 Чтобы подать жалобу, отправь: /report описание проблемы.\nЕсли жалоба на участника — ответь командой на его сообщение.");
 });
 bot.callbackQuery("nexusgroup:about", async ctx => { await ctx.answerCallbackQuery(); await ctx.editMessageText("ℹ️ <b>Как пользоваться NEXUS</b>\n\n• Напиши @"+String(bot.botInfo?.username || "NEXUS")+" и вопрос.\n• Или ответь на сообщение NEXUS.\n• Фото, голос, видео и документы тоже отправляй с упоминанием или ответом на сообщение бота.\n• Выбери нужную функцию кнопками в меню.\n\nВ обычные разговоры без обращения я не вмешиваюсь.", { parse_mode: "HTML", reply_markup: new InlineKeyboard().text("⬅️ Все разделы", "nexusgroup:home") }).catch(() => {}); });
 bot.callbackQuery(/^nexusgroup:cat:([a-z]+)$/, async ctx => { const key = ctx.match[1]; await ctx.answerCallbackQuery(); const category = COMMAND_CATALOG[key]; const items = groupCatalogItems(key); if (!category || !items.length) return; await ctx.editMessageText(category.title + "\n\nВыбери функцию:", { reply_markup: groupCategoryKeyboard(key) }).catch(() => {}); });
