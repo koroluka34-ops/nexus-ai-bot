@@ -35,16 +35,15 @@ function installGroupCommunitySuite(bot, options = {}) {
     return Array.isArray(value) ? value : [];
   }
 
-  bot.command("report", async ctx => {
-    if (!["group", "supergroup"].includes(ctx.chat?.type)) return ctx.reply("Отправляй репорт в той группе, где произошло нарушение.");
-    const text = String(ctx.match || "").trim();
-    if (text.length < 8) return ctx.reply("📝 Опиши жалобу подробнее: /report Пользователь отправляет рекламу и оскорбляет участников.");
+  const pendingReports = new Map();
+
+  async function saveReport(ctx, text) {
     const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
     const user = ctx.from || {};
     const report = {
       id, chatId: String(ctx.chat.id), chatTitle: String(ctx.chat.title || "Группа").slice(0, 100),
       authorId: String(user.id), author: String(user.username ? "@" + user.username : user.first_name || "Участник").slice(0, 100),
-      text: text.slice(0, 2500), targetId: ctx.message?.reply_to_message?.from?.id ? String(ctx.message.reply_to_message.from.id) : null,
+      text: String(text).trim().slice(0, 2500), targetId: ctx.message?.reply_to_message?.from?.id ? String(ctx.message.reply_to_message.from.id) : null,
       createdAt: new Date().toISOString(), status: "open", moderatorId: null
     };
     const key = "nexus:group:reports:" + ctx.chat.id;
@@ -58,6 +57,37 @@ function installGroupCommunitySuite(bot, options = {}) {
       (report.targetId ? "\n\nID участника: <code>" + escapeHtml(report.targetId) + "</code>" : "") +
       "\n\nОткрой /reports в группе для рассмотрения.";
     await Promise.allSettled(admins.map(adminId => ctx.api.sendMessage(adminId, notice, { parse_mode: "HTML" })));
+  }
+
+  bot.command("report", async ctx => {
+    if (!["group", "supergroup"].includes(ctx.chat?.type)) return ctx.reply("Отправляй репорт в той группе, где произошло нарушение.");
+    const text = String(ctx.match || "").trim();
+    if (text.length < 8) {
+      pendingReports.set(String(ctx.chat.id) + ":" + String(ctx.from.id), {
+        targetId: ctx.message?.reply_to_message?.from?.id ? String(ctx.message.reply_to_message.from.id) : null,
+        startedAt: Date.now()
+      });
+      return ctx.reply("📝 <b>ФОРМА ЖАЛОБЫ</b>\n\nОпиши, что произошло, следующим сообщением. Если жалоба на конкретное сообщение — сначала ответь на него командой /report.", { parse_mode: "HTML" });
+    }
+    return saveReport(ctx, text);
+  });
+
+  bot.on("message:text", async (ctx, next) => {
+    if (!["group", "supergroup"].includes(ctx.chat?.type) || !ctx.from) return next();
+    const key = String(ctx.chat.id) + ":" + String(ctx.from.id);
+    const pending = pendingReports.get(key);
+    if (!pending) return next();
+    pendingReports.delete(key);
+    if (Date.now() - pending.startedAt > 10 * 60 * 1000) return ctx.reply("⌛ Форма жалобы устарела. Отправь /report ещё раз.");
+    const text = String(ctx.message.text || "").trim();
+    if (text.startsWith("/")) return ctx.reply("Сначала отправь описание жалобы обычным сообщением или начни заново через /report.");
+    if (pending.targetId) {
+      const original = ctx.message;
+      ctx.message = { ...original, reply_to_message: { from: { id: Number(pending.targetId) } } };
+      try { await saveReport(ctx, text); } finally { ctx.message = original; }
+    } else {
+      await saveReport(ctx, text);
+    }
   });
 
   bot.command("reports", async ctx => {
