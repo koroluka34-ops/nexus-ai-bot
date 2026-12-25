@@ -89,6 +89,79 @@ if (!BOT_TOKEN) {
 
 const bot = new Bot(BOT_TOKEN);
 
+// GROUP-SAFE MODE: only shared AI, calculator, utilities and group moderation.
+// Personal account features (roulette, mini-apps, profile, shop, project studio, etc.)
+// are deliberately unavailable from group chats.
+const GROUP_ALLOWED_COMMANDS = new Set([
+  "start", "menu", "commands", "help",
+  "calc", "convert", "random", "joke", "wordcount", "hash", "base64",
+  "dns", "tz", "timestamp", "color", "jsoncheck", "urlinfo", "qr",
+  "research", "factcheck", "truth", "lie", "explain", "translate",
+  "summary", "rewrite", "country", "time",
+  "checksite", "checkapi", "domaincheck", "nexushealth",
+  "antiscam", "rule", "watch", "watches", "unwatch", "groupstats", "groupmode",
+  "ban", "unban", "kick", "mute", "unmute", "warn", "warnings",
+  "clearwarns", "purge", "pin", "unpin", "adminhelp"
+]);
+
+function groupMenuKeyboard() {
+  return new InlineKeyboard()
+    .text("📚 Команды группы", "nexusgroup:commands")
+    .text("🧮 Калькулятор", "nexusgroup:calc").row()
+    .text("💬 Как общаться", "nexusgroup:chat");
+}
+
+function groupCommandsText() {
+  return "👥 <b>NEXUS AI — режим группы</b>\\n\\n" +
+    "💬 Просто упомяни @"+ String(bot.botInfo?.username || "NEXUS") + " и напиши вопрос. Я отвечу участникам группы.\\n\\n" +
+    "🧮 <code>/calc 25*4</code> — калькулятор\\n" +
+    "🔄 <code>/convert 10 km mi</code> — конвертер\\n" +
+    "🔎 <code>/research тема</code> — поиск информации\\n" +
+    "📝 <code>/summary</code> — краткое содержание (ответом на текст)\\n" +
+    "🌍 <code>/translate английский Hello</code> — перевод\\n" +
+    "🎲 <code>/random 1 100</code> — случайное число\\n" +
+    "😂 <code>/joke</code> — шутка\\n" +
+    "🛡 Администраторам доступны команды модерации: /ban, /kick, /mute, /warn.\\n\\n" +
+    "Личные функции, рулетка, мини-приложения, магазин и создание проектов в группе отключены.";
+}
+
+bot.use(async (ctx, next) => {
+  if (ctx.chat?.type !== "group" && ctx.chat?.type !== "supergroup") return next();
+  const raw = String(ctx.message?.text || ctx.message?.caption || "");
+  const match = raw.match(/^\\/([a-z0-9_]+)(?:@[a-z0-9_]+)?(?:\\s|$)/i);
+  if (!match) return next();
+  const command = match[1].toLowerCase();
+  if (command === "start" || command === "menu") {
+    await ctx.reply("👋 Привет! Я NEXUS AI. В группе умею отвечать на вопросы, помогать с текстом и считать.\\n\\n" +
+      "Напиши @"+ String(bot.botInfo?.username || "NEXUS") + " и свой вопрос или выбери действие ниже.", {
+      parse_mode: "HTML", reply_markup: groupMenuKeyboard()
+    });
+    return;
+  }
+  if (command === "commands" || command === "help") {
+    await ctx.reply(groupCommandsText(), { parse_mode: "HTML", reply_markup: groupMenuKeyboard() });
+    return;
+  }
+  if (!GROUP_ALLOWED_COMMANDS.has(command)) {
+    await ctx.reply("Эта функция доступна только в личном чате с NEXUS. В группе работают ИИ-вопросы, калькулятор, утилиты и команды администрирования. Напиши /commands.");
+    return;
+  }
+  return next();
+});
+
+bot.callbackQuery("nexusgroup:commands", async ctx => {
+  await ctx.answerCallbackQuery();
+  await ctx.reply(groupCommandsText(), { parse_mode: "HTML", reply_markup: groupMenuKeyboard() });
+});
+bot.callbackQuery("nexusgroup:calc", async ctx => {
+  await ctx.answerCallbackQuery();
+  await ctx.reply("🧮 Калькулятор группы\\nПример: /calc (25+5)*3");
+});
+bot.callbackQuery("nexusgroup:chat", async ctx => {
+  await ctx.answerCallbackQuery();
+  await ctx.reply("Упомяни меня через @"+ String(bot.botInfo?.username || "NEXUS") + " и напиши вопрос. Например: @"+ String(bot.botInfo?.username || "NEXUS") + " объясни, что такое искусственный интеллект.");
+});
+
 // Register Naurok name/link handlers before broad text handlers.
 installNaurokStudySuite(bot, askAI, { readKvJson, writeKvJson });
 
@@ -5895,6 +5968,7 @@ bot.command("proactive", async ctx => {
 });
 
 bot.command("start", async ctx => {
+  if (isGroupChat(ctx)) return ctx.reply("👋 Привет! Я NEXUS AI. В группе отвечаю на вопросы, помогаю с текстом и считаю.\n\nНапиши @"+ String(bot.botInfo?.username || "NEXUS") + " и свой вопрос или /commands для списка возможностей.", { reply_markup: groupMenuKeyboard() });
   const startMemory = await loadMemory(ctx.from.id);
   const firstStartNeedsPersonality = !startMemory.personalityChosen;
   const referralResult = await rouletteSuite.registerReferral(ctx.from.id, String(ctx.match || ""));
@@ -5952,12 +6026,14 @@ bot.command("privacy", async ctx => {
 });
 
 bot.command("menu", async ctx => {
+  if (isGroupChat(ctx)) return ctx.reply("👋 NEXUS AI — меню группы", { reply_markup: groupMenuKeyboard() });
   await ctx.reply("Меню NEXUS AI:", {
     reply_markup: mainMenu(ctx.chat?.type === "private")
   });
 });
 
 bot.command("commands", async ctx => {
+  if (isGroupChat(ctx)) return ctx.reply(groupCommandsText(), { parse_mode: "HTML", reply_markup: groupMenuKeyboard() });
   await ctx.reply("📚 <b>КАТАЛОГ NEXUS AI</b>\n\nВыбери раздел, затем нужную функцию. В карточке функции будут описание, пример и кнопка копирования команды.", { parse_mode: "HTML", reply_markup: catalogHomeKeyboard() });
 });
 bot.command("reset", async ctx => {
@@ -7057,6 +7133,10 @@ bot.on("message:text", async ctx => {
   if (isGroupChat(ctx)) {
     if (!isAddressedToBot(ctx, question)) return;
     const cleanedQuestion = removeBotMention(question);
+    if (/^(?:привет|здравствуй|здравствуйте|доброе утро|добрый день|добрый вечер|hello|hi|юз)$/iu.test(cleanedQuestion)) {
+      await ctx.reply("Привет! Я NEXUS AI. Задай вопрос через @"+ String(bot.botInfo?.username || "NEXUS") + " или напиши /commands, чтобы увидеть функции группы.", { reply_markup: groupMenuKeyboard() });
+      return;
+    }
     if (cleanedQuestion) ctx.message.text = cleanedQuestion;
   }
   const addressedQuestion = ctx.message.text.trim();
