@@ -37,13 +37,13 @@ function installGroupCommunitySuite(bot, options = {}) {
 
   const pendingReports = new Map();
 
-  async function saveReport(ctx, text) {
+  async function saveReport(ctx, text, targetIdOverride = null) {
     const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
     const user = ctx.from || {};
     const report = {
       id, chatId: String(ctx.chat.id), chatTitle: String(ctx.chat.title || "Группа").slice(0, 100),
       authorId: String(user.id), author: String(user.username ? "@" + user.username : user.first_name || "Участник").slice(0, 100),
-      text: String(text).trim().slice(0, 2500), targetId: ctx.message?.reply_to_message?.from?.id ? String(ctx.message.reply_to_message.from.id) : null,
+      text: String(text).trim().slice(0, 2500), targetId: targetIdOverride || (ctx.message?.reply_to_message?.from?.id ? String(ctx.message.reply_to_message.from.id) : null),
       createdAt: new Date().toISOString(), status: "open", moderatorId: null
     };
     const key = "nexus:group:reports:" + ctx.chat.id;
@@ -81,13 +81,7 @@ function installGroupCommunitySuite(bot, options = {}) {
     if (Date.now() - pending.startedAt > 10 * 60 * 1000) return ctx.reply("⌛ Форма жалобы устарела. Отправь /report ещё раз.");
     const text = String(ctx.message.text || "").trim();
     if (text.startsWith("/")) return ctx.reply("Сначала отправь описание жалобы обычным сообщением или начни заново через /report.");
-    if (pending.targetId) {
-      const original = ctx.message;
-      ctx.message = { ...original, reply_to_message: { from: { id: Number(pending.targetId) } } };
-      try { await saveReport(ctx, text); } finally { ctx.message = original; }
-    } else {
-      await saveReport(ctx, text);
-    }
+    await saveReport(ctx, text, pending.targetId);
   });
 
   bot.command("reports", async ctx => {
