@@ -170,12 +170,13 @@ function installGroupCommunitySuite(bot, options = {}) {
         photoBuffer=Buffer.from(evidence.data,"base64");
         if(photoBuffer.length>5*1024*1024)photoBuffer=null;
       }
-      const delivery=await Promise.allSettled(admins.filter(a=>a.status==="creator"||a.status==="administrator").map(async admin=>{
+      const groupAdmins=admins.filter(a=>(a.status==="creator"||a.status==="administrator")&&!a.user.is_bot);
+      const delivery=await Promise.allSettled(groupAdmins.map(async admin=>{
         await bot.api.sendMessage(admin.user.id,text,{parse_mode:"HTML"});
         if(photoBuffer)await bot.api.sendPhoto(admin.user.id,new InputFile(photoBuffer,evidence.name||"evidence.jpg"),{caption:"📎 Доказательство к жалобе "+id});
       }));
       const delivered=delivery.filter(x=>x.status==="fulfilled").length;
-      send(200,{ok:true,id,adminsNotified:delivered});return true;
+      send(200,{ok:true,id,adminsNotified:delivered,adminsTotal:groupAdmins.length});return true;
     }catch(error){console.error("GROUP REPORT MINI APP:",error.message);send(500,{error:"Не удалось обработать жалобу. Возможно, бот не может написать администратору в личные сообщения."});return true;}
   }
 
