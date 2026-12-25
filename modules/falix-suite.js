@@ -27,7 +27,8 @@ async function appendMinecraftPlayers(lines) {
       lines.push("👥 Игроки: " + Number(data.players.online || 0) + " / " + Number(data.players.max || 0));
       if (data.version?.name) lines.push("Версия Minecraft: " + esc(data.version.name));
     } else if (data.online === false) {
-      lines.push("👥 Игроки: 0 (сервер не отвечает на игровой ping)");
+      lines.push("🎮 Игровой ping: нет ответа");
+      lines.push("👥 Игроки: неизвестно (игровой сервер пока не отвечает)");
     } else {
       lines.push("👥 Игроки: счётчик сейчас недоступен");
     }
@@ -188,7 +189,7 @@ async function startStatusMonitor(bot, chatId, messageId, verificationUrl = null
   const tick = async () => {
     if (statusMonitors.get(key) !== monitor || monitor.running) return;
     monitor.running = true;
-    let delay = 1000;
+    let delay = 5000;
     try {
       const result = await getStatus();
       const currentStatus = String(result.status || "unknown").toLowerCase();
@@ -199,11 +200,11 @@ async function startStatusMonitor(bot, chatId, messageId, verificationUrl = null
       const keyboard = monitorKeyboard(result.status, monitor);
       const markupKey = isOffline(result.status) ? "start" : "none";
       const statusChanged = currentStatus !== previousStatus;
-      const refreshDue = Date.now() - monitor.lastEditAt >= 1000;
+      const refreshDue = Date.now() - monitor.lastEditAt >= 15000;
 
-      // Poll Falix every second, but edit Telegram only on state changes or every 15s.
-      // This avoids Telegram's per-chat message/edit rate limits.
-      if (statusChanged || refreshDue || markupKey !== monitor.lastMarkup) {
+      // Poll Falix every 5 seconds; edit Telegram only on changes or every 15 seconds.
+      // Skip identical text to avoid 400 errors and Telegram edit rate limits.
+      if ((statusChanged || refreshDue || markupKey !== monitor.lastMarkup) && (text !== monitor.lastText || markupKey !== monitor.lastMarkup)) {
         await bot.api.editMessageText(chatId, messageId, text, {
           parse_mode: "HTML",
           link_preview_options: { is_disabled: true },
