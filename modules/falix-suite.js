@@ -135,11 +135,11 @@ function monitorText(result, monitor) {
   return lines.join("\n");
 }
 
-async function startStatusMonitor(bot, chatId, messageId) {
+async function startStatusMonitor(bot, chatId, messageId, verificationUrl = null) {
   const key = String(chatId);
   const previous = statusMonitors.get(key);
   if (previous) clearTimeout(previous.timer);
-  const monitor = { chatId, messageId, timer: null, running: false, offlineSince: null, lastText: "", lastMarkup: "", verificationUrl: null };
+  const monitor = { chatId, messageId, timer: null, running: false, offlineSince: null, lastText: "", lastMarkup: "", verificationUrl };
   statusMonitors.set(key, monitor);
 
   const tick = async () => {
@@ -150,7 +150,7 @@ async function startStatusMonitor(bot, chatId, messageId) {
       const result = await getStatus();
       const text = monitorText(result, monitor);
       const keyboard = monitorKeyboard(result.status, monitor);
-      const markupKey = keyboard ? "start" : "none";
+      const markupKey = isOffline(result.status) ? "start" : "none";
       if (text !== monitor.lastText || markupKey !== monitor.lastMarkup) {
         await bot.api.editMessageText(chatId, messageId, text, {
           parse_mode: "HTML",
@@ -243,24 +243,7 @@ function installFalixSuite(bot) {
     try {
       message = await ctx.reply("⛏️ Проверяю SkyForge и отправляю запрос на запуск…");
       const result = await startServer();
-      if (result.alreadyOnline) {
-        await ctx.api.editMessageText(ctx.chat.id, message.message_id, "🟢 <b>SkyForge уже онлайн!</b>\n<code>skyyforge.falix.pro</code>", { parse_mode: "HTML" });
-      } else if (result.alreadyStarting) {
-        
-        const q = result.queue && queueDescription(result.queue);
-        await ctx.api.editMessageText(ctx.chat.id, message.message_id, "🟡 <b>SkyForge уже запускается.</b>" + (q ? "\n" + esc(q) : "") + "\nNEXUS сообщит, когда сервер станет онлайн.", { parse_mode: "HTML" });
-      } else if (result.cooldown) {
-        await ctx.api.editMessageText(ctx.chat.id, message.message_id, "⏳ Запрос запуска уже недавно отправлялся. Подожди " + result.cooldown + " сек. и проверь /skyforge.", { parse_mode: "HTML" });
-      } else if (result.busy) {
-        await ctx.api.editMessageText(ctx.chat.id, message.message_id, "⏳ NEXUS уже обрабатывает запрос запуска SkyForge.", { parse_mode: "HTML" });
-      } else if (result.verificationRequired) {
-        
-        await ctx.api.editMessageText(ctx.chat.id, message.message_id, "🔐 Falix требует ручное подтверждение запуска. Открой ссылку и пройди проверку:\n" + esc(result.actionUrl) + "\n\nПосле подтверждения NEXUS автоматически дождётся запуска и напишет, когда сервер станет онлайн.", { parse_mode: "HTML", link_preview_options: { is_disabled: true } });
-      } else {
-        
-        const q = result.queue && queueDescription(result.queue);
-        await ctx.api.editMessageText(ctx.chat.id, message.message_id, "✅ <b>Falix принял запрос запуска SkyForge.</b>\nNEXUS автоматически сообщит, когда сервер станет онлайн." + (q ? "\n" + esc(q) : ""), { parse_mode: "HTML" });
-      }
+      await startStatusMonitor(bot, ctx.chat.id, message.message_id, result.verificationRequired ? result.actionUrl : null);
     } catch (error) {
       const data = error.data || {};
       const actionUrl = data.error?.action_url || data.action_url || data.data?.action_url;
