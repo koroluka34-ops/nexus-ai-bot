@@ -328,7 +328,12 @@ bot.callbackQuery("nexusgroup:skyforge", async ctx => {
 });
 bot.callbackQuery("nexusgroup:reporthelp", async ctx => {
   await ctx.answerCallbackQuery();
-  await ctx.reply("📝 Чтобы подать жалобу, отправь: /report описание проблемы.\nЕсли жалоба на участника — ответь командой на его сообщение.");
+  const username = String(bot.botInfo?.username || "").replace(/^@/, "");
+  if (!username) return ctx.reply("Не удалось получить ссылку на NEXUS. Напиши /report в группе.");
+  const url = "https://t.me/" + username + "?start=report_" + ctx.chat.id;
+  return ctx.reply("📝 <b>Подача жалобы</b>\\n\\nОткрой мини-приложение по кнопке ниже. Там можно выбрать участника, указать причину, добавить описание и приложить фото.", {
+    parse_mode: "HTML", reply_markup: { inline_keyboard: [[{ text: "📝 Открыть форму жалобы", url }]] }
+  });
 });
 bot.callbackQuery("nexusgroup:about", async ctx => { await ctx.answerCallbackQuery(); await ctx.editMessageText("ℹ️ <b>Как пользоваться NEXUS</b>\n\n• Напиши @"+String(bot.botInfo?.username || "NEXUS")+" и вопрос.\n• Или ответь на сообщение NEXUS.\n• Фото, голос, видео и документы тоже отправляй с упоминанием или ответом на сообщение бота.\n• Выбери нужную функцию кнопками в меню.\n\nВ обычные разговоры без обращения я не вмешиваюсь.", { parse_mode: "HTML", reply_markup: new InlineKeyboard().text("⬅️ Все разделы", "nexusgroup:home") }).catch(() => {}); });
 bot.callbackQuery(/^nexusgroup:cat:([a-z]+)$/, async ctx => { const key = ctx.match[1]; await ctx.answerCallbackQuery(); const category = COMMAND_CATALOG[key]; const items = groupCatalogItems(key); if (!category || !items.length) return; await ctx.editMessageText(category.title + "\n\nВыбери функцию:", { reply_markup: groupCategoryKeyboard(key) }).catch(() => {}); });
