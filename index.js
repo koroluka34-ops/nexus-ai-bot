@@ -6263,7 +6263,7 @@ bot.callbackQuery("nexuswelcome:connect", async ctx => {
     "3. Вставь адрес: <code>skyyforge.falix.pro</code>.\n" +
     "4. Сохрани сервер и нажми «Подключиться».\n\n" +
     "Если сервер спит или выключен, используй /skyforge start. Если не получается зайти — напиши в группу.",
-    { parse_mode: "HTML", reply_markup: new InlineKeyboard().text("📋 Скопировать адрес", { copy_text: { text: "skyyforge.falix.pro" } }).row().text("⬅️ Назад", "nexuswelcome:home") }
+    { parse_mode: "HTML", reply_markup: { inline_keyboard: [[{ text: "📋 Скопировать адрес", copy_text: { text: "skyyforge.falix.pro" } }], [{ text: "⬅️ Назад", callback_data: "nexuswelcome:home" }]] } }
   ).catch(() => {});
 });
 bot.callbackQuery("nexuswelcome:home", async ctx => {
