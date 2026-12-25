@@ -5,6 +5,7 @@ const SERVER_ID = String(process.env.FALIX_SERVER_ID || "").trim();
 const API_KEY = String(process.env.FALIX_API_KEY || "").trim();
 const startLocks = new Set();
 const startCooldowns = new Map();
+let serverOfflineSince = null;
 
 let minecraftStatusCache = { at: 0, data: null };
 async function getMinecraftStatus() {
@@ -135,12 +136,12 @@ function isOffline(status) {
 }
 
 function monitorKeyboard(status, monitor) {
-  return isOffline(status) && monitor.canControl
-    ? { inline_keyboard: [[{ text: "▶️ Запустить сервер", callback_data: "skyforge:start" }]] }
-    : { inline_keyboard: [] };
+  if (!isOffline(status) || !monitor.canControl) return { inline_keyboard: [] };
+  if (monitor.verificationUrl) return { inline_keyboard: [[{ text: "🔐 Открыть проверку FalixNodes", url: monitor.verificationUrl }]] };
+  return { inline_keyboard: [[{ text: "▶️ Запустить сервер", callback_data: "skyforge:start" }]] };
 }
 
-function monitorText(result, monitor) {
+async function monitorText(result, monitor) {
   const lines = [
     "⛏️ <b>SKYFORGE · FalixNodes</b>",
     "",
@@ -148,11 +149,13 @@ function monitorText(result, monitor) {
     "Адрес: <code>skyyforge.falix.pro</code>"
   ];
   if (isOffline(result.status)) {
-    if (!monitor.offlineSince) monitor.offlineSince = Date.now();
-    lines.push("Оффлайн: <code>" + formatDuration(Date.now() - monitor.offlineSince) + "</code>");
-    if (monitor.verificationUrl) lines.push("", "🔐 Подтверди запуск FalixNodes: " + esc(monitor.verificationUrl));
-    lines.push("", "Нажми кнопку ниже, чтобы запустить сервер.");
+    if (!serverOfflineSince) serverOfflineSince = Date.now();
+    monitor.offlineSince = serverOfflineSince;
+    lines.push("Оффлайн: <code>" + formatDuration(Date.now() - serverOfflineSince) + "</code>");
+    if (monitor.verificationUrl) lines.push("", "🔐 FalixNodes требует проверку. Нажми кнопку ниже, чтобы открыть её.");
+    else lines.push("", "Нажми кнопку ниже, чтобы отправить запрос запуска.");
   } else {
+    serverOfflineSince = null;
     monitor.offlineSince = null;
     if (/starting|booting|queued|pending/i.test(String(result.status))) {
       lines.push("", "⏳ NEXUS проверяет запуск каждую секунду…");
@@ -172,7 +175,7 @@ async function startStatusMonitor(bot, chatId, messageId, verificationUrl = null
   const previous = statusMonitors.get(key);
   if (previous) clearTimeout(previous.timer);
   const monitor = {
-    chatId, messageId, canControl, timer: null, running: false, offlineSince: null,
+    chatId, messageId, canControl, timer: null, running: false, offlineSince: serverOfflineSince,
     lastText: "", lastMarkup: "", lastStatus: null, lastEditAt: 0,
     verificationUrl
   };
@@ -187,11 +190,11 @@ async function startStatusMonitor(bot, chatId, messageId, verificationUrl = null
       const currentStatus = String(result.status || "unknown").toLowerCase();
       const previousStatus = monitor.lastStatus;
       const becameOnline = previousStatus !== null && !isOnline(previousStatus) && isOnline(currentStatus);
-      const text = monitorText(result, monitor);
+      const text = await monitorText(result, monitor);
       const keyboard = monitorKeyboard(result.status, monitor);
       const markupKey = isOffline(result.status) ? "start" : "none";
       const statusChanged = currentStatus !== previousStatus;
-      const refreshDue = Date.now() - monitor.lastEditAt >= 15000;
+      const refreshDue = Date.now() - monitor.lastEditAt >= 1000;
 
       // Poll Falix every second, but edit Telegram only on state changes or every 15s.
       // This avoids Telegram's per-chat message/edit rate limits.
@@ -412,14 +415,16 @@ function installFalixSuite(bot, options = {}) {
       } else if (result.busy) {
         text = "⏳ NEXUS уже отправляет запрос запуска.";
       } else if (result.verificationRequired) {
-        text = "🔐 <b>Falix требует подтверждение.</b>\\nОткрой ссылку и пройди проверку:\\n" + esc(result.actionUrl) + "\\n\\nNEXUS продолжит проверять сервер автоматически.";
+        text = "🔐 <b>FalixNodes требует подтверждение.</b>\\nНажми кнопку ниже, открой страницу FalixNodes и пройди проверку. NEXUS продолжит проверять сервер автоматически.";
       } else {
         text = "✅ <b>Запрос запуска принят FalixNodes.</b>\\nNEXUS проверяет статус каждую секунду.";
       }
       await bot.api.editMessageText(chatId, messageId, text, {
         parse_mode: "HTML",
         link_preview_options: { is_disabled: true },
-        reply_markup: { inline_keyboard: [] }
+        reply_markup: result.verificationRequired
+          ? { inline_keyboard: [[{ text: "🔐 Открыть проверку FalixNodes", url: result.actionUrl }]] }
+          : { inline_keyboard: [] }
       });
       const monitor = statusMonitors.get(String(chatId));
       if (monitor && monitor.messageId === messageId) {
