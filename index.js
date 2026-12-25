@@ -359,7 +359,7 @@ function isAddressedToBot(ctx, text = "") {
   const usernameMention = Boolean(
     botUsername && normalizedText.includes("@" + botUsername.toLocaleLowerCase("ru"))
   );
-  const nameMention = /(?:^|[^\p{L}\p{N}_])(?:nexus(?:\s+ai)?|бот)(?=$|[^\p{L}\p{N}_])/iu.test(messageText);
+  const nameMention = /^\s*(?:бот|nexus(?:\s+ai)?)(?:\b|[,!:?])/iu.test(messageText) || /(?:^|[^\p{L}\p{N}_])nexus(?:\s+ai)?(?=$|[^\p{L}\p{N}_])/iu.test(messageText);
 
   // Reply засчитывается только если отвечают именно на сообщение этого бота.
   const botId = bot.botInfo?.id;
@@ -3325,6 +3325,7 @@ async function deliverAnswer(ctx, userId, result) {
       .replace(/(?:^|\n)\s*💎\s*NEXUS Premium[^\n]*(?:\n[^\n]*)?/giu, "")
       .trim();
   }
+  if (isGroupChat(ctx)) rawAnswer = rawAnswer.replace(/(?:💎\\s*)?NEXUS\\s+(?:Premium|Ultra)[^\\n]*(?:\\n[^\\n]*)?/giu, "").replace(/(?:купи|оформи|приобрети)\\s+(?:подписк|premium|ultra)[^\\n]*/giu, "").trim();
   const answer = cleanMarkdownBold(rawAnswer);
   const sources = formatSources(result.annotations);
 
@@ -7171,7 +7172,7 @@ bot.on("message:text", async ctx => {
     if (/^(?:привет|здравствуй|здравствуйте|доброе утро|добрый день|добрый вечер|hello|hi|юз)$/iu.test(cleanedQuestion)) {
       await ctx.reply("Йо! 🎮 Я NEXUS — игровой ИИ-компаньон этой группы. Зови меня через @" + String(bot.botInfo?.username || "NEXUS") + " или ответом на моё сообщение. /commands — меню.", { reply_markup: groupMenuKeyboard() }); return;
     }
-    if (/^(?:что ты умеешь|какие у тебя возможности|что можешь|какие функции|список команд|помощь|help|команды)[?!.,\\s]*$/iu.test(cleanedQuestion)) {
+    if (/^(?:что ты умеешь|какие у тебя возможности|что можешь|какие функции|список команд|помощь|help|команды)[?!.,\\s]*$/iu.test(cleanedQuestion) || /(?:что|какие|расскажи|покажи).{0,70}(?:умеешь|можешь|возможност|функци|команд|о себе)/iu.test(cleanedQuestion)) {
       await ctx.reply(groupCommandsText(), { parse_mode: "HTML", reply_markup: groupMenuKeyboard() }); return;
     }
     if (cleanedQuestion) ctx.message.text = cleanedQuestion;
