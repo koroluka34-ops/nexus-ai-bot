@@ -166,8 +166,15 @@ function groupAdminFeaturesText() {
 // Automatic group moderation: first warning, second 10-minute mute, third ban.
 const groupRecentMessages = new Map();
 const groupProtectionSettings = new Map();
-function getGroupProtection(chatId) {
-  return groupProtectionSettings.get(String(chatId)) || { antispam: true, antiflood: true };
+async function getGroupProtection(chatId) {
+  const key = String(chatId);
+  if (groupProtectionSettings.has(key)) return groupProtectionSettings.get(key);
+  const stored = await readKvJson("nexus:groupprotection:" + key, null);
+  const settings = stored && typeof stored === "object"
+    ? { antispam: stored.antispam !== false, antiflood: stored.antiflood !== false }
+    : { antispam: true, antiflood: true };
+  groupProtectionSettings.set(key, settings);
+  return settings;
 }
 async function autoModerateGroupMessage(ctx) {
   if (!isGroupChat(ctx) || !ctx.from || ctx.from.is_bot || !ctx.message) return false;
@@ -181,7 +188,7 @@ async function autoModerateGroupMessage(ctx) {
   const recent = (groupRecentMessages.get(key) || []).filter(x => now - x.at < 30000);
   const normalized = body.toLowerCase().replace(/https?:\/\/\S+/g, "<link>").replace(/\s+/g, " ").slice(0, 500);
   recent.push({ at: now, text: normalized }); groupRecentMessages.set(key, recent.slice(-12));
-  const protection = getGroupProtection(ctx.chat.id);
+  const protection = await getGroupProtection(ctx.chat.id);
   const promo = protection.antispam && /https?:\/\//i.test(body) && /(?:куп|продам|продаю|скидк|подпис|заработ|инвестиц|крипт|казино|розыгрыш|подпиш|переходи|заходи|регистрируй|реклама)/iu.test(body);
   const repeated = protection.antiflood && recent.filter(x => x.text === normalized).length >= 3;
   const flood = protection.antiflood && recent.filter(x => now - x.at < 8000).length >= 7;
@@ -1130,6 +1137,8 @@ const rouletteSuite = installRoulette(bot, {
 
 const { installFalixSuite } = require("./modules/falix-suite");
 installFalixSuite(bot, { isAdmin: isNexusAdmin });
+const { installGroupCommunitySuite } = require("./modules/group-community-suite");
+installGroupCommunitySuite(bot, { readKvJson, writeKvJson, getNexusAdmins });
 
 // Shared generation queue: Premium jobs are picked before Free jobs.
 const generationQueue = [];
@@ -5965,32 +5974,27 @@ bot.command("antispam", async ctx => {
   if (!await requireGroupAdmin(ctx)) return;
   const value = String(ctx.match || "status").trim().toLowerCase();
   if (!["on", "off", "status"].includes(value)) return ctx.reply("Использование: /antispam on, /antispam off или /antispam status");
-  const settings = { ...getGroupProtection(ctx.chat.id), antispam: value === "on" ? true : value === "off" ? false : getGroupProtection(ctx.chat.id).antispam };
-  groupProtectionSettings.set(String(ctx.chat.id), settings);
-  return ctx.reply("🛡 Антиспам: " + (settings.antispam ? "ВКЛЮЧЁН" : "ВЫКЛЮЧЕН") + ". Фильтр рекламных ссылок с рекламными словами.");
-});
-bot.command("antispam", async ctx => {
-  if (!await requireGroupAdmin(ctx)) return;
-  const value = String(ctx.match || "status").trim().toLowerCase();
-  if (!["on", "off", "status"].includes(value)) return ctx.reply("Использование: /antispam on, /antispam off или /antispam status");
-  const current = getGroupProtection(ctx.chat.id);
+  const current = await getGroupProtection(ctx.chat.id);
   const settings = { ...current, antispam: value === "on" ? true : value === "off" ? false : current.antispam };
   groupProtectionSettings.set(String(ctx.chat.id), settings);
+  if (!await writeKvJson("nexus:groupprotection:" + ctx.chat.id, settings)) return ctx.reply("⚠️ Не удалось сохранить настройку антиспама в Cloudflare KV.");
   return ctx.reply("🛡 Антиспам: " + (settings.antispam ? "ВКЛЮЧЁН" : "ВЫКЛЮЧЕН") + ". Фильтр рекламных ссылок с рекламными словами.");
 });
 bot.command("antiflood", async ctx => {
   if (!await requireGroupAdmin(ctx)) return;
   const value = String(ctx.match || "status").trim().toLowerCase();
   if (!["on", "off", "status"].includes(value)) return ctx.reply("Использование: /antiflood on, /antiflood off или /antiflood status");
-  const settings = { ...getGroupProtection(ctx.chat.id), antiflood: value === "on" ? true : value === "off" ? false : getGroupProtection(ctx.chat.id).antiflood };
+  const current = await getGroupProtection(ctx.chat.id);
+  const settings = { ...current, antiflood: value === "on" ? true : value === "off" ? false : current.antiflood };
   groupProtectionSettings.set(String(ctx.chat.id), settings);
+  if (!await writeKvJson("nexus:groupprotection:" + ctx.chat.id, settings)) return ctx.reply("⚠️ Не удалось сохранить настройку антифлуда в Cloudflare KV.");
   return ctx.reply("🌊 Антифлуд: " + (settings.antiflood ? "ВКЛЮЧЁН" : "ВЫКЛЮЧЕН") + ". Повторы и частые сообщения учитываются автоматически.");
 });
 bot.command("groupstats", async ctx => {
   if (!await requireGroupAdmin(ctx)) return;
   try {
     const count = await ctx.api.getChatMemberCount(ctx.chat.id);
-    const settings = getGroupProtection(ctx.chat.id);
+    const settings = await getGroupProtection(ctx.chat.id);
     return ctx.reply("📊 <b>Статистика группы</b>\nУчастников: " + count + "\nАнтиспам: " + (settings.antispam ? "ВКЛ" : "ВЫКЛ") + "\nАнтифлуд: " + (settings.antiflood ? "ВКЛ" : "ВЫКЛ") + "\nПредупреждения хранятся отдельно для каждой группы.", { parse_mode: "HTML" });
   } catch (error) { return ctx.reply("Не удалось получить статистику: " + String(error.description || error.message).slice(0, 250)); }
 });
@@ -7789,11 +7793,20 @@ async function start() {
     { command: "adminhelp", description: "Справка администратора (админ)" },
     { command: "antiflood", description: "Включить или отключить антифлуд (админ группы)" },
     { command: "lock", description: "Закрыть чат (админ группы)" },
-    { command: "unlock", description: "Открыть чат (админ группы)" }
+    { command: "unlock", description: "Открыть чат (админ группы)" },
+    { command: "report", description: "Отправить жалобу модераторам" },
+    { command: "reports", description: "Список жалоб (админ группы)" },
+    { command: "report_done", description: "Закрыть жалобу (админ группы)" },
+    { command: "reprimand", description: "Выдать выговор (админ группы)" },
+    { command: "reprimands", description: "История выговоров (админ группы)" },
+    { command: "clearreprimands", description: "Очистить выговоры (админ группы)" },
+    { command: "skyforge_start", description: "Запустить SkyForge (доступно всем)" },
+    { command: "skyforge_stop", description: "Остановить SkyForge (админ NEXUS)" },
+    { command: "skyforge_restart", description: "Перезапустить SkyForge (админ NEXUS)" }
   ];
   const groupCommands = [
-    ...commonCommands.filter(item => !GROUP_PRIVATE_ONLY_COMMANDS.has(item.command)),
-    ...groupAdminCommands
+    ...groupAdminCommands,
+    ...commonCommands.filter(item => !GROUP_PRIVATE_ONLY_COMMANDS.has(item.command))
   ].filter((item, index, all) => all.findIndex(other => other.command === item.command) === index);
 
   // Полный нативный список всех зарегистрированных команд (Telegram показывает его при вводе "/").
