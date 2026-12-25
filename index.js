@@ -128,7 +128,7 @@ function groupCommandsText() {
 bot.use(async (ctx, next) => {
   if (ctx.chat?.type !== "group" && ctx.chat?.type !== "supergroup") return next();
   const raw = String(ctx.message?.text || ctx.message?.caption || "");
-  const match = raw.match(/^\\/([a-z0-9_]+)(?:@[a-z0-9_]+)?(?:\\s|$)/i);
+  const match = raw.match(/^\/([a-z0-9_]+)(?:@[a-z0-9_]+)?(?:\s|$)/i);
   if (!match) return next();
   const command = match[1].toLowerCase();
   if (command === "start" || command === "menu") {
