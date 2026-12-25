@@ -6217,7 +6217,7 @@ bot.on("message:new_chat_members", async ctx => {
   const keyboard = { inline_keyboard: [
     [{ text: "📜 Правила", callback_data: "nexuswelcome:rules" }, { text: "⛏️ О сервере", callback_data: "nexuswelcome:server" }],
     [{ text: "🎮 Как подключиться", callback_data: "nexuswelcome:connect" }],
-    [{ text: "📝 Подать жалобу", copy_text: { text: "/report " } }]
+    [{ text: "📝 Подать жалобу", url: "https://t.me/" + String(bot.botInfo?.username || "").replace(/^@/, "") + "?start=report_" + String(ctx.chat.id) }]
   ] };
   await ctx.reply(
     "👋 <b>Добро пожаловать в SkyForge Community!</b>\n\n" + mentions +
@@ -8027,7 +8027,7 @@ async function start() {
   const integrations = createIntegrationServer({ botToken: BOT_TOKEN, publicUrl: NEXUS_PUBLIC_URL, kvConfigured, readKvJson, writeKvJson });
   const robloxStudioBridge = createRobloxStudioBridge({ readKvJson, writeKvJson, verifySession: verifyNexusWebToken });
   const server = http.createServer((req, res) => {
-    if (req.url === "/report-app" || req.url.startsWith("/api/group-report/")) {
+    if (req.url.startsWith("/report-app") || req.url.startsWith("/api/group-report/")) {
       groupCommunitySuite.handleHttp(req, res).then(handled => { if (!handled && !res.headersSent) { res.writeHead(404); res.end(); } }).catch(error => { console.error("NEXUS GROUP REPORT:", error.message); if (!res.headersSent) { res.writeHead(500, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }); res.end(JSON.stringify({ error: "Ошибка формы жалобы." })); } });
       return;
     }
