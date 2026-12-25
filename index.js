@@ -6128,6 +6128,86 @@ bot.command("proactive", async ctx => {
     : "Самостоятельные сообщения выключены. Включить: /proactive_on");
 });
 
+// Приветствие отправляется только впервые замеченным участникам группы.
+// Telegram не присылает список старых участников, поэтому существующие участники
+// не получают массовое приветствие при установке бота.
+bot.on("message:new_chat_members", async ctx => {
+  if (!["group", "supergroup"].includes(ctx.chat?.type)) return;
+  const newcomers = (ctx.message?.new_chat_members || []).filter(user => user && !user.is_bot);
+  if (!newcomers.length) return;
+  const key = "nexus:group:welcomed:" + String(ctx.chat.id);
+  const knownRaw = await readKvJson(key, []);
+  const known = new Set(Array.isArray(knownRaw) ? knownRaw.map(String) : []);
+  const fresh = newcomers.filter(user => !known.has(String(user.id)));
+  if (!fresh.length) return;
+  for (const user of fresh) known.add(String(user.id));
+  const saved = await writeKvJson(key, [...known].slice(-5000));
+  if (!saved) console.warn("GROUP WELCOME: failed to persist member registry for", ctx.chat.id);
+  const mentions = fresh.map(user => {
+    const name = String(user.first_name || user.username || "участник").replace(/[&<>"]/g, ch => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;" }[ch]));
+    return '<a href="tg://user?id=' + user.id + '">' + name + '</a>';
+  }).join(", ");
+  const keyboard = new InlineKeyboard()
+    .text("📜 Правила", "nexuswelcome:rules")
+    .text("⛏️ О сервере", "nexuswelcome:server").row()
+    .text("🎮 Как подключиться", "nexuswelcome:connect")
+    .text("📝 Подать жалобу", { copy_text: { text: "/report " } });
+  await ctx.reply(
+    "👋 <b>Добро пожаловать в SkyForge Community!</b>\n\n" + mentions +
+    ", рады видеть тебя в нашей группе!\n\n" +
+    "Здесь общаемся о SkyForge, помогаем друг другу и следим за новостями сервера. " +
+    "Перед общением загляни в правила, а ниже — информация о сервере и подключении.",
+    { parse_mode: "HTML", reply_markup: keyboard, reply_parameters: { message_id: ctx.message.message_id } }
+  );
+});
+
+bot.callbackQuery("nexuswelcome:rules", async ctx => {
+  await ctx.answerCallbackQuery();
+  await ctx.editMessageText(
+    "📜 <b>ПРАВИЛА SKYFORGE COMMUNITY</b>\n\n" +
+    "1. Уважай участников и администрацию.\n" +
+    "2. Запрещены оскорбления, травля и угрозы.\n" +
+    "3. Не спамь, не флуди и не размещай рекламу без разрешения.\n" +
+    "4. Не используй читы, эксплойты и способы испортить игру другим.\n" +
+    "5. Не публикуй личные данные и вредоносные ссылки.\n" +
+    "6. Спорные ситуации решай спокойно; для нарушений используй /report.\n\n" +
+    "За нарушения возможны предупреждение, мут, кик или бан.",
+    { parse_mode: "HTML", reply_markup: new InlineKeyboard().text("⬅️ Назад", "nexuswelcome:home") }
+  ).catch(() => {});
+});
+bot.callbackQuery("nexuswelcome:server", async ctx => {
+  await ctx.answerCallbackQuery();
+  await ctx.editMessageText(
+    "⛏️ <b>SKYFORGE · Minecraft</b>\n\n" +
+    "Адрес: <code>skyyforge.falix.pro</code>\n" +
+    "Хостинг: FalixNodes\n" +
+    "Статус и запуск: /skyforge\n" +
+    "Информация: /skyforge_info\n" +
+    "Игроки онлайн: /skyforge_online",
+    { parse_mode: "HTML", reply_markup: new InlineKeyboard().text("📋 Скопировать адрес", { copy_text: { text: "skyyforge.falix.pro" } }).row().text("⬅️ Назад", "nexuswelcome:home") }
+  ).catch(() => {});
+});
+bot.callbackQuery("nexuswelcome:connect", async ctx => {
+  await ctx.answerCallbackQuery();
+  await ctx.editMessageText(
+    "🎮 <b>КАК ПОДКЛЮЧИТЬСЯ К SKYFORGE</b>\n\n" +
+    "1. Открой Minecraft.\n" +
+    "2. Перейди в «Сетевая игра» → «Добавить сервер».\n" +
+    "3. Вставь адрес: <code>skyyforge.falix.pro</code>.\n" +
+    "4. Сохрани сервер и нажми «Подключиться».\n\n" +
+    "Если сервер спит или выключен, используй /skyforge start. Если не получается зайти — напиши в группу.",
+    { parse_mode: "HTML", reply_markup: new InlineKeyboard().text("📋 Скопировать адрес", { copy_text: { text: "skyyforge.falix.pro" } }).row().text("⬅️ Назад", "nexuswelcome:home") }
+  ).catch(() => {});
+});
+bot.callbackQuery("nexuswelcome:home", async ctx => {
+  await ctx.answerCallbackQuery();
+  await ctx.editMessageText(
+    "👋 <b>Добро пожаловать в SkyForge Community!</b>\n\n" +
+    "Выбери нужный раздел: правила, информация о сервере или инструкция по подключению.",
+    { parse_mode: "HTML", reply_markup: new InlineKeyboard().text("📜 Правила", "nexuswelcome:rules").text("⛏️ О сервере", "nexuswelcome:server").row().text("🎮 Как подключиться", "nexuswelcome:connect") }
+  ).catch(() => {});
+});
+
 bot.command("start", async ctx => {
   if (isGroupChat(ctx)) return ctx.reply(groupCommandsText(), { parse_mode: "HTML", reply_markup: groupMenuKeyboard() });
   const startMemory = await loadMemory(ctx.from.id);
@@ -7671,6 +7751,10 @@ async function start() {
   // Native Telegram "/" command menu with short Russian descriptions.
   const commonCommands = [
     { command: "start", description: "Запустить бота и открыть приветствие" },
+    { command: "skyforge", description: "Статус SkyForge; /skyforge start — запуск" },
+    { command: "skyforge_start", description: "Запустить SkyForge без подтверждения" },
+    { command: "skyforge_stop", description: "Остановить SkyForge (админ группы)" },
+    { command: "skyforge_restart", description: "Перезапустить SkyForge (админ группы)" },
     { command: "code", description: "Создать игру, приложение, сайт или бота" },
     { command: "web", description: "Открыть NEXUS AI в браузере" },
     { command: "proactive", description: "Статус самостоятельных сообщений NEXUS" },
