@@ -293,26 +293,7 @@ function installFalixSuite(bot, options = {}) {
     });
   }
 
-  async function performPower(ctx, signal) {
-    if (!await requireAdmin(ctx)) return;
-    const labels = { start: "запуск", stop: "остановку", restart: "перезапуск" };
-    try {
-      const message = await ctx.reply("⏳ Отправляю запрос на " + labels[signal] + " SkyForge…");
-      const result = await sendPowerSignal(signal);
-      const text = result.accepted ? (signal === "start" ? "🚀 Запрос запуска принят." : signal === "stop" ? "🛑 Запрос остановки принят." : "🔄 Запрос перезапуска принят.")
-        : result.alreadyOnline ? "🟢 SkyForge уже онлайн." : result.alreadyOffline ? "🔴 SkyForge уже остановлен."
-        : result.alreadyStarting ? "🟡 SkyForge уже запускается." : result.alreadyStopping ? "🟠 SkyForge уже останавливается."
-        : result.offline ? "⚠️ Сервер оффлайн. Используй /skyforge_start."
-        : result.cooldown ? "⏳ Подожди " + result.cooldown + " сек."
-        : "⏳ Сервер уже выполняет другое действие.";
-      await ctx.api.editMessageText(ctx.chat.id, message.message_id, text);
-      if (result.accepted && signal !== "stop") await startStatusMonitor(bot, ctx.chat.id, message.message_id, null, true);
-    } catch (error) {
-      const data = error.data || {};
-      const actionUrl = data.error?.action_url || data.action_url || data.data?.action_url;
-      await ctx.reply("❌ FalixNodes: " + esc(error.message).slice(0, 500) + (actionUrl ? "\n" + esc(actionUrl) : ""), { parse_mode: "HTML", link_preview_options: { is_disabled: true } });
-    }
-  }
+
   async function replyStatus(ctx) {
     try {
       const canControl = Boolean(ctx.from && await isAdmin(ctx.from.id));
@@ -343,7 +324,7 @@ function installFalixSuite(bot, options = {}) {
 
   bot.callbackQuery("skyforge:cancel", async ctx => {
     await ctx.answerCallbackQuery({ text: "Отменено." }).catch(() => {});
-    await ctx.editMessageText("Действие отменено.").catch(() => {});
+    await ctx.editMessageText("Действие отменено.", { reply_markup: { inline_keyboard: [] } }).catch(() => {});
   });
 
   bot.callbackQuery(/^skyforge:confirm:(stop|restart)$/, async ctx => {
@@ -358,7 +339,7 @@ function installFalixSuite(bot, options = {}) {
       const text = result.accepted ? (signal === "stop" ? "🛑 Запрос остановки SkyForge принят." : "🔄 Запрос перезапуска SkyForge принят.")
         : result.alreadyOffline ? "🔴 SkyForge уже остановлен." : result.alreadyOnline ? "🟢 SkyForge уже онлайн."
         : result.cooldown ? "⏳ Подожди " + result.cooldown + " сек." : "⏳ Сервер уже выполняет другое действие.";
-      await ctx.editMessageText(text).catch(() => {});
+      await ctx.editMessageText(text, { reply_markup: { inline_keyboard: [] } }).catch(() => {});
       if (result.accepted && signal === "restart") await startStatusMonitor(bot, ctx.chat.id, ctx.callbackQuery.message.message_id, null, true);
     } catch (error) {
       await ctx.editMessageText("❌ FalixNodes: " + esc(error.message).slice(0, 500)).catch(() => {});
@@ -366,11 +347,11 @@ function installFalixSuite(bot, options = {}) {
   });
 
   bot.callbackQuery("skyforge:start", async ctx => {
-    await ctx.answerCallbackQuery({ text: "Проверяю запуск SkyForge…" }).catch(() => {});
     if (!ctx.from || !await isAdmin(ctx.from.id)) {
       await ctx.answerCallbackQuery({ text: "Только для администраторов NEXUS.", show_alert: true }).catch(() => {});
       return;
     }
+    await ctx.answerCallbackQuery({ text: "Проверяю запуск SkyForge…" }).catch(() => {});
     const chatId = ctx.chat?.id;
     const messageId = ctx.callbackQuery?.message?.message_id;
     if (!chatId || !messageId) return;
