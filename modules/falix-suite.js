@@ -85,6 +85,40 @@ async function getQueue() {
   }
 }
 
+const onlineWatchers = new Map();
+
+function watchForOnline(bot, chatId) {
+  if (!SERVER_ID || !chatId) return;
+  let watcher = onlineWatchers.get(SERVER_ID);
+  if (watcher) { watcher.chatIds.add(chatId); return; }
+  watcher = { chatIds: new Set([chatId]), startedAt: Date.now(), timer: null, running: false };
+  onlineWatchers.set(SERVER_ID, watcher);
+  const poll = async () => {
+    if (watcher.running) return;
+    watcher.running = true;
+    try {
+      if (Date.now() - watcher.startedAt > 30 * 60 * 1000) {
+        onlineWatchers.delete(SERVER_ID); clearTimeout(watcher.timer);
+        console.warn("FALIX: stopped watching SkyForge after 30 minutes without online status");
+        return;
+      }
+      const current = await getStatus();
+      if (/running|online|started/i.test(String(current.status))) {
+        onlineWatchers.delete(SERVER_ID); clearTimeout(watcher.timer);
+        const message = "🟢 <b>SkyForge успешно запущен и уже онлайн!</b>\\nАдрес: <code>skyyforge.falix.pro</code>";
+        for (const targetChatId of watcher.chatIds) {
+          await bot.api.sendMessage(targetChatId, message, { parse_mode: "HTML", link_preview_options: { is_disabled: true } }).catch(error => console.warn("FALIX: could not send online notification:", error.message));
+        }
+        console.log("FALIX: SkyForge online notification sent");
+        return;
+      }
+    } catch (error) { console.warn("FALIX online watcher:", error.message); }
+    finally { watcher.running = false; }
+    if (onlineWatchers.get(SERVER_ID) === watcher) watcher.timer = setTimeout(poll, 10000);
+  };
+  watcher.timer = setTimeout(poll, 5000);
+}
+
 async function statusText() {
   const result = await getStatus();
   const p = result.data;
@@ -150,17 +184,20 @@ function installFalixSuite(bot) {
       if (result.alreadyOnline) {
         await ctx.api.editMessageText(ctx.chat.id, message.message_id, "🟢 <b>SkyForge уже онлайн!</b>\n<code>skyyforge.falix.pro</code>", { parse_mode: "HTML" });
       } else if (result.alreadyStarting) {
+        watchForOnline(bot, ctx.chat.id);
         const q = result.queue && queueDescription(result.queue);
-        await ctx.api.editMessageText(ctx.chat.id, message.message_id, "🟡 <b>SkyForge уже запускается.</b>" + (q ? "\n" + esc(q) : "") + "\nПовторный запрос не отправлял.", { parse_mode: "HTML" });
+        await ctx.api.editMessageText(ctx.chat.id, message.message_id, "🟡 <b>SkyForge уже запускается.</b>" + (q ? "\n" + esc(q) : "") + "\nNEXUS сообщит, когда сервер станет онлайн.", { parse_mode: "HTML" });
       } else if (result.cooldown) {
         await ctx.api.editMessageText(ctx.chat.id, message.message_id, "⏳ Запрос запуска уже недавно отправлялся. Подожди " + result.cooldown + " сек. и проверь /skyforge.", { parse_mode: "HTML" });
       } else if (result.busy) {
         await ctx.api.editMessageText(ctx.chat.id, message.message_id, "⏳ NEXUS уже обрабатывает запрос запуска SkyForge.", { parse_mode: "HTML" });
       } else if (result.verificationRequired) {
-        await ctx.api.editMessageText(ctx.chat.id, message.message_id, "🔐 Falix требует ручное подтверждение запуска. Открой ссылку и пройди проверку:\n" + esc(result.actionUrl), { parse_mode: "HTML", link_preview_options: { is_disabled: true } });
+        watchForOnline(bot, ctx.chat.id);
+        await ctx.api.editMessageText(ctx.chat.id, message.message_id, "🔐 Falix требует ручное подтверждение запуска. Открой ссылку и пройди проверку:\n" + esc(result.actionUrl) + "\n\nПосле подтверждения NEXUS автоматически дождётся запуска и напишет, когда сервер станет онлайн.", { parse_mode: "HTML", link_preview_options: { is_disabled: true } });
       } else {
+        watchForOnline(bot, ctx.chat.id);
         const q = result.queue && queueDescription(result.queue);
-        await ctx.api.editMessageText(ctx.chat.id, message.message_id, "✅ <b>Falix принял запрос запуска SkyForge.</b>\nСервер ещё не обязательно онлайн — проверяю состояние через /skyforge." + (q ? "\n" + esc(q) : ""), { parse_mode: "HTML" });
+        await ctx.api.editMessageText(ctx.chat.id, message.message_id, "✅ <b>Falix принял запрос запуска SkyForge.</b>\nNEXUS автоматически сообщит, когда сервер станет онлайн." + (q ? "\n" + esc(q) : ""), { parse_mode: "HTML" });
       }
     } catch (error) {
       const data = error.data || {};
