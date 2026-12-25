@@ -27,7 +27,7 @@ async function falixRequest(path, options = {}) {
   let data = {};
   try { data = raw ? JSON.parse(raw) : {}; } catch { data = { message: raw.slice(0, 500) }; }
   if (!response.ok) {
-    const error = new Error(String(data.message || data.error || data.detail || ("Falix API HTTP " + response.status)));
+    const error = new Error(String(data.error?.message || data.message || data.detail || (typeof data.error === "string" ? data.error : "") || ("Falix API HTTP " + response.status)));
     error.status = response.status;
     error.data = data;
     throw error;
@@ -58,7 +58,7 @@ function findStatus(payload) {
 function queueDescription(payload) {
   const p = unwrap(payload);
   const position = p.position ?? p.queue_position ?? p.queue?.position;
-  const wait = p.estimated_wait ?? p.estimated_wait_seconds ?? p.wait_seconds ?? p.queue?.estimated_wait;
+  const wait = p.estimated_wait ?? p.estimated_wait_seconds ?? p.queue?.estimated_wait;
   const parts = [];
   if (position != null) parts.push("позиция в очереди: " + position);
   if (wait != null) {
@@ -128,7 +128,7 @@ async function startServer() {
     return { accepted: true, response: response.data, queue: await getQueue() };
   } catch (error) {
     const data = error.data || {};
-    const actionUrl = data.action_url || data.verification_url || data.url || data.data?.action_url;
+    const actionUrl = data.error?.action_url || data.action_url || data.verification_url || data.url || data.data?.action_url;
     if (actionUrl && /^https:\/\//i.test(actionUrl)) return { verificationRequired: true, actionUrl };
     throw error;
   } finally {
@@ -164,7 +164,7 @@ function installFalixSuite(bot) {
       }
     } catch (error) {
       const data = error.data || {};
-      const actionUrl = data.action_url || data.data?.action_url;
+      const actionUrl = data.error?.action_url || data.action_url || data.data?.action_url;
       const extra = actionUrl && /^https:\/\//i.test(actionUrl) ? "\nПодтверждение: " + esc(actionUrl) : "";
       const msg = "❌ Ошибка FalixNodes: " + esc(error.message).slice(0, 650) + extra +
         (error.status === 401 || error.status === 403 ? "\nПроверь API-ключ и разрешения Servers: See, Console: See/Change." : "");
