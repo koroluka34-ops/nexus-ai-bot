@@ -6277,7 +6277,7 @@ bot.callbackQuery("nexuswelcome:home", async ctx => {
 
 bot.command("start", async ctx => {
   if (isGroupChat(ctx)) return ctx.reply(groupCommandsText(), { parse_mode: "HTML", reply_markup: groupMenuKeyboard() });
-  const reportStart = String(ctx.match || "").match(/^report_(-?\\d+)$/);
+  const reportStart = String(ctx.match || "").match(/^report_(-?\d+)$/);
   if (reportStart) {
     const reportUrl = NEXUS_PUBLIC_URL + "/report-app?chatId=" + encodeURIComponent(reportStart[1]);
     return ctx.reply("🚩 <b>ФОРМА ЖАЛОБЫ NEXUS</b>\n\nНажми кнопку ниже, чтобы открыть мини-приложение: выбери участника, просмотри его карточку и отправь причину с необязательным фото-доказательством.", { parse_mode: "HTML", reply_markup: { inline_keyboard: [[{ text: "📝 Открыть мини-приложение", web_app: { url: reportUrl } }]] } });
