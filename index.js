@@ -190,7 +190,7 @@ bot.use(async (ctx, next) => {
     await ctx.reply(groupCommandsText(), { parse_mode: "HTML", reply_markup: groupMenuKeyboard() });
     return;
   }
-  if (GROUP_PRIVATE_ONLY_COMMANDS.has(command) || !GROUP_ALLOWED_COMMANDS.has(command)) {
+  if (GROUP_PRIVATE_ONLY_COMMANDS.has(command)) {
     await ctx.reply("Эта команда работает в личном чате, потому что использует личные настройки или данные аккаунта. Остальные общие инструменты доступны в группе. Напиши /commands.");
     return;
   }
@@ -7668,7 +7668,16 @@ async function start() {
     { command: "unban", description: "Разблокировать участника (админ)" },
     { command: "purge", description: "Удалить сообщения (админ)" },
     { command: "pin", description: "Закрепить сообщение (админ)" },
-    { command: "unpin", description: "Открепить сообщение (админ)" }
+    { command: "unpin", description: "Открепить сообщение (админ)" },
+    { command: "antispam", description: "Настроить антиспам группы (админ)" },
+    { command: "autoflow", description: "Автоматические сценарии группы (админ)" },
+    { command: "groupstats", description: "Статистика группы (админ)" },
+    { command: "groupmode", description: "Режим работы NEXUS в группе (админ)" },
+    { command: "rule", description: "Правила и фильтры группы (админ)" },
+    { command: "watch", description: "Добавить отслеживание (админ)" },
+    { command: "watches", description: "Список отслеживаний (админ)" },
+    { command: "unwatch", description: "Удалить отслеживание (админ)" },
+    { command: "adminhelp", description: "Справка администратора (админ)" }
   ];
   const groupCommands = [
     ...commonCommands.filter(item => !GROUP_PRIVATE_ONLY_COMMANDS.has(item.command)),
