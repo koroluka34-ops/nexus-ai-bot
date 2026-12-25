@@ -128,26 +128,33 @@ function groupCatalogItems(key) {
 }
 function groupMenuKeyboard() {
   const keyboard = new InlineKeyboard();
-  const preferred = ["chat", "search", "media", "voice", "files", "agent", "tools", "security", "community", "crypto", "info", "admin"];
+  const preferred = ["chat", "search", "media", "voice", "files", "agent", "tools", "security", "community", "crypto", "info"];
   const keys = preferred.filter(key => groupCatalogItems(key).length);
-  for (let i = 0; i < keys.length; i += 2) {
-    const a = keys[i], b = keys[i + 1];
-    keyboard.text(COMMAND_CATALOG[a].title, "nexusgroup:cat:" + a);
-    if (b) keyboard.text(COMMAND_CATALOG[b].title, "nexusgroup:cat:" + b);
-    keyboard.row();
-  }
+  // One full-width row per category prevents the keyboard from being pushed sideways.
+  for (const key of keys) keyboard.text(COMMAND_CATALOG[key].title, "nexusgroup:cat:" + key).row();
   return keyboard.text("🛡 Модерация группы", "nexusgroup:admin").row()
     .text("ℹ️ Как пользоваться", "nexusgroup:about");
 }
 function groupCategoryKeyboard(key) {
   const keyboard = new InlineKeyboard();
   const items = groupCatalogItems(key);
-  for (let i = 0; i < items.length; i += 2) {
-    const a = items[i], b = items[i + 1];
-    keyboard.text(a[1], "nexusgroup:cmd:" + key + ":" + a[0]);
-    if (b) keyboard.text(b[1], "nexusgroup:cmd:" + key + ":" + b[0]);
-    keyboard.row();
-  }
+  // Keep each action on its own row for a clean, centered mobile layout.
+  for (const item of items) keyboard.text(item[1], "nexusgroup:cmd:" + key + ":" + item[0]).row();
+  return keyboard.text("⬅️ Все разделы", "nexusgroup:home");
+}
+function groupAdminKeyboard() {
+  const keyboard = new InlineKeyboard();
+  const actions = [
+    ["/warn", "⚠️ Предупредить"], ["/warnings", "📋 История предупреждений"],
+    ["/clearwarns", "🧹 Очистить предупреждения"], ["/mute 10m", "🔇 Мут 10 минут"],
+    ["/unmute", "🔊 Снять мут"], ["/kick", "👢 Кик"],
+    ["/ban", "🔨 Бан"], ["/unban", "♻️ Разбан"],
+    ["/purge 10", "🧹 Удалить 10 сообщений"], ["/pin", "📌 Закрепить"],
+    ["/unpin", "📍 Открепить"], ["/antispam status", "🛡 Антиспам"],
+    ["/antiflood status", "🌊 Антифлуд"], ["/lock", "🔒 Закрыть чат"],
+    ["/unlock", "🔓 Открыть чат"], ["/groupstats", "📊 Статистика"]
+  ];
+  for (const [command, label] of actions) keyboard.text(label, { copy_text: { text: command } }).row();
   return keyboard.text("⬅️ Все разделы", "nexusgroup:home");
 }
 function groupCommandsText() {
@@ -158,6 +165,10 @@ function groupAdminFeaturesText() {
 }
 // Automatic group moderation: first warning, second 10-minute mute, third ban.
 const groupRecentMessages = new Map();
+const groupProtectionSettings = new Map();
+function getGroupProtection(chatId) {
+  return groupProtectionSettings.get(String(chatId)) || { antispam: true, antiflood: true };
+}
 async function autoModerateGroupMessage(ctx) {
   if (!isGroupChat(ctx) || !ctx.from || ctx.from.is_bot || !ctx.message) return false;
   const body = String(ctx.message.text || ctx.message.caption || "").trim();
@@ -170,9 +181,10 @@ async function autoModerateGroupMessage(ctx) {
   const recent = (groupRecentMessages.get(key) || []).filter(x => now - x.at < 30000);
   const normalized = body.toLowerCase().replace(/https?:\/\/\S+/g, "<link>").replace(/\s+/g, " ").slice(0, 500);
   recent.push({ at: now, text: normalized }); groupRecentMessages.set(key, recent.slice(-12));
-  const promo = /https?:\/\//i.test(body) && /(?:куп|продам|продаю|скидк|подпис|заработ|инвестиц|крипт|казино|розыгрыш|подпиш|переходи|заходи|регистрируй|реклама)/iu.test(body);
-  const repeated = recent.filter(x => x.text === normalized).length >= 3;
-  const flood = recent.filter(x => now - x.at < 8000).length >= 7;
+  const protection = getGroupProtection(ctx.chat.id);
+  const promo = protection.antispam && /https?:\/\//i.test(body) && /(?:куп|продам|продаю|скидк|подпис|заработ|инвестиц|крипт|казино|розыгрыш|подпиш|переходи|заходи|регистрируй|реклама)/iu.test(body);
+  const repeated = protection.antiflood && recent.filter(x => x.text === normalized).length >= 3;
+  const flood = protection.antiflood && recent.filter(x => now - x.at < 8000).length >= 7;
   const abuse = /(?:идиот|дебил|ублюд|мраз|тварь|заткнись|пош[её]л\s+нах)/iu.test(body);
   if (!(promo || repeated || flood || abuse)) return false;
   await ctx.api.deleteMessage(ctx.chat.id, ctx.message.message_id).catch(() => {});
@@ -231,7 +243,16 @@ bot.use(async (ctx, next) => {
 bot.callbackQuery("nexusgroup:home", async ctx => { await ctx.answerCallbackQuery(); await ctx.editMessageText(groupCommandsText(), { parse_mode: "HTML", reply_markup: groupMenuKeyboard() }).catch(() => {}); });
 bot.callbackQuery("nexusgroup:commands", async ctx => { await ctx.answerCallbackQuery(); await ctx.editMessageText(groupCommandsText(), { parse_mode: "HTML", reply_markup: groupMenuKeyboard() }).catch(() => {}); });
 bot.callbackQuery("nexusgroup:user", async ctx => { await ctx.answerCallbackQuery(); await ctx.editMessageText(groupCommandsText(), { parse_mode: "HTML", reply_markup: groupMenuKeyboard() }).catch(() => {}); });
-bot.callbackQuery("nexusgroup:admin", async ctx => { await ctx.answerCallbackQuery(); await ctx.editMessageText(groupAdminFeaturesText(), { parse_mode: "HTML", reply_markup: new InlineKeyboard().text("⬅️ Все разделы", "nexusgroup:home") }).catch(() => {}); });
+bot.callbackQuery("nexusgroup:admin", async ctx => {
+  let allowed = false;
+  try {
+    const member = await ctx.api.getChatMember(ctx.chat.id, ctx.from.id);
+    allowed = ["creator", "administrator"].includes(member.status);
+  } catch {}
+  if (!allowed) return ctx.answerCallbackQuery({ text: "Раздел доступен только администраторам этой группы.", show_alert: true });
+  await ctx.answerCallbackQuery();
+  await ctx.editMessageText(groupAdminFeaturesText(), { parse_mode: "HTML", reply_markup: groupAdminKeyboard() }).catch(() => {});
+});
 bot.callbackQuery("nexusgroup:about", async ctx => { await ctx.answerCallbackQuery(); await ctx.editMessageText("ℹ️ <b>Как пользоваться NEXUS</b>\n\n• Напиши @"+String(bot.botInfo?.username || "NEXUS")+" и вопрос.\n• Или ответь на сообщение NEXUS.\n• Фото, голос, видео и документы тоже отправляй с упоминанием или ответом на сообщение бота.\n• Выбери нужную функцию кнопками в меню.\n\nВ обычные разговоры без обращения я не вмешиваюсь.", { parse_mode: "HTML", reply_markup: new InlineKeyboard().text("⬅️ Все разделы", "nexusgroup:home") }).catch(() => {}); });
 bot.callbackQuery(/^nexusgroup:cat:([a-z]+)$/, async ctx => { const key = ctx.match[1]; await ctx.answerCallbackQuery(); const category = COMMAND_CATALOG[key]; const items = groupCatalogItems(key); if (!category || !items.length) return; await ctx.editMessageText(category.title + "\n\nВыбери функцию:", { reply_markup: groupCategoryKeyboard(key) }).catch(() => {}); });
 bot.callbackQuery(/^nexusgroup:cmd:([a-z]+):([a-z0-9]+)$/, async ctx => { const key = ctx.match[1], id = ctx.match[2]; await ctx.answerCallbackQuery(); const item = groupCatalogItems(key).find(entry => entry[0] === id); if (!item) return; const [_, command, description, example] = item; await ctx.editMessageText("✨ <b>"+command.replace(/&/g,"&amp;").replace(/</g,"&lt;")+"</b>\n\n"+description+"\n\n🧪 <b>Пример:</b>\n<code>"+example.replace(/&/g,"&amp;").replace(/</g,"&lt;")+"</code>\n\nНажми «Скопировать команду» и допиши запрос.", { parse_mode: "HTML", reply_markup: { inline_keyboard: [[{text:"📋 Скопировать команду",copy_text:{text:command}}],[{text:"⬅️ К функциям",callback_data:"nexusgroup:cat:"+key}],[{text:"🏠 Все разделы",callback_data:"nexusgroup:home"}]] } }).catch(() => {}); });
@@ -5937,6 +5958,45 @@ bot.command("unpin", async ctx => {
 // GROUP MODE — SHARED CHAT CONTEXT, NO PERSONAL MEMORY
 // ======================================================
 
+bot.command("antispam", async ctx => {
+  if (!await requireGroupAdmin(ctx)) return;
+  const value = String(ctx.match || "status").trim().toLowerCase();
+  if (!["on", "off", "status"].includes(value)) return ctx.reply("Использование: /antispam on, /antispam off или /antispam status");
+  const settings = { ...getGroupProtection(ctx.chat.id), antispam: value === "on" ? true : value === "off" ? false : getGroupProtection(ctx.chat.id).antispam };
+  groupProtectionSettings.set(String(ctx.chat.id), settings);
+  return ctx.reply("🛡 Антиспам: " + (settings.antispam ? "ВКЛЮЧЁН" : "ВЫКЛЮЧЕН") + ". Фильтр рекламных ссылок с рекламными словами.");
+});
+bot.command("antiflood", async ctx => {
+  if (!await requireGroupAdmin(ctx)) return;
+  const value = String(ctx.match || "status").trim().toLowerCase();
+  if (!["on", "off", "status"].includes(value)) return ctx.reply("Использование: /antiflood on, /antiflood off или /antiflood status");
+  const settings = { ...getGroupProtection(ctx.chat.id), antiflood: value === "on" ? true : value === "off" ? false : getGroupProtection(ctx.chat.id).antiflood };
+  groupProtectionSettings.set(String(ctx.chat.id), settings);
+  return ctx.reply("🌊 Антифлуд: " + (settings.antiflood ? "ВКЛЮЧЁН" : "ВЫКЛЮЧЕН") + ". Повторы и частые сообщения учитываются автоматически.");
+});
+bot.command("groupstats", async ctx => {
+  if (!await requireGroupAdmin(ctx)) return;
+  try {
+    const count = await ctx.api.getChatMemberCount(ctx.chat.id);
+    const settings = getGroupProtection(ctx.chat.id);
+    return ctx.reply("📊 <b>Статистика группы</b>\nУчастников: " + count + "\nАнтиспам: " + (settings.antispam ? "ВКЛ" : "ВЫКЛ") + "\nАнтифлуд: " + (settings.antiflood ? "ВКЛ" : "ВЫКЛ") + "\nПредупреждения хранятся отдельно для каждой группы.", { parse_mode: "HTML" });
+  } catch (error) { return ctx.reply("Не удалось получить статистику: " + String(error.description || error.message).slice(0, 250)); }
+});
+bot.command("lock", async ctx => {
+  if (!await requireGroupAdmin(ctx)) return;
+  try {
+    await ctx.api.setChatPermissions(ctx.chat.id, { can_send_messages: false, can_send_audios: false, can_send_documents: false, can_send_photos: false, can_send_videos: false, can_send_video_notes: false, can_send_voice_notes: false, can_send_polls: false, can_send_other_messages: false, can_add_web_page_previews: false });
+    return ctx.reply("🔒 Чат закрыт для отправки сообщений обычными участниками. Администраторы сохраняют свои права.");
+  } catch (error) { return ctx.reply("Не удалось закрыть чат: " + String(error.description || error.message).slice(0, 250)); }
+});
+bot.command("unlock", async ctx => {
+  if (!await requireGroupAdmin(ctx)) return;
+  try {
+    await ctx.api.setChatPermissions(ctx.chat.id, { can_send_messages: true, can_send_audios: true, can_send_documents: true, can_send_photos: true, can_send_videos: true, can_send_video_notes: true, can_send_voice_notes: true, can_send_polls: true, can_send_other_messages: true, can_add_web_page_previews: true });
+    return ctx.reply("🔓 Отправка сообщений снова разрешена участникам.");
+  } catch (error) { return ctx.reply("Не удалось открыть чат: " + String(error.description || error.message).slice(0, 250)); }
+});
+
 bot.command("groupmode", async ctx => {
   if (ctx.chat.type !== "group" && ctx.chat.type !== "supergroup") {
     return ctx.reply("Эта команда работает только в группах Telegram.");
@@ -7709,7 +7769,13 @@ async function start() {
     { command: "watch", description: "Добавить отслеживание (админ)" },
     { command: "watches", description: "Список отслеживаний (админ)" },
     { command: "unwatch", description: "Удалить отслеживание (админ)" },
-    { command: "adminhelp", description: "Справка администратора (админ)" }
+    { command: "adminhelp", description: "Справка администратора (админ)" },
+    { command: "antiflood", description: "Включить или отключить антифлуд (админ группы)" },
+    { command: "lock", description: "Закрыть чат (админ группы)" },
+    { command: "unlock", description: "Открыть чат (админ группы)" },
+    { command: "antiflood", description: "Включить или отключить антифлуд (админ группы)" },
+    { command: "lock", description: "Закрыть чат (админ группы)" },
+    { command: "unlock", description: "Открыть чат (админ группы)" }
   ];
   const groupCommands = [
     ...commonCommands.filter(item => !GROUP_PRIVATE_ONLY_COMMANDS.has(item.command)),
