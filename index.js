@@ -161,7 +161,7 @@ function groupCommandsText() {
   return "👋 <b>NEXUS AI — меню группы</b>\n\nПолноценные общие функции основного бота: ИИ и поиск, фото и изображения, голос и аудио, документы, генерация, агенты и инструменты. Игры с колесом, личная память и персональные настройки здесь отключены.\n\nПозови меня через @" + String(bot.botInfo?.username || "NEXUS") + " или ответь на моё сообщение. В обычный разговор не вмешиваюсь. Выбери раздел ниже:";
 }
 function groupAdminFeaturesText() {
-  return "🛡 <b>АДМИНИСТРИРОВАНИЕ ГРУППЫ</b>\n\nМодерация: /warn, /warnings, /clearwarns, /mute, /unmute, /kick, /ban, /unban.\nСообщения: /purge, /pin, /unpin.\nЗащита и автоматизация: /antispam, /autoflow, /groupmode, /rule.\nМониторинг: /groupstats, /watch, /watches, /unwatch.\nСправка: /adminhelp.\n\nДоступно администраторам группы. Для удаления сообщений и наказаний нужны соответствующие права Telegram.";
+  return "🛡 <b>АДМИНИСТРИРОВАНИЕ ГРУППЫ</b>\n\nУчастники: /warn, /warnings, /clearwarns, /mute, /unmute, /kick, /ban, /unban.\nСообщения: /purge, /pin, /unpin.\nЗащита: /antispam, /antiflood, /lock, /unlock.\nСтатистика: /groupstats.\n\nКоманды доступны только администраторам этой группы. Для удаления сообщений, блокировок и ограничений NEXUS нужны соответствующие права администратора Telegram.";
 }
 // Automatic group moderation: first warning, second 10-minute mute, third ban.
 const groupRecentMessages = new Map();
@@ -5966,6 +5966,15 @@ bot.command("antispam", async ctx => {
   groupProtectionSettings.set(String(ctx.chat.id), settings);
   return ctx.reply("🛡 Антиспам: " + (settings.antispam ? "ВКЛЮЧЁН" : "ВЫКЛЮЧЕН") + ". Фильтр рекламных ссылок с рекламными словами.");
 });
+bot.command("antispam", async ctx => {
+  if (!await requireGroupAdmin(ctx)) return;
+  const value = String(ctx.match || "status").trim().toLowerCase();
+  if (!["on", "off", "status"].includes(value)) return ctx.reply("Использование: /antispam on, /antispam off или /antispam status");
+  const current = getGroupProtection(ctx.chat.id);
+  const settings = { ...current, antispam: value === "on" ? true : value === "off" ? false : current.antispam };
+  groupProtectionSettings.set(String(ctx.chat.id), settings);
+  return ctx.reply("🛡 Антиспам: " + (settings.antispam ? "ВКЛЮЧЁН" : "ВЫКЛЮЧЕН") + ". Фильтр рекламных ссылок с рекламными словами.");
+});
 bot.command("antiflood", async ctx => {
   if (!await requireGroupAdmin(ctx)) return;
   const value = String(ctx.match || "status").trim().toLowerCase();
@@ -7770,9 +7779,6 @@ async function start() {
     { command: "watches", description: "Список отслеживаний (админ)" },
     { command: "unwatch", description: "Удалить отслеживание (админ)" },
     { command: "adminhelp", description: "Справка администратора (админ)" },
-    { command: "antiflood", description: "Включить или отключить антифлуд (админ группы)" },
-    { command: "lock", description: "Закрыть чат (админ группы)" },
-    { command: "unlock", description: "Открыть чат (админ группы)" },
     { command: "antiflood", description: "Включить или отключить антифлуд (админ группы)" },
     { command: "lock", description: "Закрыть чат (админ группы)" },
     { command: "unlock", description: "Открыть чат (админ группы)" }
