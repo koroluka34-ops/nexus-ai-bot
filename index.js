@@ -7970,9 +7970,9 @@ async function start() {
     }
     // Stop/restart commands are exposed only in group administrator menus.
     const groupAdminScopeCommands = [
-      ...groupCommands,
       { command: "skyforge_stop", description: "Остановить SkyForge (администратор)" },
-      { command: "skyforge_restart", description: "Перезапустить SkyForge (администратор)" }
+      { command: "skyforge_restart", description: "Перезапустить SkyForge (администратор)" },
+      ...groupCommands
     ].filter((item, index, all) => all.findIndex(other => other.command === item.command) === index).slice(0, 100);
     await bot.api.setMyCommands(groupAdminScopeCommands, { scope: { type: "all_chat_administrators" } });
     await bot.api.setMyCommands(groupAdminScopeCommands, { scope: { type: "all_chat_administrators" }, language_code: "ru" });
