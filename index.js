@@ -7694,6 +7694,7 @@ async function start() {
     { command: "memory", description: "Посмотреть сохранённую память" },
     { command: "minecraft", description: "Анализ Minecraft-логов и конфигов" },
     { command: "skyforge", description: "Статус и запуск сервера SkyForge на FalixNodes" },
+    { command: "falix", description: "Проверить статус сервера FalixNodes" },
     { command: "music", description: "Распознать или создать музыку" },
     { command: "editphoto", description: "Изменить фото с помощью ИИ" },
     { command: "website", description: "Создать HTML-сайт" },
