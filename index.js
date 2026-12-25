@@ -115,19 +115,46 @@ const GROUP_ALLOWED_COMMANDS = new Set([
   "pin", "unpin", "adminhelp", "giftgrant", "premiumgrant", "start"
 ]);
 
+// Групповое меню использует тот же каталог функций, что и личный NEXUS,
+// но скрывает личные настройки/память и игровые/платёжные разделы.
+const GROUP_HIDDEN_CATALOGS = new Set(["memory", "habits", "games"]);
+function groupCatalogItems(key) {
+  const category = COMMAND_CATALOG[key];
+  if (!category || GROUP_HIDDEN_CATALOGS.has(key)) return [];
+  return category.items.filter(item => {
+    const command = String(item[1] || "").replace(/^\\//, "").split(/\\s+/)[0].toLowerCase();
+    return !GROUP_PRIVATE_ONLY_COMMANDS.has(command) && !["roulette", "roulettehistory", "roulettewins", "spinadd", "roulettebalance", "premium", "terms", "starcheck", "paysupport"].includes(command);
+  });
+}
 function groupMenuKeyboard() {
-  return new InlineKeyboard()
-    .text("📚 Команды и функции", "nexusgroup:user")
-    .text("🛡 Администраторам", "nexusgroup:admin");
+  const keyboard = new InlineKeyboard();
+  const preferred = ["chat", "search", "media", "voice", "files", "agent", "tools", "security", "community", "crypto", "info", "admin"];
+  const keys = preferred.filter(key => groupCatalogItems(key).length);
+  for (let i = 0; i < keys.length; i += 2) {
+    const a = keys[i], b = keys[i + 1];
+    keyboard.text(COMMAND_CATALOG[a].title, "nexusgroup:cat:" + a);
+    if (b) keyboard.text(COMMAND_CATALOG[b].title, "nexusgroup:cat:" + b);
+    keyboard.row();
+  }
+  return keyboard.text("🛡 Модерация группы", "nexusgroup:admin").row()
+    .text("ℹ️ Как пользоваться", "nexusgroup:about");
+}
+function groupCategoryKeyboard(key) {
+  const keyboard = new InlineKeyboard();
+  const items = groupCatalogItems(key);
+  for (let i = 0; i < items.length; i += 2) {
+    const a = items[i], b = items[i + 1];
+    keyboard.text(a[1], "nexusgroup:cmd:" + key + ":" + a[0]);
+    if (b) keyboard.text(b[1], "nexusgroup:cmd:" + key + ":" + b[0]);
+    keyboard.row();
+  }
+  return keyboard.text("⬅️ Все разделы", "nexusgroup:home");
 }
 function groupCommandsText() {
-  return "👥 <b>NEXUS AI — возможности группы</b>\n\nЯ сохранил общие инструменты основного NEXUS: ИИ-ответы и поиск, работу с фото/видео/файлами, генерацию контента, перевод, обучение, разработку, утилиты и инструменты управления группой.\n\nПозови меня через @" + String(bot.botInfo?.username || "NEXUS") + " или ответь на моё сообщение. В обычный разговор без обращения не вмешиваюсь.\n\nНажми «Команды и функции» или «Администраторам» — список откроется прямо в этом сообщении.";
-}
-function groupUserFeaturesText() {
-  return "📚 <b>ОСНОВНЫЕ ФУНКЦИИ NEXUS В ГРУППЕ</b>\n\n🧠 ИИ: вопросы, объяснения, исследование, проверка фактов, командный ответ нескольких ИИ.\n🖼 Медиа и файлы: анализ фото, видео, документов, OCR, транскрибация.\n🎨 Создание: изображения, видео, стикеры, документы, сайты, код и проекты.\n📚 Учёба и текст: перевод, краткое содержание, переписывание, улучшение текста.\n🧰 Инструменты: калькулятор, конвертер, случайные числа, пароли, UUID, QR, DNS, ссылки, API и время.\n🎮 Игровые и групповые инструменты: шутки, опросы, статистика, антиспам и автоматические сценарии.\n\nКоманды: /commands — полный список. Можно также просто написать @" + String(bot.botInfo?.username || "NEXUS") + " и вопрос или приложить файл с упоминанием.";
+  return "👋 <b>NEXUS AI — меню группы</b>\n\nПолноценные общие функции основного бота: ИИ и поиск, фото и изображения, голос и аудио, документы, генерация, агенты и инструменты. Игры с колесом, личная память и персональные настройки здесь отключены.\n\nПозови меня через @" + String(bot.botInfo?.username || "NEXUS") + " или ответь на моё сообщение. В обычный разговор не вмешиваюсь. Выбери раздел ниже:";
 }
 function groupAdminFeaturesText() {
-  return "🛡 <b>ИНСТРУМЕНТЫ АДМИНИСТРАТОРА</b>\n\nМодерация: /warn, /warnings, /clearwarns, /mute, /unmute, /kick, /ban, /unban.\nСообщения: /purge, /pin, /unpin.\nЗащита и автоматизация: /antispam, /autoflow, /groupmode, /rule.\nМониторинг: /groupstats, /watch, /watches, /unwatch.\nСправка: /adminhelp.\n\nДоступно только администраторам группы и требует соответствующих прав Telegram.";
+  return "🛡 <b>АДМИНИСТРИРОВАНИЕ ГРУППЫ</b>\n\nМодерация: /warn, /warnings, /clearwarns, /mute, /unmute, /kick, /ban, /unban.\nСообщения: /purge, /pin, /unpin.\nЗащита и автоматизация: /antispam, /autoflow, /groupmode, /rule.\nМониторинг: /groupstats, /watch, /watches, /unwatch.\nСправка: /adminhelp.\n\nДоступно администраторам группы. Для удаления сообщений и наказаний нужны соответствующие права Telegram.";
 }
 // Automatic group moderation: first warning, second 10-minute mute, third ban.
 const groupRecentMessages = new Map();
@@ -201,12 +228,13 @@ bot.use(async (ctx, next) => {
   return next();
 });
 
+bot.callbackQuery("nexusgroup:home", async ctx => { await ctx.answerCallbackQuery(); await ctx.editMessageText(groupCommandsText(), { parse_mode: "HTML", reply_markup: groupMenuKeyboard() }).catch(() => {}); });
 bot.callbackQuery("nexusgroup:commands", async ctx => { await ctx.answerCallbackQuery(); await ctx.editMessageText(groupCommandsText(), { parse_mode: "HTML", reply_markup: groupMenuKeyboard() }).catch(() => {}); });
-bot.callbackQuery("nexusgroup:user", async ctx => { await ctx.answerCallbackQuery(); await ctx.editMessageText(groupUserFeaturesText(), { parse_mode: "HTML", reply_markup: new InlineKeyboard().text("⬅️ Назад", "nexusgroup:commands").text("🛡 Админам", "nexusgroup:admin") }).catch(() => {}); });
-bot.callbackQuery("nexusgroup:admin", async ctx => { await ctx.answerCallbackQuery(); await ctx.editMessageText(groupAdminFeaturesText(), { parse_mode: "HTML", reply_markup: new InlineKeyboard().text("⬅️ Назад", "nexusgroup:commands") }).catch(() => {}); });
-bot.callbackQuery("nexusgroup:personality", async ctx => { await ctx.answerCallbackQuery(); await ctx.editMessageText(groupCommandsText(), { parse_mode: "HTML", reply_markup: groupMenuKeyboard() }).catch(() => {}); });
-bot.callbackQuery("nexusgroup:calc", async ctx => { await ctx.answerCallbackQuery(); await ctx.editMessageText("🧮 Калькулятор\nПример: /calc (25+5)*3\nМожно также просто написать: @"+String(bot.botInfo?.username || "NEXUS")+" сколько будет 125*8", { reply_markup: new InlineKeyboard().text("⬅️ Назад", "nexusgroup:commands") }).catch(() => {}); });
-bot.callbackQuery("nexusgroup:chat", async ctx => { await ctx.answerCallbackQuery(); await ctx.editMessageText("Упомяни меня через @" + String(bot.botInfo?.username || "NEXUS") + " и напиши вопрос. Или ответь на любое моё сообщение. Обычные разговоры я не перебиваю.", { reply_markup: new InlineKeyboard().text("⬅️ Назад", "nexusgroup:commands") }).catch(() => {}); });
+bot.callbackQuery("nexusgroup:user", async ctx => { await ctx.answerCallbackQuery(); await ctx.editMessageText(groupCommandsText(), { parse_mode: "HTML", reply_markup: groupMenuKeyboard() }).catch(() => {}); });
+bot.callbackQuery("nexusgroup:admin", async ctx => { await ctx.answerCallbackQuery(); await ctx.editMessageText(groupAdminFeaturesText(), { parse_mode: "HTML", reply_markup: new InlineKeyboard().text("⬅️ Все разделы", "nexusgroup:home") }).catch(() => {}); });
+bot.callbackQuery("nexusgroup:about", async ctx => { await ctx.answerCallbackQuery(); await ctx.editMessageText("ℹ️ <b>Как пользоваться NEXUS</b>\n\n• Напиши @"+String(bot.botInfo?.username || "NEXUS")+" и вопрос.\n• Или ответь на сообщение NEXUS.\n• Фото, голос, видео и документы тоже отправляй с упоминанием или ответом на сообщение бота.\n• Выбери нужную функцию кнопками в меню.\n\nВ обычные разговоры без обращения я не вмешиваюсь.", { parse_mode: "HTML", reply_markup: new InlineKeyboard().text("⬅️ Все разделы", "nexusgroup:home") }).catch(() => {}); });
+bot.callbackQuery(/^nexusgroup:cat:([a-z]+)$/, async ctx => { const key = ctx.match[1]; await ctx.answerCallbackQuery(); const category = COMMAND_CATALOG[key]; const items = groupCatalogItems(key); if (!category || !items.length) return; await ctx.editMessageText(category.title + "\n\nВыбери функцию:", { reply_markup: groupCategoryKeyboard(key) }).catch(() => {}); });
+bot.callbackQuery(/^nexusgroup:cmd:([a-z]+):([a-z0-9]+)$/, async ctx => { const key = ctx.match[1], id = ctx.match[2]; await ctx.answerCallbackQuery(); const item = groupCatalogItems(key).find(entry => entry[0] === id); if (!item) return; const [_, command, description, example] = item; await ctx.editMessageText("✨ <b>"+command.replace(/&/g,"&amp;").replace(/</g,"&lt;")+"</b>\n\n"+description+"\n\n🧪 <b>Пример:</b>\n<code>"+example.replace(/&/g,"&amp;").replace(/</g,"&lt;")+"</code>\n\nНажми «Скопировать команду» и допиши запрос.", { parse_mode: "HTML", reply_markup: { inline_keyboard: [[{text:"📋 Скопировать команду",copy_text:{text:command}}],[{text:"⬅️ К функциям",callback_data:"nexusgroup:cat:"+key}],[{text:"🏠 Все разделы",callback_data:"nexusgroup:home"}]] } }).catch(() => {}); });
 
 // Register Naurok name/link handlers before broad text handlers.
 installNaurokStudySuite(bot, askAI, { readKvJson, writeKvJson });
@@ -6021,7 +6049,7 @@ bot.command("proactive", async ctx => {
 });
 
 bot.command("start", async ctx => {
-  if (isGroupChat(ctx)) return ctx.reply("👋 Привет! Я NEXUS AI. В группе отвечаю на вопросы, помогаю с текстом и считаю.\n\nНапиши @"+ String(bot.botInfo?.username || "NEXUS") + " и свой вопрос или /commands для списка возможностей.", { reply_markup: groupMenuKeyboard() });
+  if (isGroupChat(ctx)) return ctx.reply(groupCommandsText(), { parse_mode: "HTML", reply_markup: groupMenuKeyboard() });
   const startMemory = await loadMemory(ctx.from.id);
   const firstStartNeedsPersonality = !startMemory.personalityChosen;
   const referralResult = await rouletteSuite.registerReferral(ctx.from.id, String(ctx.match || ""));
