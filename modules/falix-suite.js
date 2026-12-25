@@ -128,6 +128,13 @@ function monitorText(result, monitor) {
     }
   }
   const p = result.data || {};
+  const players = p.players ?? p.online_players ?? p.player_count ?? p.resources?.players;
+  if (typeof players === "number" || typeof players === "string") lines.push("Игроки онлайн: " + esc(players));
+  else if (players && typeof players === "object") {
+    const online = players.online ?? players.current ?? players.count;
+    const max = players.max ?? players.maximum ?? players.slots;
+    if (online != null) lines.push("Игроки онлайн: " + esc(online) + (max != null ? "/" + esc(max) : ""));
+  }
   const cpu = p.cpu_usage ?? p.cpu ?? p.resources?.cpu;
   const memory = p.memory_usage ?? p.memory ?? p.resources?.memory;
   if (cpu != null) lines.push("CPU: " + esc(cpu) + (typeof cpu === "number" ? "%" : ""));
@@ -263,9 +270,20 @@ async function startServer() {
 function installFalixSuite(bot, options = {}) {
   const isAdmin = typeof options.isAdmin === "function" ? options.isAdmin : async () => false;
 
-  async function requireAdmin(ctx) {
+  async function hasPowerAdmin(ctx) {
     if (ctx.from && await isAdmin(ctx.from.id)) return true;
-    await ctx.reply("⛔ Управление SkyForge доступно только администраторам NEXUS.");
+    if (["group", "supergroup"].includes(ctx.chat?.type) && ctx.from) {
+      try {
+        const member = await ctx.api.getChatMember(ctx.chat.id, ctx.from.id);
+        return ["creator", "administrator"].includes(member.status);
+      } catch {}
+    }
+    return false;
+  }
+
+  async function requireAdmin(ctx) {
+    if (await hasPowerAdmin(ctx)) return true;
+    await ctx.reply("⛔ Остановить или перезапустить SkyForge могут только администраторы группы или NEXUS.");
     return false;
   }
 
@@ -282,7 +300,7 @@ function installFalixSuite(bot, options = {}) {
         const online = players.online ?? players.current ?? players.count;
         const max = players.max ?? players.maximum ?? players.slots;
         if (online != null) lines.push("Игроки онлайн: " + esc(online) + (max != null ? "/" + esc(max) : ""));
-      }
+      } else lines.push("Игроки онлайн: Falix API не предоставил счётчик.");
       await ctx.reply(lines.join("\n"), { parse_mode: "HTML", link_preview_options: { is_disabled: true } });
     } catch (error) {
       await ctx.reply("❌ Не удалось получить информацию SkyForge: " + esc(error.message).slice(0, 500), { parse_mode: "HTML" });
@@ -335,8 +353,8 @@ function installFalixSuite(bot, options = {}) {
 
   bot.callbackQuery(/^skyforge:confirm:(stop|restart)$/, async ctx => {
     await ctx.answerCallbackQuery({ text: "Выполняю действие…" }).catch(() => {});
-    if (!ctx.from || !await isAdmin(ctx.from.id)) {
-      await ctx.editMessageText("⛔ Только администратор NEXUS может управлять сервером.").catch(() => {});
+    if (!await hasPowerAdmin(ctx)) {
+      await ctx.editMessageText("⛔ Только администратор группы или NEXUS может управлять сервером.").catch(() => {});
       return;
     }
     const signal = ctx.match[1];
