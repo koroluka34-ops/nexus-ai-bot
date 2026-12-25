@@ -139,7 +139,11 @@ async function startStatusMonitor(bot, chatId, messageId, verificationUrl = null
   const key = String(chatId);
   const previous = statusMonitors.get(key);
   if (previous) clearTimeout(previous.timer);
-  const monitor = { chatId, messageId, timer: null, running: false, offlineSince: null, lastText: "", lastMarkup: "", verificationUrl };
+  const monitor = {
+    chatId, messageId, timer: null, running: false, offlineSince: null,
+    lastText: "", lastMarkup: "", lastStatus: null, lastEditAt: 0,
+    verificationUrl
+  };
   statusMonitors.set(key, monitor);
 
   const tick = async () => {
@@ -148,10 +152,18 @@ async function startStatusMonitor(bot, chatId, messageId, verificationUrl = null
     let delay = 1000;
     try {
       const result = await getStatus();
+      const currentStatus = String(result.status || "unknown").toLowerCase();
+      const previousStatus = monitor.lastStatus;
+      const becameOnline = previousStatus !== null && !isOnline(previousStatus) && isOnline(currentStatus);
       const text = monitorText(result, monitor);
       const keyboard = monitorKeyboard(result.status, monitor);
       const markupKey = isOffline(result.status) ? "start" : "none";
-      if (text !== monitor.lastText || markupKey !== monitor.lastMarkup) {
+      const statusChanged = currentStatus !== previousStatus;
+      const refreshDue = Date.now() - monitor.lastEditAt >= 15000;
+
+      // Poll Falix every second, but edit Telegram only on state changes or every 15s.
+      // This avoids Telegram's per-chat message/edit rate limits.
+      if (statusChanged || refreshDue || markupKey !== monitor.lastMarkup) {
         await bot.api.editMessageText(chatId, messageId, text, {
           parse_mode: "HTML",
           link_preview_options: { is_disabled: true },
@@ -159,15 +171,26 @@ async function startStatusMonitor(bot, chatId, messageId, verificationUrl = null
         });
         monitor.lastText = text;
         monitor.lastMarkup = markupKey;
+        monitor.lastEditAt = Date.now();
       }
+
+      if (becameOnline) {
+        await bot.api.sendMessage(
+          chatId,
+          "🎉 <b>SkyForge успешно запущен!</b>\n\n🟢 Статус: Онлайн\n🌐 Адрес: <code>skyyforge.falix.pro</code>",
+          { parse_mode: "HTML", link_preview_options: { is_disabled: true } }
+        );
+      }
+      monitor.lastStatus = currentStatus;
     } catch (error) {
       console.warn("FALIX status monitor:", error.message);
       delay = 5000;
-      const text = "⛏️ <b>SKYFORGE · FalixNodes</b>\n\n⚠️ Не удалось обновить статус: " + esc(error.message).slice(0, 300) + "\nNEXUS повторит проверку.";
-      if (text !== monitor.lastText) {
-        await bot.api.editMessageText(chatId, messageId, text, { parse_mode: "HTML" }).catch(() => {});
-        monitor.lastText = text;
+      const errorText = "⛏️ <b>SKYFORGE · FalixNodes</b>\n\n⚠️ Не удалось обновить статус: " + esc(error.message).slice(0, 300) + "\nNEXUS повторит проверку.";
+      if (Date.now() - monitor.lastEditAt >= 15000) {
+        await bot.api.editMessageText(chatId, messageId, errorText, { parse_mode: "HTML" }).catch(() => {});
+        monitor.lastText = errorText;
         monitor.lastMarkup = "none";
+        monitor.lastEditAt = Date.now();
       }
     } finally {
       monitor.running = false;
