@@ -103,10 +103,10 @@ function isOffline(status) {
   return /offline|stopped|suspended|sleeping/i.test(String(status));
 }
 
-function monitorKeyboard(status) {
+function monitorKeyboard(status, monitor) {
   return isOffline(status)
     ? { inline_keyboard: [[{ text: "▶️ Запустить сервер", callback_data: "skyforge:start" }]] }
-    : undefined;
+    : { inline_keyboard: [] };
 }
 
 function monitorText(result, monitor) {
@@ -119,6 +119,7 @@ function monitorText(result, monitor) {
   if (isOffline(result.status)) {
     if (!monitor.offlineSince) monitor.offlineSince = Date.now();
     lines.push("Оффлайн: <code>" + formatDuration(Date.now() - monitor.offlineSince) + "</code>");
+    if (monitor.verificationUrl) lines.push("", "🔐 Подтверди запуск FalixNodes: " + esc(monitor.verificationUrl));
     lines.push("", "Нажми кнопку ниже, чтобы запустить сервер.");
   } else {
     monitor.offlineSince = null;
@@ -138,7 +139,7 @@ async function startStatusMonitor(bot, chatId, messageId) {
   const key = String(chatId);
   const previous = statusMonitors.get(key);
   if (previous) clearTimeout(previous.timer);
-  const monitor = { chatId, messageId, timer: null, running: false, offlineSince: null, lastText: "", lastMarkup: "" };
+  const monitor = { chatId, messageId, timer: null, running: false, offlineSince: null, lastText: "", lastMarkup: "", verificationUrl: null };
   statusMonitors.set(key, monitor);
 
   const tick = async () => {
@@ -148,13 +149,13 @@ async function startStatusMonitor(bot, chatId, messageId) {
     try {
       const result = await getStatus();
       const text = monitorText(result, monitor);
-      const keyboard = monitorKeyboard(result.status);
+      const keyboard = monitorKeyboard(result.status, monitor);
       const markupKey = keyboard ? "start" : "none";
       if (text !== monitor.lastText || markupKey !== monitor.lastMarkup) {
         await bot.api.editMessageText(chatId, messageId, text, {
           parse_mode: "HTML",
           link_preview_options: { is_disabled: true },
-          ...(keyboard ? { reply_markup: keyboard } : {})
+          reply_markup: keyboard
         });
         monitor.lastText = text;
         monitor.lastMarkup = markupKey;
@@ -278,6 +279,12 @@ function installFalixSuite(bot) {
     if (!chatId || !messageId) return;
     try {
       const result = await startServer();
+      const activeMonitor = statusMonitors.get(String(chatId));
+      if (activeMonitor && activeMonitor.messageId === messageId) {
+        activeMonitor.verificationUrl = result.verificationRequired ? result.actionUrl : null;
+        activeMonitor.lastText = "";
+        activeMonitor.lastMarkup = "";
+      }
       let text;
       if (result.alreadyOnline) {
         text = "🟢 <b>SkyForge уже онлайн!</b>\\n<code>skyyforge.falix.pro</code>";
@@ -294,7 +301,8 @@ function installFalixSuite(bot) {
       }
       await bot.api.editMessageText(chatId, messageId, text, {
         parse_mode: "HTML",
-        link_preview_options: { is_disabled: true }
+        link_preview_options: { is_disabled: true },
+        reply_markup: { inline_keyboard: [] }
       });
       const monitor = statusMonitors.get(String(chatId));
       if (monitor && monitor.messageId === messageId) {
