@@ -135,7 +135,9 @@ const GROUP_PRIVATE_ONLY_COMMANDS = new Set([
   "model", "reset", "personality", "mood", "autonomy", "social"
 ]);
 const GROUP_ALLOWED_COMMANDS = new Set([
-  "start", "menu", "commands", "help", "code", "image", "create", "sticker",
+  "start", "menu", "commands", "help", "skyforge_start", "skyforge_info", "skyforge_online",
+  "skyforge_status", "skyforge_stop", "skyforge_restart", "report", "reports", "report_done",
+  "code", "image", "create", "sticker",
   "circle", "video", "overdrive", "agent", "minecraft", "music", "editphoto",
   "website", "windows", "createbot", "research", "factcheck", "lie", "detective",
   "team", "ocr", "antispam", "autoflow", "ghwatch", "ghwatches", "ghunwatch",
