@@ -122,7 +122,7 @@ function groupCatalogItems(key) {
   const category = COMMAND_CATALOG[key];
   if (!category || GROUP_HIDDEN_CATALOGS.has(key)) return [];
   return category.items.filter(item => {
-    const command = String(item[1] || "").replace(/^\\//, "").split(/\\s+/)[0].toLowerCase();
+    const command = String(item[1] || "").trim().replace("/", "").split(" ")[0].toLowerCase();
     return !GROUP_PRIVATE_ONLY_COMMANDS.has(command) && !["roulette", "roulettehistory", "roulettewins", "spinadd", "roulettebalance", "premium", "terms", "starcheck", "paysupport"].includes(command);
   });
 }
