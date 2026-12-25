@@ -112,15 +112,22 @@ async function syncGroupCommandScope(ctx) {
   const scope={type:"chat",chat_id:chatId};
   try {
     let commands=await ctx.api.getMyCommands({scope:{type:"all_group_chats"}});
-    if(!Array.isArray(commands)||commands.length<=1) commands=[...GROUP_ALLOWED_COMMANDS]
-      .filter(command=>!GROUP_PRIVATE_ONLY_COMMANDS.has(command))
-      .map(command=>({command,description:GROUP_COMMAND_DESCRIPTIONS[command]||"Команда NEXUS"})).slice(0,100);
+    if(!Array.isArray(commands)||commands.length<=1) {
+      commands=[...GROUP_ALLOWED_COMMANDS]
+        .filter(command=>!GROUP_PRIVATE_ONLY_COMMANDS.has(command)&&!["skyforge_stop","skyforge_restart","giftgrant","premiumgrant"].includes(command))
+        .map(command=>({command,description:GROUP_COMMAND_DESCRIPTIONS[command]||"Команда NEXUS"})).slice(0,100);
+      await ctx.api.setMyCommands(commands,{scope:{type:"all_group_chats"}});
+    }
     let ruCommands=await ctx.api.getMyCommands({scope:{type:"all_group_chats"},language_code:"ru"});
-    if(!Array.isArray(ruCommands)||ruCommands.length<=1) ruCommands=commands;
-    await ctx.api.setMyCommands(commands.slice(0,100),{scope});
-    await ctx.api.setMyCommands(ruCommands.slice(0,100),{scope,language_code:"ru"});
+    if(!Array.isArray(ruCommands)||ruCommands.length<=1) {
+      ruCommands=commands;
+      await ctx.api.setMyCommands(ruCommands,{scope:{type:"all_group_chats"},language_code:"ru"});
+    }
+    // Remove stale per-chat overrides, such as a menu containing only /start.
+    await ctx.api.deleteMyCommands({scope});
+    await ctx.api.deleteMyCommands({scope,language_code:"ru"});
     groupCommandScopeSynced.add(String(chatId));
-    console.log("Telegram group command scope repaired:",chatId,commands.length,"commands");
+    console.log("Telegram group command scope repaired:",chatId,commands.length,"shared commands");
   } catch(error) { console.warn("Telegram group command scope repair:",error.message); }
 }
 
@@ -7938,8 +7945,6 @@ async function start() {
     { command: "skyforge_info", description: "Информация о SkyForge" },
     { command: "skyforge_online", description: "Статус и игроки онлайн" },
     { command: "skyforge_status", description: "Текущий статус SkyForge" },
-    { command: "skyforge_stop", description: "Остановить SkyForge (администратор)" },
-    { command: "skyforge_restart", description: "Перезапустить SkyForge (администратор)" },
     ...groupAdminCommands,
     ...commonCommands.filter(item => !GROUP_PRIVATE_ONLY_COMMANDS.has(item.command))
   ].filter((item, index, all) => all.findIndex(other => other.command === item.command) === index);
@@ -7963,6 +7968,14 @@ async function start() {
       await bot.api.setMyCommands(menuCommands, { scope });
       await bot.api.setMyCommands(menuCommands, { scope, language_code: "ru" });
     }
+    // Stop/restart commands are exposed only in group administrator menus.
+    const groupAdminScopeCommands = [
+      ...groupCommands,
+      { command: "skyforge_stop", description: "Остановить SkyForge (администратор)" },
+      { command: "skyforge_restart", description: "Перезапустить SkyForge (администратор)" }
+    ].filter((item, index, all) => all.findIndex(other => other.command === item.command) === index).slice(0, 100);
+    await bot.api.setMyCommands(groupAdminScopeCommands, { scope: { type: "all_chat_administrators" } });
+    await bot.api.setMyCommands(groupAdminScopeCommands, { scope: { type: "all_chat_administrators" }, language_code: "ru" });
     // Power controls are visible only in private chats belonging to NEXUS admins.
     const skyforgeAdminCommands = [
       { command: "skyforge_start", description: "Запустить SkyForge (админ)" },
