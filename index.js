@@ -127,7 +127,7 @@ function groupUserFeaturesText() {
   return "📚 <b>ОСНОВНЫЕ ФУНКЦИИ NEXUS В ГРУППЕ</b>\n\n🧠 ИИ: вопросы, объяснения, исследование, проверка фактов, командный ответ нескольких ИИ.\n🖼 Медиа и файлы: анализ фото, видео, документов, OCR, транскрибация.\n🎨 Создание: изображения, видео, стикеры, документы, сайты, код и проекты.\n📚 Учёба и текст: перевод, краткое содержание, переписывание, улучшение текста.\n🧰 Инструменты: калькулятор, конвертер, случайные числа, пароли, UUID, QR, DNS, ссылки, API и время.\n🎮 Игровые и групповые инструменты: шутки, опросы, статистика, антиспам и автоматические сценарии.\n\nКоманды: /commands — полный список. Можно также просто написать @" + String(bot.botInfo?.username || "NEXUS") + " и вопрос или приложить файл с упоминанием.";
 }
 function groupAdminFeaturesText() {
-  return "🛡 <b>ИНСТРУМЕНТЫ АДМИНИСТРАТОРА</b>\n\n⚠️ /warn — предупреждение (ответом)\n🔇 /mute 10m — временный мут\n🔨 /ban — блокировка\n👢 /kick — удалить\n📋 /warnings — история нарушений\n🧹 /clearwarns — сбросить предупреждения\n🧽 /purge 10 — удалить сообщения\n📌 /pin и /unpin — закрепление\n\nДоступно только администраторам группы.";
+  return "🛡 <b>ИНСТРУМЕНТЫ АДМИНИСТРАТОРА</b>\n\nМодерация: /warn, /warnings, /clearwarns, /mute, /unmute, /kick, /ban, /unban.\nСообщения: /purge, /pin, /unpin.\nЗащита и автоматизация: /antispam, /autoflow, /groupmode, /rule.\nМониторинг: /groupstats, /watch, /watches, /unwatch.\nСправка: /adminhelp.\n\nДоступно только администраторам группы и требует соответствующих прав Telegram.";
 }
 // Automatic group moderation: first warning, second 10-minute mute, third ban.
 const groupRecentMessages = new Map();
@@ -175,6 +175,10 @@ bot.use(async (ctx, next) => {
   if (ctx.chat?.type !== "group" && ctx.chat?.type !== "supergroup") return next();
   if (await autoModerateGroupMessage(ctx)) return;
 
+  if (ctx.message && (ctx.message.photo || ctx.message.video || ctx.message.voice || ctx.message.audio || ctx.message.document || ctx.message.sticker || ctx.message.video_note || ctx.message.animation)) {
+    const mediaCaption = String(ctx.message.caption || "");
+    if (!isAddressedToBot(ctx, mediaCaption)) return;
+  }
   const raw = String(ctx.message?.text || ctx.message?.caption || "");
   const match = raw.match(/^\/([a-z0-9_]+)(?:@[a-z0-9_]+)?(?:\s|$)/i);
   if (!match) return next();
