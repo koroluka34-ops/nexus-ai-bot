@@ -7952,10 +7952,22 @@ async function start() {
           return respond(400, "Invalid update");
         }
 
+        const updateId = Number(update?.update_id);
+        const updateType = update?.message ? "message"
+          : update?.edited_message ? "edited_message"
+          : update?.callback_query ? "callback_query"
+          : update?.channel_post ? "channel_post"
+          : Object.keys(update || {}).find(key => key !== "update_id") || "unknown";
+        console.log("Telegram webhook received", {
+          updateId: Number.isSafeInteger(updateId) ? updateId : null,
+          updateType,
+          receivedAt: new Date().toISOString()
+        });
+
         // Acknowledge Telegram immediately. Never keep the webhook HTTP request
         // open while AI, media, KV, or project work is running: Telegram retries
         // slow webhooks, which can create a backlog and make replies arrive much later.
-        const updateId = Number(update?.update_id);
+
         if (!Number.isSafeInteger(updateId)) return respond(400, "Missing update_id");
 
         if (completedWebhookUpdates.has(updateId) || pendingWebhookUpdates.has(updateId)) {
@@ -8005,23 +8017,47 @@ async function start() {
     const renderUrl = process.env.RENDER_EXTERNAL_URL;
 
     if (renderUrl) {
-      try {
-        await bot.api.setWebhook(
-          `${renderUrl}${WEBHOOK_PATH}`,
-          {
-            allowed_updates: [
-              "message", "edited_message", "channel_post", "edited_channel_post",
-              "inline_query", "chosen_inline_result", "callback_query",
-              "shipping_query", "pre_checkout_query", "poll", "poll_answer",
-              "my_chat_member", "chat_member", "chat_join_request",
-              "message_reaction"
-            ]
-          }
-        );
+      const webhookUrl = `${renderUrl}${WEBHOOK_PATH}`;
+      const webhookOptions = {
+        allowed_updates: [
+          "message", "edited_message", "channel_post", "edited_channel_post",
+          "inline_query", "chosen_inline_result", "callback_query",
+          "shipping_query", "pre_checkout_query", "poll", "poll_answer",
+          "my_chat_member", "chat_member", "chat_join_request",
+          "message_reaction"
+        ]
+      };
 
-        console.log("Telegram webhook connected!");
-      } catch (error) {
-        console.error("Webhook:", error.message);
+      let webhookReady = false;
+      for (let attempt = 1; attempt <= 5; attempt++) {
+        try {
+          await bot.api.setWebhook(webhookUrl, webhookOptions);
+          const info = await bot.api.getWebhookInfo();
+          if (info.url !== webhookUrl) {
+            throw new Error("Telegram returned a different webhook URL");
+          }
+          console.log("Telegram webhook connected and verified", {
+            attempt,
+            pendingUpdates: info.pending_update_count || 0,
+            hasLastError: Boolean(info.last_error_message)
+          });
+          if (info.last_error_message) {
+            console.warn("Telegram webhook previous delivery error:", info.last_error_message);
+          }
+          webhookReady = true;
+          break;
+        } catch (error) {
+          console.error("Webhook setup attempt failed:", {
+            attempt,
+            error: error?.message || String(error)
+          });
+          if (attempt < 5) {
+            await new Promise(resolve => setTimeout(resolve, Math.min(15000, 1500 * (2 ** (attempt - 1)))));
+          }
+        }
+      }
+      if (!webhookReady) {
+        console.error("CRITICAL: Telegram webhook could not be verified after 5 attempts");
       }
     } else {
       console.log("RENDER_EXTERNAL_URL not found");
