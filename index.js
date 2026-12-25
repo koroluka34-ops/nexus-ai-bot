@@ -7126,9 +7126,11 @@ bot.on("message:text", async ctx => {
     return;
   }
 
-  if (await handlePendingCodePrompt(ctx, question)) return;
-  if (await handleProjectHostingApproval(ctx, question)) return;
-  if (await handleProjectModification(ctx, question)) return;
+  if (!isGroupChat(ctx)) {
+    if (await handlePendingCodePrompt(ctx, question)) return;
+    if (await handleProjectHostingApproval(ctx, question)) return;
+    if (await handleProjectModification(ctx, question)) return;
+  }
 
   if (isGroupChat(ctx)) {
     if (!isAddressedToBot(ctx, question)) return;
