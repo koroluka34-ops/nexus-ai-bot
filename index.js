@@ -132,7 +132,8 @@ function groupMenuKeyboard() {
   const keys = preferred.filter(key => groupCatalogItems(key).length);
   // One full-width row per category prevents the keyboard from being pushed sideways.
   for (const key of keys) keyboard.text(COMMAND_CATALOG[key].title, "nexusgroup:cat:" + key).row();
-  return keyboard.text("🛡 Модерация группы", "nexusgroup:admin").row()
+  return keyboard.text("📝 Подать жалобу", { copy_text: { text: "/report " } }).row()
+    .text("🛡 Модерация группы", "nexusgroup:admin").row()
     .text("ℹ️ Как пользоваться", "nexusgroup:about");
 }
 function groupCategoryKeyboard(key) {
@@ -149,7 +150,10 @@ function groupAdminKeyboard() {
     ["/clearwarns", "🧹 Очистить предупреждения"], ["/mute 10m", "🔇 Мут 10 минут"],
     ["/unmute", "🔊 Снять мут"], ["/kick", "👢 Кик"],
     ["/ban", "🔨 Бан"], ["/unban", "♻️ Разбан"],
-    ["/purge 10", "🧹 Удалить 10 сообщений"], ["/pin", "📌 Закрепить"],
+    ["/purge 10", "🧹 Удалить 10 сообщений"],
+    ["/reports", "🚩 Жалобы"], ["/report_done ID", "✅ Закрыть жалобу"],
+    ["/reprimand", "📕 Выдать выговор"], ["/reprimands", "📋 История выговоров"],
+    ["/clearreprimands", "🧹 Очистить выговоры"], ["/pin", "📌 Закрепить"],
     ["/unpin", "📍 Открепить"], ["/antispam status", "🛡 Антиспам"],
     ["/antiflood status", "🌊 Антифлуд"], ["/lock", "🔒 Закрыть чат"],
     ["/unlock", "🔓 Открыть чат"], ["/groupstats", "📊 Статистика"]
@@ -161,7 +165,7 @@ function groupCommandsText() {
   return "👋 <b>NEXUS AI — меню группы</b>\n\nПолноценные общие функции основного бота: ИИ и поиск, фото и изображения, голос и аудио, документы, генерация, агенты и инструменты. Игры с колесом, личная память и персональные настройки здесь отключены.\n\nПозови меня через @" + String(bot.botInfo?.username || "NEXUS") + " или ответь на моё сообщение. В обычный разговор не вмешиваюсь. Выбери раздел ниже:";
 }
 function groupAdminFeaturesText() {
-  return "🛡 <b>АДМИНИСТРИРОВАНИЕ ГРУППЫ</b>\n\nУчастники: /warn, /warnings, /clearwarns, /mute, /unmute, /kick, /ban, /unban.\nСообщения: /purge, /pin, /unpin.\nЗащита: /antispam, /antiflood, /lock, /unlock.\nСтатистика: /groupstats.\n\nКоманды доступны только администраторам этой группы. Для удаления сообщений, блокировок и ограничений NEXUS нужны соответствующие права администратора Telegram.";
+  return "🛡 <b>АДМИНИСТРИРОВАНИЕ ГРУППЫ</b>\n\nЖалобы: /report, /reports, /report_done.\nУчастники: /warn, /warnings, /clearwarns, /reprimand, /reprimands, /clearreprimands, /mute, /unmute, /kick, /ban, /unban.\nСообщения: /purge, /pin, /unpin.\nЗащита: /antispam, /antiflood, /lock, /unlock.\nСтатистика: /groupstats.\n\nКоманды доступны только администраторам этой группы. Для удаления сообщений, блокировок и ограничений NEXUS нужны соответствующие права администратора Telegram.";
 }
 // Automatic group moderation: first warning, second 10-minute mute, third ban.
 const groupRecentMessages = new Map();
