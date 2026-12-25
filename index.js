@@ -1208,7 +1208,7 @@ const rouletteSuite = installRoulette(bot, {
 const { installFalixSuite } = require("./modules/falix-suite");
 installFalixSuite(bot, { isAdmin: isNexusAdmin });
 const { installGroupCommunitySuite } = require("./modules/group-community-suite");
-installGroupCommunitySuite(bot, { readKvJson, writeKvJson, getNexusAdmins });
+const groupCommunitySuite = installGroupCommunitySuite(bot, { readKvJson, writeKvJson, getNexusAdmins, botToken: BOT_TOKEN });
 
 // Shared generation queue: Premium jobs are picked before Free jobs.
 const generationQueue = [];
@@ -6277,6 +6277,11 @@ bot.callbackQuery("nexuswelcome:home", async ctx => {
 
 bot.command("start", async ctx => {
   if (isGroupChat(ctx)) return ctx.reply(groupCommandsText(), { parse_mode: "HTML", reply_markup: groupMenuKeyboard() });
+  const reportStart = String(ctx.match || "").match(/^report_(-?\\d+)$/);
+  if (reportStart) {
+    const reportUrl = NEXUS_PUBLIC_URL + "/report-app?chatId=" + encodeURIComponent(reportStart[1]);
+    return ctx.reply("🚩 <b>ФОРМА ЖАЛОБЫ NEXUS</b>\n\nНажми кнопку ниже, чтобы открыть мини-приложение: выбери участника, просмотри его карточку и отправь причину с необязательным фото-доказательством.", { parse_mode: "HTML", reply_markup: { inline_keyboard: [[{ text: "📝 Открыть мини-приложение", web_app: { url: reportUrl } }]] } });
+  }
   const startMemory = await loadMemory(ctx.from.id);
   const firstStartNeedsPersonality = !startMemory.personalityChosen;
   const referralResult = await rouletteSuite.registerReferral(ctx.from.id, String(ctx.match || ""));
@@ -8022,6 +8027,10 @@ async function start() {
   const integrations = createIntegrationServer({ botToken: BOT_TOKEN, publicUrl: NEXUS_PUBLIC_URL, kvConfigured, readKvJson, writeKvJson });
   const robloxStudioBridge = createRobloxStudioBridge({ readKvJson, writeKvJson, verifySession: verifyNexusWebToken });
   const server = http.createServer((req, res) => {
+    if (req.url === "/report-app" || req.url.startsWith("/api/group-report/")) {
+      groupCommunitySuite.handleHttp(req, res).then(handled => { if (!handled && !res.headersSent) { res.writeHead(404); res.end(); } }).catch(error => { console.error("NEXUS GROUP REPORT:", error.message); if (!res.headersSent) { res.writeHead(500, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }); res.end(JSON.stringify({ error: "Ошибка формы жалобы." })); } });
+      return;
+    }
     if (req.url.startsWith("/api/roblox/studio/")) {
       robloxStudioBridge.handle(req, res).then(handled => { if (!handled && !res.headersSent) { res.writeHead(404); res.end(); } }).catch(error => { console.error("NEXUS ROBLOX STUDIO:", error.message); if (!res.headersSent) { res.writeHead(500, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }); res.end(JSON.stringify({ error: "Ошибка Roblox Studio bridge." })); } });
       return;
