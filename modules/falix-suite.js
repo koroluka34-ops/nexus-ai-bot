@@ -139,6 +139,7 @@ function isOffline(status) {
 function monitorKeyboard(status, monitor) {
   if (!isOffline(status) || !monitor.canControl) return { inline_keyboard: [] };
   if (monitor.verificationUrl) return { inline_keyboard: [[{ text: "🔐 Открыть проверку FalixNodes", url: monitor.verificationUrl }]] };
+  if (monitor.startRequested) return { inline_keyboard: [] };
   return { inline_keyboard: [[{ text: "▶️ Запустить сервер", callback_data: "skyforge:start" }]] };
 }
 
@@ -155,6 +156,7 @@ async function monitorText(result, monitor) {
     const durationLabel = /sleeping|sleep/i.test(String(result.status)) ? "В спящем режиме" : "Оффлайн";
     lines.push(durationLabel + ": <code>" + formatDuration(Date.now() - serverOfflineSince) + "</code>");
     if (monitor.verificationUrl) lines.push("", "🔐 FalixNodes требует проверку. Нажми кнопку ниже, чтобы открыть её.");
+    else if (monitor.startRequested) lines.push("", "⏳ Запрос запуска отправлен. Ожидаем, пока FalixNodes переведёт сервер в режим запуска…");
     else lines.push("", "Нажми кнопку ниже, чтобы отправить запрос запуска.");
   } else {
     serverOfflineSince = null;
@@ -172,14 +174,14 @@ async function monitorText(result, monitor) {
   return lines.join("\n");
 }
 
-async function startStatusMonitor(bot, chatId, messageId, verificationUrl = null, canControl = false) {
+async function startStatusMonitor(bot, chatId, messageId, verificationUrl = null, canControl = false, startRequested = false) {
   const key = String(chatId);
   const previous = statusMonitors.get(key);
   if (previous) clearTimeout(previous.timer);
   const monitor = {
     chatId, messageId, canControl, timer: null, running: false, offlineSince: serverOfflineSince,
     lastText: "", lastMarkup: "", lastStatus: null, lastEditAt: 0,
-    verificationUrl
+    verificationUrl, startRequested
   };
   statusMonitors.set(key, monitor);
 
@@ -191,6 +193,7 @@ async function startStatusMonitor(bot, chatId, messageId, verificationUrl = null
       const result = await getStatus();
       const currentStatus = String(result.status || "unknown").toLowerCase();
       const previousStatus = monitor.lastStatus;
+      if (previousStatus && /starting|booting|queued|pending/i.test(previousStatus) && isOffline(currentStatus)) monitor.startRequested = false;
       const becameOnline = previousStatus !== null && !isOnline(previousStatus) && isOnline(currentStatus);
       const text = await monitorText(result, monitor);
       const keyboard = monitorKeyboard(result.status, monitor);
@@ -358,7 +361,7 @@ function installFalixSuite(bot, options = {}) {
     try {
       message = await ctx.reply("⛏️ Проверяю SkyForge и отправляю запрос на запуск…");
       const result = await startServer();
-      await startStatusMonitor(bot, ctx.chat.id, message.message_id, result.verificationRequired ? result.actionUrl : null, true);
+      await startStatusMonitor(bot, ctx.chat.id, message.message_id, result.verificationRequired ? result.actionUrl : null, true, Boolean(result.accepted || result.alreadyStarting));
     } catch (error) {
       const data = error.data || {};
       const actionUrl = data.error?.action_url || data.action_url || data.data?.action_url;
@@ -404,6 +407,7 @@ function installFalixSuite(bot, options = {}) {
       const activeMonitor = statusMonitors.get(String(chatId));
       if (activeMonitor && activeMonitor.messageId === messageId) {
         activeMonitor.verificationUrl = result.verificationRequired ? result.actionUrl : null;
+        activeMonitor.startRequested = Boolean(result.accepted || result.alreadyStarting);
         activeMonitor.lastText = "";
         activeMonitor.lastMarkup = "";
       }
@@ -433,7 +437,7 @@ function installFalixSuite(bot, options = {}) {
         monitor.lastText = "";
         monitor.lastMarkup = "";
       } else {
-        await startStatusMonitor(bot, chatId, messageId, null, true);
+        await startStatusMonitor(bot, chatId, messageId, result.verificationRequired ? result.actionUrl : null, true, Boolean(result.accepted || result.alreadyStarting));
       }
     } catch (error) {
       await bot.api.sendMessage(chatId, "❌ Ошибка запуска FalixNodes: " + esc(error.message).slice(0, 500), { parse_mode: "HTML" }).catch(() => {});
