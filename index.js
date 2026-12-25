@@ -6214,11 +6214,11 @@ bot.on("message:new_chat_members", async ctx => {
     const name = String(displayName).replace(/[&<>"]/g, ch => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;" }[ch]));
     return '<a href="tg://user?id=' + user.id + '">' + name + '</a>';
   }).join(", ");
-  const keyboard = new InlineKeyboard()
-    .text("📜 Правила", "nexuswelcome:rules")
-    .text("⛏️ О сервере", "nexuswelcome:server").row()
-    .text("🎮 Как подключиться", "nexuswelcome:connect")
-    .text("📝 Подать жалобу", { copy_text: { text: "/report " } });
+  const keyboard = { inline_keyboard: [
+    [{ text: "📜 Правила", callback_data: "nexuswelcome:rules" }, { text: "⛏️ О сервере", callback_data: "nexuswelcome:server" }],
+    [{ text: "🎮 Как подключиться", callback_data: "nexuswelcome:connect" }],
+    [{ text: "📝 Подать жалобу", copy_text: { text: "/report " } }]
+  ] };
   await ctx.reply(
     "👋 <b>Добро пожаловать в SkyForge Community!</b>\n\n" + mentions +
     ", рады видеть тебя в нашей группе!\n\n" +
@@ -6251,7 +6251,7 @@ bot.callbackQuery("nexuswelcome:server", async ctx => {
     "Статус и запуск: /skyforge\n" +
     "Информация: /skyforge_info\n" +
     "Игроки онлайн: /skyforge_online",
-    { parse_mode: "HTML", reply_markup: new InlineKeyboard().text("📋 Скопировать адрес", { copy_text: { text: "skyyforge.falix.pro" } }).row().text("⬅️ Назад", "nexuswelcome:home") }
+    { parse_mode: "HTML", reply_markup: { inline_keyboard: [[{ text: "📋 Скопировать адрес", copy_text: { text: "skyyforge.falix.pro" } }], [{ text: "⬅️ Назад", callback_data: "nexuswelcome:home" }]] } }
   ).catch(() => {});
 });
 bot.callbackQuery("nexuswelcome:connect", async ctx => {
