@@ -7893,6 +7893,14 @@ async function start() {
     { command: "skyforge_restart", description: "Перезапустить SkyForge (админ NEXUS)" }
   ];
   const groupCommands = [
+    { command: "start", description: "Приветствие и меню NEXUS" },
+    { command: "skyforge", description: "Статус SkyForge; /skyforge start — запуск" },
+    { command: "skyforge_start", description: "Запустить SkyForge без подтверждения" },
+    { command: "skyforge_info", description: "Информация о SkyForge" },
+    { command: "skyforge_online", description: "Статус и игроки онлайн" },
+    { command: "skyforge_status", description: "Текущий статус SkyForge" },
+    { command: "skyforge_stop", description: "Остановить SkyForge (администратор)" },
+    { command: "skyforge_restart", description: "Перезапустить SkyForge (администратор)" },
     ...groupAdminCommands,
     ...commonCommands.filter(item => !GROUP_PRIVATE_ONLY_COMMANDS.has(item.command))
   ].filter((item, index, all) => all.findIndex(other => other.command === item.command) === index);
