@@ -276,6 +276,13 @@ function installFalixSuite(bot, options = {}) {
       const lines = ["⛏️ <b>SKYFORGE · Информация</b>", "", "Статус: " + statusLabel(result.status), "Адрес: <code>skyyforge.falix.pro</code>", "ID сервера: <code>" + esc(SERVER_ID) + "</code>"];
       const fields = [["CPU", p.cpu_usage ?? p.cpu ?? p.resources?.cpu], ["RAM", p.memory_usage ?? p.memory ?? p.resources?.memory], ["Диск", p.disk_usage ?? p.disk ?? p.resources?.disk], ["Uptime", p.uptime ?? p.uptime_seconds ?? p.resources?.uptime]];
       for (const [label, value] of fields) if (value != null) lines.push(label + ": " + esc(value));
+      const players = p.players ?? p.online_players ?? p.player_count ?? p.resources?.players;
+      if (typeof players === "number" || typeof players === "string") lines.push("Игроки онлайн: " + esc(players));
+      else if (players && typeof players === "object") {
+        const online = players.online ?? players.current ?? players.count;
+        const max = players.max ?? players.maximum ?? players.slots;
+        if (online != null) lines.push("Игроки онлайн: " + esc(online) + (max != null ? "/" + esc(max) : ""));
+      }
       await ctx.reply(lines.join("\n"), { parse_mode: "HTML", link_preview_options: { is_disabled: true } });
     } catch (error) {
       await ctx.reply("❌ Не удалось получить информацию SkyForge: " + esc(error.message).slice(0, 500), { parse_mode: "HTML" });
@@ -296,7 +303,7 @@ function installFalixSuite(bot, options = {}) {
 
   async function replyStatus(ctx) {
     try {
-      const canControl = Boolean(ctx.from && await isAdmin(ctx.from.id));
+      const canControl = true;
       const message = await ctx.reply("⛏️ Подключаю живой монитор SkyForge…");
       await startStatusMonitor(bot, ctx.chat.id, message.message_id, null, canControl);
     } catch (error) {
@@ -305,7 +312,6 @@ function installFalixSuite(bot, options = {}) {
   }
 
   async function replyStart(ctx) {
-    if (!await requireAdmin(ctx)) return;
     let message;
     try {
       message = await ctx.reply("⛏️ Проверяю SkyForge и отправляю запрос на запуск…");
@@ -347,10 +353,6 @@ function installFalixSuite(bot, options = {}) {
   });
 
   bot.callbackQuery("skyforge:start", async ctx => {
-    if (!ctx.from || !await isAdmin(ctx.from.id)) {
-      await ctx.answerCallbackQuery({ text: "Только для администраторов NEXUS.", show_alert: true }).catch(() => {});
-      return;
-    }
     await ctx.answerCallbackQuery({ text: "Проверяю запуск SkyForge…" }).catch(() => {});
     const chatId = ctx.chat?.id;
     const messageId = ctx.callbackQuery?.message?.message_id;
