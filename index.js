@@ -110,7 +110,7 @@ const GROUP_ALLOWED_COMMANDS = new Set([
   "joke", "api", "id", "suggest", "chatid", "status", "say", "sayvoice",
   "research", "factcheck", "truth", "explain", "rewrite", "country", "time",
   "checksite", "checkapi", "domaincheck", "nexushealth", "antiscam", "rule",
-  "watch", "watches", "unwatch", "groupstats", "groupmode", "ban", "unban",
+  "watch", "watches", "unwatch", "groupstats", "groupmode", "skyforge", "falix", "ban", "unban",
   "kick", "mute", "unmute", "warn", "warnings", "clearwarns", "purge",
   "pin", "unpin", "adminhelp", "giftgrant", "premiumgrant", "start"
 ]);
@@ -1127,6 +1127,9 @@ const rouletteSuite = installRoulette(bot, {
     return { tier: finalTier, previousTier, extended: activeTier !== "free", expiresAt: memory.premium.expiresAt };
   }
 });
+
+const { installFalixSuite } = require("./modules/falix-suite");
+installFalixSuite(bot);
 
 // Shared generation queue: Premium jobs are picked before Free jobs.
 const generationQueue = [];
@@ -7690,6 +7693,7 @@ async function start() {
     { command: "remember", description: "Сохранить факт в память" },
     { command: "memory", description: "Посмотреть сохранённую память" },
     { command: "minecraft", description: "Анализ Minecraft-логов и конфигов" },
+    { command: "skyforge", description: "Статус и запуск сервера SkyForge на FalixNodes" },
     { command: "music", description: "Распознать или создать музыку" },
     { command: "editphoto", description: "Изменить фото с помощью ИИ" },
     { command: "website", description: "Создать HTML-сайт" },
