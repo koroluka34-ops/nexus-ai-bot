@@ -164,6 +164,7 @@ async function autoModerateGroupMessage(ctx) {
 bot.use(async (ctx, next) => {
   if (ctx.chat?.type !== "group" && ctx.chat?.type !== "supergroup") return next();
   if (await autoModerateGroupMessage(ctx)) return;
+  if (ctx.message && (ctx.message.photo || ctx.message.video || ctx.message.voice || ctx.message.audio || ctx.message.document || ctx.message.sticker || ctx.message.video_note || ctx.message.animation)) return;
   const raw = String(ctx.message?.text || ctx.message?.caption || "");
   const match = raw.match(/^\/([a-z0-9_]+)(?:@[a-z0-9_]+)?(?:\s|$)/i);
   if (!match) return next();
@@ -7641,20 +7642,29 @@ async function start() {
   ];
 
   const groupCommands = [
-    ...commonCommands,
-    { command: "groupmode", description: "Включить или выключить общий режим ИИ" },
-    { command: "kb", description: "Управление базой знаний группы" },
-    { command: "ban", description: "Заблокировать участника (ответом на сообщение)" },
-    { command: "unban", description: "Разблокировать участника" },
-    { command: "kick", description: "Удалить участника из группы" },
-    { command: "mute", description: "Запретить участнику писать на время" },
-    { command: "unmute", description: "Снять ограничение на отправку сообщений" },
-    { command: "warn", description: "Выдать предупреждение участнику" },
-    { command: "warnings", description: "Посмотреть предупреждения участника" },
-    { command: "clearwarns", description: "Очистить предупреждения участника" },
-    { command: "purge", description: "Удалить несколько сообщений" },
-    { command: "pin", description: "Закрепить сообщение" },
-    { command: "unpin", description: "Открепить сообщение" }
+    { command: "start", description: "Открыть меню NEXUS для группы" },
+    { command: "menu", description: "Показать кнопки группового меню" },
+    { command: "commands", description: "Возможности NEXUS в группе" },
+    { command: "calc", description: "Калькулятор" },
+    { command: "convert", description: "Конвертер величин" },
+    { command: "translate", description: "Перевод текста" },
+    { command: "summary", description: "Краткое содержание текста" },
+    { command: "explain", description: "Объяснить тему" },
+    { command: "rewrite", description: "Улучшить текст" },
+    { command: "random", description: "Случайное число" },
+    { command: "joke", description: "Шутка" },
+    { command: "time", description: "Время в городе" },
+    { command: "warn", description: "Выдать предупреждение (админ)" },
+    { command: "warnings", description: "Посмотреть предупреждения (админ)" },
+    { command: "clearwarns", description: "Очистить предупреждения (админ)" },
+    { command: "mute", description: "Временный мут (админ)" },
+    { command: "unmute", description: "Снять мут (админ)" },
+    { command: "kick", description: "Удалить участника (админ)" },
+    { command: "ban", description: "Заблокировать участника (админ)" },
+    { command: "unban", description: "Разблокировать участника (админ)" },
+    { command: "purge", description: "Удалить сообщения (админ)" },
+    { command: "pin", description: "Закрепить сообщение (админ)" },
+    { command: "unpin", description: "Открепить сообщение (админ)" }
   ];
 
   // Полный нативный список всех зарегистрированных команд (Telegram показывает его при вводе "/").
@@ -7672,7 +7682,7 @@ async function start() {
       { type: "all_private_chats" },
       { type: "all_group_chats" },
     ]) {
-      const menuCommands = fullCommands.slice(0, 100);
+      const menuCommands = (scope.type === "all_group_chats" ? groupCommands : fullCommands).slice(0, 100);
       await bot.api.setMyCommands(menuCommands, { scope });
       await bot.api.setMyCommands(menuCommands, { scope, language_code: "ru" });
     }
