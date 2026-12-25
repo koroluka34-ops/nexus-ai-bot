@@ -74,6 +74,7 @@ function unwrap(data) {
 
 function statusLabel(value) {
   const s = String(value || "").toLowerCase();
+  if (/sleeping|sleep/.test(s)) return "😴 Спящий режим";
   if (/running|online|started/.test(s)) return "🟢 Онлайн";
   if (/starting|booting|installing|queued|pending/.test(s)) return "🟡 Запускается";
   if (/stopping/.test(s)) return "🟠 Останавливается";
@@ -151,7 +152,8 @@ async function monitorText(result, monitor) {
   if (isOffline(result.status)) {
     if (!serverOfflineSince) serverOfflineSince = Date.now();
     monitor.offlineSince = serverOfflineSince;
-    lines.push("Оффлайн: <code>" + formatDuration(Date.now() - serverOfflineSince) + "</code>");
+    const durationLabel = /sleeping|sleep/i.test(String(result.status)) ? "В спящем режиме" : "Оффлайн";
+    lines.push(durationLabel + ": <code>" + formatDuration(Date.now() - serverOfflineSince) + "</code>");
     if (monitor.verificationUrl) lines.push("", "🔐 FalixNodes требует проверку. Нажми кнопку ниже, чтобы открыть её.");
     else lines.push("", "Нажми кнопку ниже, чтобы отправить запрос запуска.");
   } else {
@@ -445,7 +447,7 @@ function installFalixSuite(bot, options = {}) {
     if (/^(restart|рестарт|перезапуск)$/.test(action)) return requestPowerConfirmation(ctx, "restart");
     if (/^(info|инфо|информация)$/.test(action)) return showInfo(ctx);
     if (/^(online|онлайн|status|статус)?$/.test(action)) return replyStatus(ctx);
-    return ctx.reply("⛏️ <b>SkyForge · команды</b>\n/skyforge — статус\n/skyforge_info — информация\n/skyforge_online — онлайн/оффлайн\n/skyforge_start — запуск (админ)\n/skyforge_stop — остановка (админ)\n/skyforge_restart — перезапуск (админ)", { parse_mode: "HTML" });
+    return ctx.reply("⛏️ <b>SkyForge · команды</b>\n/skyforge — статус\n/skyforge_info — информация\n/skyforge_online — онлайн/оффлайн\n/skyforge_start — запуск (доступно всем)\n/skyforge_stop — остановка (админ)\n/skyforge_restart — перезапуск (админ)", { parse_mode: "HTML" });
   });
 
   bot.command("skyforge_info", async ctx => showInfo(ctx));
