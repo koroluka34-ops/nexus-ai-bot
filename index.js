@@ -89,6 +89,41 @@ if (!BOT_TOKEN) {
 
 const bot = new Bot(BOT_TOKEN);
 
+const groupCommandScopeSynced = new Set();
+const GROUP_COMMAND_DESCRIPTIONS = {
+  start:"Приветствие и меню NEXUS", commands:"Полный список команд группы", help:"Помощь по командам", menu:"Меню NEXUS",
+  skyforge:"Статус SkyForge; /skyforge start — запуск", skyforge_start:"Запустить SkyForge (доступно всем)",
+  skyforge_info:"Информация о SkyForge", skyforge_online:"Проверить онлайн и игроков", skyforge_status:"Текущий статус SkyForge",
+  skyforge_stop:"Остановить SkyForge (администратор)", skyforge_restart:"Перезапустить SkyForge (администратор)",
+  falix:"Статус FalixNodes", report:"Отправить жалобу", reports:"Список жалоб (администратор)", report_done:"Закрыть жалобу",
+  warn:"Выдать предупреждение", warnings:"История предупреждений", clearwarns:"Очистить предупреждения",
+  mute:"Ограничить участника", unmute:"Снять ограничение", kick:"Удалить участника", ban:"Заблокировать участника", unban:"Разблокировать участника",
+  antispam:"Настройки антиспама", antiflood:"Настройки антифлуда", groupstats:"Статистика группы",
+  code:"Создать игру, приложение, сайт или бота", image:"Создать изображение", create:"Создать контент с ИИ",
+  sticker:"Создать стикер", circle:"Создать видеокружок", video:"Создать ИИ-видео", agent:"ИИ-агент",
+  minecraft:"Инструменты Minecraft", translate:"Перевести текст", summary:"Краткое содержание", calc:"Калькулятор",
+  poll:"Создать опрос", qr:"Создать QR-код", research:"Провести исследование", factcheck:"Проверить факты",
+  time:"Узнать время", dns:"Проверить DNS", urlinfo:"Информация о ссылке", checksite:"Проверить сайт",
+  checkapi:"Проверить API", nexushealth:"Проверить NEXUS"
+};
+async function syncGroupCommandScope(ctx) {
+  const chatId=ctx.chat?.id;
+  if(!chatId || !["group","supergroup"].includes(ctx.chat?.type) || groupCommandScopeSynced.has(String(chatId))) return;
+  const scope={type:"chat",chat_id:chatId};
+  try {
+    let commands=await ctx.api.getMyCommands({scope:{type:"all_group_chats"}});
+    if(!Array.isArray(commands)||commands.length<=1) commands=[...GROUP_ALLOWED_COMMANDS]
+      .filter(command=>!GROUP_PRIVATE_ONLY_COMMANDS.has(command))
+      .map(command=>({command,description:GROUP_COMMAND_DESCRIPTIONS[command]||"Команда NEXUS"})).slice(0,100);
+    let ruCommands=await ctx.api.getMyCommands({scope:{type:"all_group_chats"},language_code:"ru"});
+    if(!Array.isArray(ruCommands)||ruCommands.length<=1) ruCommands=commands;
+    await ctx.api.setMyCommands(commands.slice(0,100),{scope});
+    await ctx.api.setMyCommands(ruCommands.slice(0,100),{scope,language_code:"ru"});
+    groupCommandScopeSynced.add(String(chatId));
+    console.log("Telegram group command scope repaired:",chatId,commands.length,"commands");
+  } catch(error) { console.warn("Telegram group command scope repair:",error.message); }
+}
+
 // В группе доступны все общие инструменты NEXUS. Ограничиваем только
 // команды, которые меняют личную память/настройки/платёжный профиль пользователя.
 const GROUP_PRIVATE_ONLY_COMMANDS = new Set([
@@ -223,6 +258,7 @@ async function autoModerateGroupMessage(ctx) {
 
 bot.use(async (ctx, next) => {
   if (ctx.chat?.type !== "group" && ctx.chat?.type !== "supergroup") return next();
+  await syncGroupCommandScope(ctx);
   if (await autoModerateGroupMessage(ctx)) return;
 
   if (ctx.message && (ctx.message.photo || ctx.message.video || ctx.message.voice || ctx.message.audio || ctx.message.document || ctx.message.sticker || ctx.message.video_note || ctx.message.animation)) {
