@@ -7826,7 +7826,7 @@ async function start() {
       const chatId = Number(adminId);
       if (!Number.isSafeInteger(chatId)) continue;
       const adminScope = { type: "chat", chat_id: chatId };
-      const adminPrivateCommands = [...fullCommands, ...skyforgeAdminCommands]
+      const adminPrivateCommands = [...skyforgeAdminCommands, ...fullCommands]
         .filter((item, index, all) => all.findIndex(other => other.command === item.command) === index)
         .slice(0, 100);
       await bot.api.setMyCommands(adminPrivateCommands, { scope: adminScope });
