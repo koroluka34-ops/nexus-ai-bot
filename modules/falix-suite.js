@@ -6,6 +6,37 @@ const API_KEY = String(process.env.FALIX_API_KEY || "").trim();
 const startLocks = new Set();
 const startCooldowns = new Map();
 
+let minecraftStatusCache = { at: 0, data: null };
+async function getMinecraftStatus() {
+  if (minecraftStatusCache.data && Date.now() - minecraftStatusCache.at < 60000) return minecraftStatusCache.data;
+  const response = await fetch("https://api.mcsrvstat.us/3/skyyforge.falix.pro", {
+    headers: { "User-Agent": "NEXUS-AI-SkyForge-Status/1.0" },
+    signal: AbortSignal.timeout(7000)
+  });
+  if (!response.ok) throw new Error("Minecraft status API HTTP " + response.status);
+  const data = await response.json();
+  minecraftStatusCache = { at: Date.now(), data };
+  return data;
+}
+
+async function appendMinecraftPlayers(lines) {
+  try {
+    const data = await getMinecraftStatus();
+    if (data.online && data.players) {
+      lines.push("👥 Игроки: " + Number(data.players.online || 0) + " / " + Number(data.players.max || 0));
+      if (data.version?.name) lines.push("Версия Minecraft: " + esc(data.version.name));
+    } else if (data.online === false) {
+      lines.push("👥 Игроки: 0 (сервер не отвечает на игровой ping)");
+    } else {
+      lines.push("👥 Игроки: счётчик сейчас недоступен");
+    }
+  } catch (error) {
+    console.warn("MINECRAFT PLAYER STATUS:", error.message);
+    lines.push("👥 Игроки: счётчик временно недоступен");
+  }
+}
+
+
 function esc(value) {
   return String(value == null ? "" : value).replace(/[&<>]/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[ch]));
 }
@@ -128,13 +159,7 @@ function monitorText(result, monitor) {
     }
   }
   const p = result.data || {};
-  const players = p.players ?? p.online_players ?? p.player_count ?? p.resources?.players;
-  if (typeof players === "number" || typeof players === "string") lines.push("Игроки онлайн: " + esc(players));
-  else if (players && typeof players === "object") {
-    const online = players.online ?? players.current ?? players.count;
-    const max = players.max ?? players.maximum ?? players.slots;
-    if (online != null) lines.push("Игроки онлайн: " + esc(online) + (max != null ? "/" + esc(max) : ""));
-  }
+  await appendMinecraftPlayers(lines);
   const cpu = p.cpu_usage ?? p.cpu ?? p.resources?.cpu;
   const memory = p.memory_usage ?? p.memory ?? p.resources?.memory;
   if (cpu != null) lines.push("CPU: " + esc(cpu) + (typeof cpu === "number" ? "%" : ""));
@@ -294,13 +319,7 @@ function installFalixSuite(bot, options = {}) {
       const lines = ["⛏️ <b>SKYFORGE · Информация</b>", "", "Статус: " + statusLabel(result.status), "Адрес: <code>skyyforge.falix.pro</code>", "ID сервера: <code>" + esc(SERVER_ID) + "</code>"];
       const fields = [["CPU", p.cpu_usage ?? p.cpu ?? p.resources?.cpu], ["RAM", p.memory_usage ?? p.memory ?? p.resources?.memory], ["Диск", p.disk_usage ?? p.disk ?? p.resources?.disk], ["Uptime", p.uptime ?? p.uptime_seconds ?? p.resources?.uptime]];
       for (const [label, value] of fields) if (value != null) lines.push(label + ": " + esc(value));
-      const players = p.players ?? p.online_players ?? p.player_count ?? p.resources?.players;
-      if (typeof players === "number" || typeof players === "string") lines.push("Игроки онлайн: " + esc(players));
-      else if (players && typeof players === "object") {
-        const online = players.online ?? players.current ?? players.count;
-        const max = players.max ?? players.maximum ?? players.slots;
-        if (online != null) lines.push("Игроки онлайн: " + esc(online) + (max != null ? "/" + esc(max) : ""));
-      } else lines.push("Игроки онлайн: Falix API не предоставил счётчик.");
+      await appendMinecraftPlayers(lines);
       await ctx.reply(lines.join("\n"), { parse_mode: "HTML", link_preview_options: { is_disabled: true } });
     } catch (error) {
       await ctx.reply("❌ Не удалось получить информацию SkyForge: " + esc(error.message).slice(0, 500), { parse_mode: "HTML" });
