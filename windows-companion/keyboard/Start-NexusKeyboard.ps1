@@ -28,6 +28,9 @@ public static class NexusKeyboardNative {
  public struct HARDWAREINPUT { public UInt32 uMsg; public UInt16 wParamL; public UInt16 wParamH; }
  [DllImport("user32.dll", SetLastError=true)] public static extern UInt32 SendInput(UInt32 nInputs, INPUT[] pInputs, Int32 cbSize);
  [DllImport("user32.dll")] public static extern UInt32 MapVirtualKey(UInt32 uCode, UInt32 uMapType);
+ [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr LoadKeyboardLayout(string pwszKLID, UInt32 Flags);
+ [DllImport("user32.dll")] public static extern IntPtr ActivateKeyboardLayout(IntPtr hkl, UInt32 Flags);
+ [DllImport("user32.dll")] public static extern void mouse_event(UInt32 dwFlags, UInt32 dx, UInt32 dy, UInt32 dwData, UIntPtr dwExtraInfo);
  public static void Key(int vk, bool up) {
   if (vk == 16) vk = 0xA0;
   if (vk == 17) vk = 0xA2;
@@ -38,14 +41,20 @@ public static class NexusKeyboardNative {
   UInt32 flags = 0x0008;
   if ((mapped & 0xFF00) == 0xE000) flags |= 0x0001;
   if (up) flags |= 0x0002;
-  INPUT input = new INPUT();
-  input.type = 1;
-  input.U.ki.wVk = 0;
-  input.U.ki.wScan = scan;
-  input.U.ki.dwFlags = flags;
+  INPUT input = new INPUT(); input.type = 1; input.U.ki.wVk = 0; input.U.ki.wScan = scan; input.U.ki.dwFlags = flags;
   INPUT[] arr = new INPUT[] { input };
-  if (SendInput(1, arr, Marshal.SizeOf(typeof(INPUT))) != 1)
-   throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+  if (SendInput(1, arr, Marshal.SizeOf(typeof(INPUT))) != 1) throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+ }
+ public static void Move(int dx,int dy) { mouse_event(0x0001,unchecked((UInt32)dx),unchecked((UInt32)dy),0,UIntPtr.Zero); }
+ public static void MouseButton(string button,bool up) {
+  UInt32 flag = button=="left" ? (up?0x0004u:0x0002u) : button=="right" ? (up?0x0010u:0x0008u) : (up?0x0040u:0x0020u);
+  mouse_event(flag,0,0,0,UIntPtr.Zero);
+ }
+ public static void Wheel(int delta) { mouse_event(0x0800,0,0,unchecked((UInt32)(delta*120)),UIntPtr.Zero); }
+ public static void SetLayout(string lang) {
+  string id = lang=="RU" ? "00000419" : "00000409";
+  IntPtr h = LoadKeyboardLayout(id,1);
+  if (h != IntPtr.Zero) ActivateKeyboardLayout(h,0);
  }
 }
 "@
@@ -56,15 +65,14 @@ $uri = [Uri]("wss://nexus-ai-bot-kt4w.onrender.com/airmouse/ws?role=pc&code=" + 
 $buffer = New-Object byte[] 4096
 $pressed = New-Object 'System.Collections.Generic.HashSet[int]'
 function Release-AllKeys {
- foreach ($vk in @($script:pressed)) {
-  try { [NexusKeyboardNative]::Key($vk,$true) } catch {}
-  [void]$script:pressed.Remove($vk)
- }
+ foreach ($vk in @($script:pressed)) { try { [NexusKeyboardNative]::Key($vk,$true) } catch {}; [void]$script:pressed.Remove($vk) }
+ foreach ($button in @("left","right","middle")) { try { [NexusKeyboardNative]::MouseButton($button,$true) } catch {} }
 }
 try {
  $client.ConnectAsync($uri,[Threading.CancellationToken]::None).GetAwaiter().GetResult()
  Write-Host "CONNECTED. Keep this window open." -ForegroundColor Green
- Write-Host "Some games and anti-cheat systems may block simulated keyboard input." -ForegroundColor Yellow
+ Write-Host "Keyboard, language switching and touchpad mouse are ready." -ForegroundColor Cyan
+ Write-Host "Some games and anti-cheat systems may block simulated input." -ForegroundColor Yellow
  while ($client.State -eq [System.Net.WebSockets.WebSocketState]::Open) {
   $memory = New-Object System.IO.MemoryStream
   do {
@@ -80,17 +88,24 @@ try {
   if ($kind -eq "paired") {
    Write-Host "Pairing confirmed." -ForegroundColor Green
   } elseif ($kind -eq "key") {
-   $vk = [int]$message.vk
-   $action = [string]$message.action
+   $vk = [int]$message.vk; $action = [string]$message.action
    if ($vk -ge 1 -and $vk -le 255) {
-    if ($action -eq "down") {
-     [NexusKeyboardNative]::Key($vk,$false)
-     [void]$pressed.Add($vk)
-    } elseif ($action -eq "up") {
-     [NexusKeyboardNative]::Key($vk,$true)
-     [void]$pressed.Remove($vk)
-    }
+    if ($action -eq "down") { [NexusKeyboardNative]::Key($vk,$false); [void]$pressed.Add($vk) }
+    elseif ($action -eq "up") { [NexusKeyboardNative]::Key($vk,$true); [void]$pressed.Remove($vk) }
    }
+  } elseif ($kind -eq "layout") {
+   $lang = [string]$message.lang
+   if ($lang -eq "EN" -or $lang -eq "RU") { [NexusKeyboardNative]::SetLayout($lang); Write-Host ("Windows layout: " + $lang) -ForegroundColor Cyan }
+  } elseif ($kind -eq "move") {
+   $dx=[int][Math]::Round([Math]::Max(-80,[Math]::Min(80,[double]$message.dx)))
+   $dy=[int][Math]::Round([Math]::Max(-80,[Math]::Min(80,[double]$message.dy)))
+   [NexusKeyboardNative]::Move($dx,$dy)
+  } elseif ($kind -eq "button") {
+   $button=[string]$message.button
+   if (@("left","right","middle") -contains $button -and @("down","up") -contains [string]$message.action) { [NexusKeyboardNative]::MouseButton($button,([string]$message.action -eq "up")) }
+  } elseif ($kind -eq "wheel") {
+   $delta=[int][Math]::Sign([double]$message.delta)
+   if ($delta -ne 0) { [NexusKeyboardNative]::Wheel($delta) }
   } elseif ($kind -eq "release_all" -or $kind -eq "disconnected") {
    Release-AllKeys
    if ($kind -eq "disconnected") { Write-Host "Phone disconnected." -ForegroundColor Yellow }
@@ -101,9 +116,7 @@ try {
  Write-Host "Check the pairing code and internet connection." -ForegroundColor Yellow
 } finally {
  Release-AllKeys
- if ($client.State -eq [System.Net.WebSockets.WebSocketState]::Open) {
-  $client.CloseAsync([System.Net.WebSockets.WebSocketCloseStatus]::NormalClosure,"Exit",[Threading.CancellationToken]::None).GetAwaiter().GetResult()
- }
+ if ($client.State -eq [System.Net.WebSockets.WebSocketState]::Open) { $client.CloseAsync([System.Net.WebSockets.WebSocketCloseStatus]::NormalClosure,"Exit",[Threading.CancellationToken]::None).GetAwaiter().GetResult() }
  $client.Dispose()
 }
 Write-Host "NEXUS KEYBOARD disconnected." -ForegroundColor Cyan
