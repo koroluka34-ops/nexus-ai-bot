@@ -16,6 +16,7 @@ const ExcelJS = require("exceljs");
 const pptxgen = require("pptxgenjs");
 
 const http = require("http");
+const WebSocket = require("ws");
 const fs = require("fs/promises");
 const os = require("os");
 const path = require("path");
@@ -58,6 +59,8 @@ const completedWebhookUpdates = new Set();
 
 // One-time browser sign-in tickets and short-lived server-side sessions for NEXUS Web.
 const nexusWebTickets = new Map();
+const airMousePhoneTokens = new Map();
+const airMousePairCodes = new Map();
 const nexusWebBusyUsers = new Set();
 const nexusWebRateLimits = new Map();
 const nexusWebGuestRateLimits = new Map();
@@ -8108,7 +8111,14 @@ async function start() {
           if (!valid || !authDate || Math.floor(Date.now() / 1000) - authDate > 86400) return send(401, { ok: false, error: "Открой приложение через Telegram-бота." });
           const user = JSON.parse(params.get("user") || "{}");
           if (!PREMIUM_ADMIN_ID || String(user.id) !== PREMIUM_ADMIN_ID || user.is_bot) return send(403, { ok: false, error: "Доступ закрыт. Это личная функция владельца NEXUS." });
-          return send(200, { ok: true, user: { first_name: String(user.first_name || "Владелец").slice(0, 40) } });
+          for (const [key, value] of airMousePhoneTokens) if (value.expiresAt <= Date.now()) airMousePhoneTokens.delete(key);
+          for (const [key, value] of airMousePairCodes) if (value.expiresAt <= Date.now()) airMousePairCodes.delete(key);
+          const phoneToken = crypto.randomBytes(24).toString("base64url");
+          const pairCode = String(crypto.randomInt(100000, 1000000));
+          const expiresAt = Date.now() + 10 * 60 * 1000;
+          airMousePhoneTokens.set(phoneToken, { userId: String(user.id), expiresAt });
+          airMousePairCodes.set(pairCode, { userId: String(user.id), expiresAt });
+          return send(200, { ok: true, token: phoneToken, pairCode, expiresIn: 600, user: { first_name: String(user.first_name || "Владелец").slice(0, 40) } });
         } catch (error) {
           return send(400, { ok: false, error: "Не удалось проверить Telegram-профиль." });
         }
@@ -8566,6 +8576,76 @@ async function start() {
 
     res.writeHead(404);
     res.end("Not found");
+  });
+
+  const airMouseWss = new WebSocket.Server({ noServer: true, maxPayload: 2048 });
+  const airMouseLinks = new Map();
+  const sendAirMouse = (ws, payload) => {
+    if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(payload));
+  };
+  airMouseWss.on("connection", (ws, request, identity) => {
+    const userId = String(identity.userId);
+    const role = identity.role;
+    const link = airMouseLinks.get(userId) || { phone: null, pc: null };
+    link[role] = ws;
+    airMouseLinks.set(userId, link);
+    sendAirMouse(ws, { type: "connected", role });
+    if (link.phone && link.pc && link.phone.readyState === WebSocket.OPEN && link.pc.readyState === WebSocket.OPEN) {
+      sendAirMouse(link.phone, { type: "paired" });
+      sendAirMouse(link.pc, { type: "paired" });
+      console.log("NEXUS AIR MOUSE paired:", userId);
+    }
+    ws.on("message", raw => {
+      if (role !== "phone") return;
+      let message;
+      try { message = JSON.parse(String(raw)); } catch { return; }
+      if (!link.pc || link.pc.readyState !== WebSocket.OPEN) return;
+      if (message.type === "move") {
+        const dx = Number(message.dx), dy = Number(message.dy);
+        if (!Number.isFinite(dx) || !Number.isFinite(dy) || Math.abs(dx) > 80 || Math.abs(dy) > 80) return;
+        sendAirMouse(link.pc, { type: "move", dx, dy });
+      } else if (message.type === "button" && ["left","right","middle"].includes(message.button) && ["down","up"].includes(message.action)) {
+        sendAirMouse(link.pc, { type: "button", button: message.button, action: message.action });
+      } else if (message.type === "wheel") {
+        const delta = Math.max(-1, Math.min(1, Number(message.delta) || 0));
+        if (delta) sendAirMouse(link.pc, { type: "wheel", delta });
+      } else if (message.type === "release_all") {
+        sendAirMouse(link.pc, { type: "release_all" });
+      }
+    });
+    ws.on("close", () => {
+      const current = airMouseLinks.get(userId);
+      if (!current) return;
+      if (current[role] === ws) current[role] = null;
+      const other = current[role === "phone" ? "pc" : "phone"];
+      sendAirMouse(other, { type: "disconnected", role });
+      if (!current.phone && !current.pc) airMouseLinks.delete(userId);
+    });
+    ws.on("error", error => console.warn("NEXUS AIR MOUSE socket:", error.message));
+  });
+  server.on("upgrade", (req, socket, head) => {
+    let url;
+    try { url = new URL(req.url, "http://localhost"); } catch { socket.destroy(); return; }
+    if (url.pathname !== "/airmouse/ws") { socket.destroy(); return; }
+    const role = url.searchParams.get("role");
+    let identity = null;
+    if (role === "phone") {
+      const token = url.searchParams.get("token") || "";
+      const record = airMousePhoneTokens.get(token);
+      if (record && record.expiresAt > Date.now()) {
+        airMousePhoneTokens.delete(token);
+        identity = { role, userId: record.userId };
+      }
+    } else if (role === "pc") {
+      const code = url.searchParams.get("code") || "";
+      const record = airMousePairCodes.get(code);
+      if (record && record.expiresAt > Date.now()) {
+        airMousePairCodes.delete(code);
+        identity = { role, userId: record.userId };
+      }
+    }
+    if (!identity) { socket.write("HTTP/1.1 401 Unauthorized\r\n\r\n"); socket.destroy(); return; }
+    airMouseWss.handleUpgrade(req, socket, head, ws => airMouseWss.emit("connection", ws, req, identity));
   });
 
 
