@@ -9,12 +9,41 @@ Write-Host "Открой /keyboard в Telegram и введи код ниже."
 if ([string]::IsNullOrWhiteSpace($PairCode)) { $PairCode = Read-Host "Одноразовый код" }
 $PairCode = $PairCode.Trim()
 if ($PairCode -notmatch '^\d{6}$') { Write-Host "Нужен шестизначный код." -ForegroundColor Red; Read-Host "Enter"; exit 1 }
+
+# SendInput sends keyboard scan codes through the Windows input system.
 if (-not ("NexusKeyboardNative" -as [type])) {
  Add-Type -TypeDefinition @"
 using System;
 using System.Runtime.InteropServices;
 public static class NexusKeyboardNative {
- [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extraInfo);
+ [StructLayout(LayoutKind.Sequential)]
+ public struct INPUT { public UInt32 type; public InputUnion U; }
+ [StructLayout(LayoutKind.Explicit)]
+ public struct InputUnion { [FieldOffset(0)] public KEYBDINPUT ki; }
+ [StructLayout(LayoutKind.Sequential)]
+ public struct KEYBDINPUT { public UInt16 wVk; public UInt16 wScan; public UInt32 dwFlags; public UInt32 time; public UIntPtr dwExtraInfo; }
+ [DllImport("user32.dll", SetLastError=true)] public static extern UInt32 SendInput(UInt32 nInputs, INPUT[] pInputs, Int32 cbSize);
+ [DllImport("user32.dll")] public static extern UInt32 MapVirtualKey(UInt32 uCode, UInt32 uMapType);
+ public static void Key(int vk, bool up) {
+   // Use left-side variants for generic modifier keys.
+   if (vk == 16) vk = 0xA0;
+   if (vk == 17) vk = 0xA2;
+   if (vk == 18) vk = 0xA4;
+   UInt32 mapped = MapVirtualKey((UInt32)vk, 4);
+   if (mapped == 0) mapped = MapVirtualKey((UInt32)vk, 0);
+   UInt16 scan = (UInt16)(mapped & 0xFF);
+   UInt32 flags = 0x0008; // KEYEVENTF_SCANCODE
+   if ((mapped & 0xFF00) == 0xE000) flags |= 0x0001; // KEYEVENTF_EXTENDEDKEY
+   if (up) flags |= 0x0002; // KEYEVENTF_KEYUP
+   INPUT input = new INPUT();
+   input.type = 1; // INPUT_KEYBOARD
+   input.U.ki.wVk = 0;
+   input.U.ki.wScan = scan;
+   input.U.ki.dwFlags = flags;
+   INPUT[] arr = new INPUT[] { input };
+   if (SendInput(1, arr, Marshal.SizeOf(typeof(INPUT))) != 1)
+     throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+ }
 }
 "@
 }
@@ -25,15 +54,15 @@ $buffer = New-Object byte[] 4096
 $pressed = New-Object 'System.Collections.Generic.HashSet[int]'
 function Release-AllKeys {
  foreach ($vk in @($script:pressed)) {
-  [NexusKeyboardNative]::keybd_event([byte]$vk,0,2,[UIntPtr]::Zero)
+  try { [NexusKeyboardNative]::Key($vk,$true) } catch {}
   [void]$script:pressed.Remove($vk)
  }
 }
 try {
  $client.ConnectAsync($uri,[Threading.CancellationToken]::None).GetAwaiter().GetResult()
- Write-Host "Подключено. Клавиши телефона отправляются в Windows." -ForegroundColor Green
- Write-Host "Переключи раскладку Windows на RU или EN для нужного языка."
- Write-Host "Ctrl+C — отключение." -ForegroundColor DarkGray
+ Write-Host "Подключено. Нажатия отправляются через Windows SendInput." -ForegroundColor Green
+ Write-Host "Поверни телефон горизонтально. Удерживай CTRL/ALT/SHIFT/WIN и нажимай другую клавишу для сочетаний."
+ Write-Host "Некоторые игры и античиты блокируют программно отправленные клавиши." -ForegroundColor Yellow
  while ($client.State -eq [System.Net.WebSockets.WebSocketState]::Open) {
   $memory = New-Object System.IO.MemoryStream
   do {
@@ -51,10 +80,10 @@ try {
     $vk = [int]$message.vk
     if ($vk -ge 1 -and $vk -le 255 -and $message.action -in @("down","up")) {
      if ($message.action -eq "down") {
-      [NexusKeyboardNative]::keybd_event([byte]$vk,0,0,[UIntPtr]::Zero)
+      [NexusKeyboardNative]::Key($vk,$false)
       [void]$pressed.Add($vk)
      } else {
-      [NexusKeyboardNative]::keybd_event([byte]$vk,0,2,[UIntPtr]::Zero)
+      [NexusKeyboardNative]::Key($vk,$true)
       [void]$pressed.Remove($vk)
      }
     }
