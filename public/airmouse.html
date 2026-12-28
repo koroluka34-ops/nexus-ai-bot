@@ -21,7 +21,7 @@ h1{font-size:25px;margin:5px 0 0;letter-spacing:-.6px}.sub{font-size:12px;color:
 .metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.metric{background:#0b121b;border:1px solid #ffffff10;border-radius:11px;padding:10px}.metric strong{display:block;font-size:18px;font-variant-numeric:tabular-nums}.metric span{font-size:10px;color:#8799ad}
 .controls{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}.mousebtn{border:1px solid #ffffff1c;border-radius:12px;background:#202c3a;color:#dbe6f2;padding:12px 4px;font-weight:750;font-size:11px}.mousebtn .symbol{display:block;font-size:20px;margin-bottom:5px}.mousebtn:disabled{opacity:.4}
 .wheel{display:flex;align-items:center;justify-content:center;gap:12px;margin-top:10px}.wheel button{border:1px solid #ffffff20;background:#182635;color:#dcecff;border-radius:10px;padding:9px 15px;font-size:12px}
-.note{font-size:11px;line-height:1.55;color:#9aabbd}.warning{color:#ffd28b}.footer{text-align:center;font-size:10px;color:#65778b;padding:4px}
+.note{font-size:11px;line-height:1.55;color:#9aabbd}.warning{color:#ffd28b}.pair{margin-top:10px;padding:10px;border-radius:10px;background:#0b121b;border:1px dashed #ffffff25;display:flex;align-items:center;justify-content:space-between;gap:8px}.pair strong{font-size:20px;letter-spacing:4px;color:#8ed6ff}.footer{text-align:center;font-size:10px;color:#65778b;padding:4px}
 </style>
 </head>
 <body>
@@ -52,17 +52,18 @@ h1{font-size:25px;margin:5px 0 0;letter-spacing:-.6px}.sub{font-size:12px;color:
 <section class="panel">
  <div class="row" style="margin-bottom:12px"><b style="font-size:13px">Кнопки мыши</b><span class="label">Интерфейс управления</span></div>
  <div class="controls">
-  <button class="mousebtn" disabled><span class="symbol">◉</span>ЛЕВАЯ</button>
-  <button class="mousebtn" disabled><span class="symbol">◎</span>СРЕДНЯЯ</button>
-  <button class="mousebtn" disabled><span class="symbol">◉</span>ПРАВАЯ</button>
+  <button class="mousebtn" id="leftBtn" disabled><span class="symbol">◉</span>ЛЕВАЯ</button>
+  <button class="mousebtn" id="middleBtn" disabled><span class="symbol">◎</span>СРЕДНЯЯ</button>
+  <button class="mousebtn" id="rightBtn" disabled><span class="symbol">◉</span>ПРАВАЯ</button>
  </div>
- <div class="wheel"><button disabled>▲</button><span class="label">КОЛЁСИКО</span><button disabled>▼</button></div>
+ <div class="wheel"><button id="wheelUp" disabled>▲</button><span class="label">КОЛЁСИКО</span><button id="wheelDown" disabled>▼</button></div>
  <p class="note warning" style="margin-bottom:0">Кнопки и перемещение курсора станут активны после подключения Windows-компаньона. Сейчас проверяем камеру и точность оптического трекинга — приложение пока не двигает курсор компьютера.</p>
 </section>
 
 <section class="panel">
- <div class="row"><b style="font-size:13px">Подключение к компьютеру</b><span class="state"><i class="dot warn"></i>Не подключено</span></div>
- <p class="note" style="margin-bottom:0">Следующий этап — NEXUS AIR MOUSE Companion для Windows. Он будет принимать смещения и события ЛКМ / ПКМ / средней кнопки, после чего управлять курсором Windows.</p>
+ <div class="row"><b style="font-size:13px">Подключение к компьютеру</b><span class="state"><i class="dot warn" id="pcDot"></i><span id="pcState">Ожидание Windows-компаньона</span></span></div>
+ <div class="pair"><div><div class="label">ОДНОРАЗОВЫЙ КОД СОПРЯЖЕНИЯ</div><strong id="pairCode">------</strong></div><button class="wheel" id="copyCode" style="border:1px solid #ffffff20;background:#182635;color:#dcecff;border-radius:9px;padding:9px 11px">Копировать</button></div>
+ <p class="note" id="pairHint" style="margin-bottom:0">На ноутбуке запусти NEXUS AIR MOUSE Companion и введи этот код. Он действует 10 минут.</p>
 </section>
 <div class="footer">NEXUS AIR MOUSE · экспериментальный прототип · камера обрабатывается на телефоне</div>
 </main>
@@ -73,7 +74,7 @@ h1{font-size:25px;margin:5px 0 0;letter-spacing:-.6px}.sub{font-size:12px;color:
  const $ = id => document.getElementById(id);
  const video=$("preview"), canvas=document.createElement("canvas"), ctx=canvas.getContext("2d",{willReadFrequently:true});
  canvas.width=128; canvas.height=96;
- let stream=null, track=null, running=false, raf=0, lastFrame=0, previous=null, torchOn=false;
+ let stream=null, track=null, running=false, raf=0, lastFrame=0, previous=null, torchOn=false, socket=null, paired=false;
  const setState=(id,text,kind)=>{$(id).textContent=text;const dot=$(id.replace("State","Dot"));if(dot)dot.className="dot "+(kind||"");};
  async function authorize(){
    const initData=tg?.initData||"";
@@ -81,7 +82,38 @@ h1{font-size:25px;margin:5px 0 0;letter-spacing:-.6px}.sub{font-size:12px;color:
    const response=await fetch("/api/airmouse/auth",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({initData})});
    const data=await response.json();
    if(!response.ok||!data.ok) throw new Error(data.error||"Доступ запрещён.");
+   return data;
  }
+ function setMouseButtons(enabled){["leftBtn","middleBtn","rightBtn","wheelUp","wheelDown"].forEach(id=>$(id).disabled=!enabled);}
+ function sendMouse(payload){if(socket&&socket.readyState===WebSocket.OPEN)socket.send(JSON.stringify(payload));}
+ function connectSocket(auth){
+   $("pairCode").textContent=auth.pairCode||"------";
+   $("pairHint").textContent="Введи этот код в Windows-компаньоне. Код действует 10 минут.";
+   const protocol=location.protocol==="https:"?"wss:":"ws:";
+   socket=new WebSocket(protocol+"//"+location.host+"/airmouse/ws?role=phone&token="+encodeURIComponent(auth.token));
+   socket.onopen=()=>{$("pcState").textContent="Телефон подключён · ждём ПК";$("pcDot").className="dot warn";};
+   socket.onmessage=event=>{
+     let message;try{message=JSON.parse(event.data);}catch{return;}
+     if(message.type==="paired"){
+       paired=true;setMouseButtons(true);$("pcState").textContent="Компьютер подключён";$("pcDot").className="dot ok";
+       $("pairHint").textContent="Готово! Двигай телефоном по столу. Кнопки мыши уже активны.";
+     }else if(message.type==="disconnected"){
+       paired=false;setMouseButtons(false);$("pcState").textContent="Компьютер отключён";$("pcDot").className="dot warn";
+     }
+   };
+   socket.onclose=()=>{paired=false;setMouseButtons(false);$("pcState").textContent="Соединение закрыто";$("pcDot").className="dot warn";};
+   socket.onerror=()=>{$("pcState").textContent="Ошибка связи";$("pcDot").className="dot warn";};
+ }
+ function bindMouseButton(id,button){
+   const el=$(id);
+   el.addEventListener("pointerdown",event=>{event.preventDefault();if(!paired)return;el.setPointerCapture?.(event.pointerId);sendMouse({type:"button",button,action:"down"});});
+   const release=event=>{event.preventDefault();sendMouse({type:"button",button,action:"up"});};
+   el.addEventListener("pointerup",release);el.addEventListener("pointercancel",release);el.addEventListener("lostpointercapture",()=>sendMouse({type:"button",button,action:"up"}));
+ }
+ bindMouseButton("leftBtn","left");bindMouseButton("middleBtn","middle");bindMouseButton("rightBtn","right");
+ $("wheelUp").addEventListener("click",()=>sendMouse({type:"wheel",delta:-1}));
+ $("wheelDown").addEventListener("click",()=>sendMouse({type:"wheel",delta:1}));
+ $("copyCode").addEventListener("click",async()=>{const code=$("pairCode").textContent;if(code&&code!=="------"){try{await navigator.clipboard.writeText(code);$("copyCode").textContent="Скопировано";}catch{$("pairHint").textContent="Код сопряжения: "+code;}}});
  function grayFrame(){
    ctx.drawImage(video,0,0,canvas.width,canvas.height);
    const rgba=ctx.getImageData(0,0,canvas.width,canvas.height).data;
@@ -120,6 +152,7 @@ h1{font-size:25px;margin:5px 0 0;letter-spacing:-.6px}.sub{font-size:12px;color:
          $("dx").textContent=(flow.x*2.2).toFixed(1);
          $("dy").textContent=(flow.y*2.2).toFixed(1);
          $("quality").textContent=flow.count+"/24";
+         if(paired&&flow.count>=4&&(Math.abs(flow.x)+Math.abs(flow.y))>0.05)sendMouse({type:"move",dx:flow.x*2.2,dy:flow.y*2.2});
          $("trackState").textContent=flow.count>=6?"Поверхность отслеживается":flow.count>=3?"Слабый сигнал":"Нет устойчивой текстуры";
          $("trackDot").className="dot "+(flow.count>=6?"ok":"warn");
          $("trackingHint").textContent=flow.count>=6?"Есть совпадающие участки. Попробуй медленно передвинуть телефон по столу и следи за X/Y.":"Нужна более текстурная поверхность: коврик, бумага с рисунком или ткань. На однотонном столе трекинг может теряться.";
@@ -132,7 +165,7 @@ h1{font-size:25px;margin:5px 0 0;letter-spacing:-.6px}.sub{font-size:12px;color:
  async function start(){
    $("startBtn").disabled=true;
    try{
-     await authorize();
+     const auth=await authorize();
      stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:"environment"},width:{ideal:640},height:{ideal:480},frameRate:{ideal:30,max:30}}});
      video.srcObject=stream; await video.play();
      track=stream.getVideoTracks()[0];
@@ -141,7 +174,7 @@ h1{font-size:25px;margin:5px 0 0;letter-spacing:-.6px}.sub{font-size:12px;color:
        await track.applyConstraints({advanced:[{torch:true}]});
        torchOn=true;setState("torchState","Подсветка включена","ok");
      }catch(e){torchOn=false;setState("torchState","Фонарик не поддержан браузером","warn");}
-     previous=null;running=true;$("stopBtn").disabled=false;
+     connectSocket(auth);previous=null;running=true;$("stopBtn").disabled=false;
      $("trackState").textContent="Сканирование";$("trackDot").className="dot ok";
      raf=requestAnimationFrame(loop);
    }catch(e){
@@ -152,7 +185,7 @@ h1{font-size:25px;margin:5px 0 0;letter-spacing:-.6px}.sub{font-size:12px;color:
    }
  }
  function stop(){
-   running=false;cancelAnimationFrame(raf);previous=null;
+   running=false;cancelAnimationFrame(raf);previous=null;sendMouse({type:"release_all"});paired=false;setMouseButtons(false);if(socket){socket.close();socket=null;}
    if(track&&torchOn)track.applyConstraints({advanced:[{torch:false}]}).catch(()=>{});
    if(stream)stream.getTracks().forEach(t=>t.stop());
    stream=null;track=null;torchOn=false;video.srcObject=null;
