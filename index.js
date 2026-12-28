@@ -8080,7 +8080,7 @@ async function start() {
     }
     if (PREMIUM_ADMIN_ID && /^\d+$/.test(PREMIUM_ADMIN_ID)) {
       const ownerScope = { type: "chat", chat_id: Number(PREMIUM_ADMIN_ID) };
-      const ownerCommands = [...fullCommands, { command: "airmouse", description: "Открыть личную оптическую мышь NEXUS" }, { command: "keyboard", description: "Открыть вертикальную клавиатуру NEXUS" }].slice(0, 100);
+      const ownerCommands = [...fullCommands, { command: "airmouse", description: "Открыть личную оптическую мышь NEXUS" }, { command: "keyboard", description: "Открыть горизонтальную клавиатуру и мышь NEXUS" }].slice(0, 100);
       await bot.api.setMyCommands(ownerCommands, { scope: ownerScope });
       await bot.api.setMyCommands(ownerCommands, { scope: ownerScope, language_code: "ru" });
     }
@@ -8628,6 +8628,8 @@ async function start() {
         if (delta) sendAirMouse(link.pc, { type: "wheel", delta });
       } else if (message.type === "key" && Number.isInteger(Number(message.vk)) && Number(message.vk) >= 1 && Number(message.vk) <= 255 && ["down","up"].includes(message.action)) {
         sendAirMouse(link.pc, { type: "key", vk: Number(message.vk), action: message.action });
+      } else if (message.type === "layout" && ["EN","RU"].includes(String(message.lang))) {
+        sendAirMouse(link.pc, { type: "layout", lang: String(message.lang) });
       } else if (message.type === "release_all") {
         sendAirMouse(link.pc, { type: "release_all" });
       }
