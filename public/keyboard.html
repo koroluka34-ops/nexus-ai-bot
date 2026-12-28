@@ -15,11 +15,9 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-i
 .bottomnav{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;flex-shrink:0;padding-bottom:env(safe-area-inset-bottom)}.navbtn{height:42px;font-size:12px;background:#15243a;border-radius:11px}.navbtn.active{border-color:var(--cyan);background:#123b52;color:#bff2ff}
 #mousePanel{gap:10px;justify-content:center}.optical-card{border:1px solid #35516e;border-radius:16px;background:radial-gradient(ellipse at center,#1b2c42,#0b1422);padding:22px 16px;text-align:center}.optical-icon{font-size:46px;margin-bottom:10px}.optical-title{font-size:18px;font-weight:900;color:#eaf7ff}.optical-copy{font-size:12px;line-height:1.55;color:#9db2c9;margin:10px 0 18px}.optical-launch{width:100%;height:54px;border:1px solid #287a9a;border-radius:12px;background:linear-gradient(120deg,#12618a,#174b78);color:#eafaff;font-weight:900;font-size:13px}.hint{font-size:10px;color:var(--muted);text-align:center;flex-shrink:0}
 .moregrid{display:grid;grid-template-columns:repeat(2,1fr);gap:7px;overflow:auto}.morebtn{min-height:58px;border:1px solid #314761;background:#17263b;color:#eaf5ff;border-radius:11px;padding:9px;font-size:12px;font-weight:750}
-.rotate-screen{display:none;position:fixed;inset:0;background:#080d18;z-index:10;align-items:center;justify-content:center;text-align:center;padding:25px;font-weight:800;color:#bdeeff;font-size:18px}
-@media (orientation:portrait){.rotate-screen{display:flex}.app{visibility:hidden}}
+@media (orientation:portrait){.app{gap:5px;padding:6px}.top{min-height:26px}.display{min-height:28px}.tools{gap:3px}.tool{height:32px;font-size:9px}.fnrow{gap:3px}.fnrow .tool{height:28px;font-size:10px}.keys{gap:5px}.rowkeys{gap:3px}.key{font-size:clamp(12px,3.6vw,18px)}.key.special{font-size:clamp(9px,2.6vw,13px)}.modrow{grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}.modrow .tool{height:32px}.bottomnav{gap:5px}.navbtn{height:40px}}
 @media (orientation:landscape){.app{gap:4px;padding:5px}.top{min-height:23px}.display{min-height:26px;padding:3px 8px}.panel.active{gap:4px}.tools{gap:3px}.tool{height:30px;font-size:11px}.fnrow .tool{height:26px}.modrow .tool{height:30px}.keys{gap:4px}.rowkeys{gap:4px}.key{font-size:clamp(15px,2.8vh,25px)}.key.special{font-size:clamp(10px,1.8vh,15px)}.bottomnav{gap:4px}.navbtn{height:34px;font-size:11px}.mousecontrols .tool{height:38px}}
 </style></head><body>
-<div class="rotate-screen">↻<br><br>Поверни телефон горизонтально<br>и держи его двумя руками</div>
 <main class="app">
 <header class="top"><div class="brand">NEXUS <span>KEYBOARD</span></div><div id="status" class="status">НЕ ПОДКЛЮЧЕНО</div><button id="connect" class="connect">ПОДКЛЮЧИТЬ</button></header>
 <section class="display"><strong id="layout">EN · QWERTY</strong><small id="hint">Открой ПК-компаньон и введи код</small></section>
@@ -48,8 +46,6 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-i
 <script>
 (()=> {
  const tg=window.Telegram?.WebApp;tg?.ready();tg?.expand();
- try{tg?.requestFullscreen?.()}catch{}
- try{screen.orientation?.lock?.("landscape").catch(()=>{})}catch{}
  const $=id=>document.getElementById(id);let token="",socket=null,connected=false,shift=false,lang="EN",held=new Set(),lastPointer=null;
  const rowsEN=[["1","2","3","4","5","6","7","8","9","0"],["q","w","e","r","t","y","u","i","o","p"],["a","s","d","f","g","h","j","k","l"],["⇧","z","x","c","v","b","n","m","⌫"],["#+=","-", "_",",",".","/",";","'","@"]];
  const rowsRU=[["1","2","3","4","5","6","7","8","9","0"],["й","ц","у","к","е","н","г","ш","щ","з","х"],["ф","ы","в","а","п","р","о","л","д","ж","э"],["⇧","я","ч","с","м","и","т","ь","б","ю","⌫"],["#+=","-", "_",",",".","/",";","'","@"]];
