@@ -6329,7 +6329,7 @@ bot.command("keyboard", async ctx => {
   if (!PREMIUM_ADMIN_ID || String(ctx.from?.id) !== PREMIUM_ADMIN_ID) return ctx.reply("🔒 Эта функция доступна только владельцу NEXUS AI.");
   const url = NEXUS_PUBLIC_URL + "/keyboard";
   return ctx.reply(
-    "⌨️ <b>NEXUS KEYBOARD</b>\\n\\nВертикальная экранная клавиатура для Windows. Открой панель на телефоне, а на компьютере запусти Windows-компаньон и введи одноразовый код.",
+    "⌨️ <b>NEXUS KEYBOARD</b>\\n\\nГоризонтальная клавиатура Windows с сочетаниями клавиш. Открой панель на телефоне, а на компьютере запусти Windows-компаньон и введи одноразовый код.",
     { parse_mode: "HTML", reply_markup: { inline_keyboard: [[{ text: "⌨️ Открыть NEXUS KEYBOARD", web_app: { url } }]] } }
   );
 });
