@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b1018">
+<title>NEXUS AIR MOUSE</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{color-scheme:dark;font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;background:#0b1018;color:#eef3fa}
+*{box-sizing:border-box}body{margin:0;min-height:100dvh;background:radial-gradient(ellipse at 50% -10%,#20344c 0,#101a28 38%,#080c12 80%);padding:calc(16px + env(safe-area-inset-top)) 16px calc(22px + env(safe-area-inset-bottom))}
+.app{width:min(100%,520px);margin:auto;display:flex;flex-direction:column;gap:15px}
+header{display:flex;justify-content:space-between;align-items:center}.brand{font-weight:900;letter-spacing:2.4px;font-size:13px}.brand b{color:#65c6ff}.pill{font-size:10px;letter-spacing:1px;border:1px solid #ffffff20;border-radius:30px;padding:7px 10px;color:#aab9c9}
+h1{font-size:25px;margin:5px 0 0;letter-spacing:-.6px}.sub{font-size:12px;color:#95a6b9;line-height:1.5;margin-top:-8px}
+.panel{background:linear-gradient(145deg,#182433eF,#111a25);border:1px solid #ffffff16;border-radius:17px;padding:14px;box-shadow:0 12px 32px #0003}
+.row{display:flex;align-items:center;justify-content:space-between;gap:12px}.label{font-size:11px;color:#9eafc1}.value{font-size:12px;font-weight:700}.state{display:flex;align-items:center;gap:7px;font-size:11px;color:#b6c4d4}.dot{width:7px;height:7px;border-radius:50%;background:#778394}.dot.ok{background:#38d69b;box-shadow:0 0 12px #38d69b99}.dot.warn{background:#ffbd59}
+.preview{width:100%;height:155px;object-fit:cover;background:#080d13;border-radius:12px;border:1px solid #ffffff15;transform:scaleX(-1)}
+.btn{border:1px solid #ffffff20;border-radius:12px;background:#24364a;color:#f4f8ff;padding:13px 15px;font-weight:800;font-size:13px;width:100%;cursor:pointer}
+.btn.primary{background:linear-gradient(120deg,#1e9ad9,#2865bd);border:0;box-shadow:0 8px 25px #167bc844}
+.btn.stop{background:#47252c;border-color:#a64a58}.btn:disabled{opacity:.38;cursor:not-allowed}
+.metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.metric{background:#0b121b;border:1px solid #ffffff10;border-radius:11px;padding:10px}.metric strong{display:block;font-size:18px;font-variant-numeric:tabular-nums}.metric span{font-size:10px;color:#8799ad}
+.controls{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}.mousebtn{border:1px solid #ffffff1c;border-radius:12px;background:#202c3a;color:#dbe6f2;padding:12px 4px;font-weight:750;font-size:11px}.mousebtn .symbol{display:block;font-size:20px;margin-bottom:5px}.mousebtn:disabled{opacity:.4}
+.wheel{display:flex;align-items:center;justify-content:center;gap:12px;margin-top:10px}.wheel button{border:1px solid #ffffff20;background:#182635;color:#dcecff;border-radius:10px;padding:9px 15px;font-size:12px}
+.note{font-size:11px;line-height:1.55;color:#9aabbd}.warning{color:#ffd28b}.footer{text-align:center;font-size:10px;color:#65778b;padding:4px}
+</style>
+</head>
+<body>
+<main class="app">
+<header><div class="brand">NEXUS <b>STRIKE</b> / AIR MOUSE</div><div class="pill">PRIVATE BUILD</div></header>
+<h1>Оптическая мышь</h1>
+<div class="sub">Положи телефон экраном вверх, задней камерой к столу. Двигай весь телефон по поверхности.</div>
+
+<section class="panel">
+ <div class="row"><div class="state"><i class="dot" id="cameraDot"></i><span id="cameraState">Камера выключена</span></div><div class="state"><i class="dot warn" id="torchDot"></i><span id="torchState">Подсветка не проверена</span></div></div>
+ <video id="preview" class="preview" autoplay muted playsinline></video>
+ <div style="height:10px"></div>
+ <button class="btn primary" id="startBtn">▶ ВКЛЮЧИТЬ ОПТИЧЕСКОЕ СКАНИРОВАНИЕ</button>
+ <div style="height:8px"></div>
+ <button class="btn stop" id="stopBtn" disabled>■ ОСТАНОВИТЬ</button>
+</section>
+
+<section class="panel">
+ <div class="row" style="margin-bottom:11px"><b style="font-size:13px">Трекинг поверхности</b><span class="state"><i class="dot" id="trackDot"></i><span id="trackState">Ожидание</span></span></div>
+ <div class="metrics">
+  <div class="metric"><strong id="dx">0</strong><span>Смещение X</span></div>
+  <div class="metric"><strong id="dy">0</strong><span>Смещение Y</span></div>
+  <div class="metric"><strong id="quality">—</strong><span>Совпадений</span></div>
+ </div>
+ <p class="note" id="trackingHint">После запуска камера будет сравнивать небольшие участки соседних кадров и оценивать, в какую сторону перемещается телефон.</p>
+</section>
+
+<section class="panel">
+ <div class="row" style="margin-bottom:12px"><b style="font-size:13px">Кнопки мыши</b><span class="label">Интерфейс управления</span></div>
+ <div class="controls">
+  <button class="mousebtn" disabled><span class="symbol">◉</span>ЛЕВАЯ</button>
+  <button class="mousebtn" disabled><span class="symbol">◎</span>СРЕДНЯЯ</button>
+  <button class="mousebtn" disabled><span class="symbol">◉</span>ПРАВАЯ</button>
+ </div>
+ <div class="wheel"><button disabled>▲</button><span class="label">КОЛЁСИКО</span><button disabled>▼</button></div>
+ <p class="note warning" style="margin-bottom:0">Кнопки и перемещение курсора станут активны после подключения Windows-компаньона. Сейчас проверяем камеру и точность оптического трекинга — приложение пока не двигает курсор компьютера.</p>
+</section>
+
+<section class="panel">
+ <div class="row"><b style="font-size:13px">Подключение к компьютеру</b><span class="state"><i class="dot warn"></i>Не подключено</span></div>
+ <p class="note" style="margin-bottom:0">Следующий этап — NEXUS AIR MOUSE Companion для Windows. Он будет принимать смещения и события ЛКМ / ПКМ / средней кнопки, после чего управлять курсором Windows.</p>
+</section>
+<div class="footer">NEXUS AIR MOUSE · экспериментальный прототип · камера обрабатывается на телефоне</div>
+</main>
+<script>
+(() => {
+ const tg = window.Telegram?.WebApp;
+ tg?.ready(); tg?.expand();
+ const $ = id => document.getElementById(id);
+ const video=$("preview"), canvas=document.createElement("canvas"), ctx=canvas.getContext("2d",{willReadFrequently:true});
+ canvas.width=128; canvas.height=96;
+ let stream=null, track=null, running=false, raf=0, lastFrame=0, previous=null, torchOn=false;
+ const setState=(id,text,kind)=>{$(id).textContent=text;const dot=$(id.replace("State","Dot"));if(dot)dot.className="dot "+(kind||"");};
+ async function authorize(){
+   const initData=tg?.initData||"";
+   if(!initData) throw new Error("Открой NEXUS AIR MOUSE через Telegram, командой /airmouse.");
+   const response=await fetch("/api/airmouse/auth",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({initData})});
+   const data=await response.json();
+   if(!response.ok||!data.ok) throw new Error(data.error||"Доступ запрещён.");
+ }
+ function grayFrame(){
+   ctx.drawImage(video,0,0,canvas.width,canvas.height);
+   const rgba=ctx.getImageData(0,0,canvas.width,canvas.height).data;
+   const gray=new Uint8Array(canvas.width*canvas.height);
+   for(let i=0,p=0;i<rgba.length;i+=4,p++) gray[p]=(rgba[i]*3+rgba[i+1]*6+rgba[i+2])/10;
+   return gray;
+ }
+ function median(values){if(!values.length)return 0;values.sort((a,b)=>a-b);return values[Math.floor(values.length/2)];}
+ function estimate(prev,cur){
+   const w=canvas.width,h=canvas.height,r=3,search=6,flows=[];
+   for(let y=12;y<h-12;y+=16) for(let x=12;x<w-12;x+=18){
+     let variance=0,mean=0;
+     for(let py=-r;py<=r;py++)for(let px=-r;px<=r;px++)mean+=prev[(y+py)*w+x+px];
+     mean/=((r*2+1)**2);
+     for(let py=-r;py<=r;py++)for(let px=-r;px<=r;px++){const d=prev[(y+py)*w+x+px]-mean;variance+=d*d;}
+     if(variance<900)continue;
+     let best=1e20,bx=0,by=0,second=1e20;
+     for(let sy=-search;sy<=search;sy++)for(let sx=-search;sx<=search;sx++){
+       let sad=0;
+       for(let py=-r;py<=r;py++)for(let px=-r;px<=r;px++)sad+=Math.abs(prev[(y+py)*w+x+px]-cur[(y+sy+py)*w+x+sx+px]);
+       if(sad<best){second=best;best=sad;bx=sx;by=sy;}else if(sad<second)second=sad;
+     }
+     if(best<((r*2+1)**2)*28 && (second-best)>((r*2+1)**2)*1.2)flows.push({x:bx,y:by});
+   }
+   if(flows.length<3)return {x:0,y:0,count:flows.length};
+   return {x:-median(flows.map(f=>f.x)),y:-median(flows.map(f=>f.y)),count:flows.length};
+ }
+ function loop(ts){
+   if(!running)return;
+   if(ts-lastFrame>65 && video.readyState>=2){
+     lastFrame=ts;
+     try{
+       const frame=grayFrame();
+       if(previous){
+         const flow=estimate(previous,frame);
+         $("dx").textContent=(flow.x*2.2).toFixed(1);
+         $("dy").textContent=(flow.y*2.2).toFixed(1);
+         $("quality").textContent=flow.count+"/24";
+         $("trackState").textContent=flow.count>=6?"Поверхность отслеживается":flow.count>=3?"Слабый сигнал":"Нет устойчивой текстуры";
+         $("trackDot").className="dot "+(flow.count>=6?"ok":"warn");
+         $("trackingHint").textContent=flow.count>=6?"Есть совпадающие участки. Попробуй медленно передвинуть телефон по столу и следи за X/Y.":"Нужна более текстурная поверхность: коврик, бумага с рисунком или ткань. На однотонном столе трекинг может теряться.";
+       }
+       previous=frame;
+     }catch(e){$("trackState").textContent="Ошибка кадра";}
+   }
+   raf=requestAnimationFrame(loop);
+ }
+ async function start(){
+   $("startBtn").disabled=true;
+   try{
+     await authorize();
+     stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:"environment"},width:{ideal:640},height:{ideal:480},frameRate:{ideal:30,max:30}}});
+     video.srcObject=stream; await video.play();
+     track=stream.getVideoTracks()[0];
+     setState("cameraState","Камера работает","ok");
+     try{
+       await track.applyConstraints({advanced:[{torch:true}]});
+       torchOn=true;setState("torchState","Подсветка включена","ok");
+     }catch(e){torchOn=false;setState("torchState","Фонарик не поддержан браузером","warn");}
+     previous=null;running=true;$("stopBtn").disabled=false;
+     $("trackState").textContent="Сканирование";$("trackDot").className="dot ok";
+     raf=requestAnimationFrame(loop);
+   }catch(e){
+     $("cameraState").textContent=e.message||"Не удалось запустить камеру";
+     $("cameraDot").className="dot warn";
+     $("trackingHint").textContent="Проверь разрешение камеры в Telegram и попробуй снова. "+(e.message||"");
+     $("startBtn").disabled=false;
+   }
+ }
+ function stop(){
+   running=false;cancelAnimationFrame(raf);previous=null;
+   if(track&&torchOn)track.applyConstraints({advanced:[{torch:false}]}).catch(()=>{});
+   if(stream)stream.getTracks().forEach(t=>t.stop());
+   stream=null;track=null;torchOn=false;video.srcObject=null;
+   setState("cameraState","Камера выключена","");
+   setState("torchState","Подсветка выключена","");
+   $("trackState").textContent="Остановлено";$("trackDot").className="dot";
+   $("startBtn").disabled=false;$("stopBtn").disabled=true;
+ }
+ $("startBtn").addEventListener("click",start);
+ $("stopBtn").addEventListener("click",stop);
+ document.addEventListener("visibilitychange",()=>{if(document.hidden&&running)stop();});
+ window.addEventListener("pagehide",stop);
+})();
+</script>
+</body></html>
