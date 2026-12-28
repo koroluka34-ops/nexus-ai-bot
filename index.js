@@ -6311,6 +6311,16 @@ bot.callbackQuery("nexuswelcome:home", async ctx => {
   ).catch(() => {});
 });
 
+bot.command("airmouse", async ctx => {
+  if (ctx.chat?.type !== "private") return ctx.reply("🔒 NEXUS AIR MOUSE доступна только в личном чате с владельцем.");
+  if (!PREMIUM_ADMIN_ID || String(ctx.from?.id) !== PREMIUM_ADMIN_ID) return ctx.reply("🔒 Эта функция доступна только владельцу NEXUS AI.");
+  const url = NEXUS_PUBLIC_URL + "/airmouse";
+  return ctx.reply(
+    "🖱️ <b>NEXUS AIR MOUSE</b>\\n\\nОткрой личную панель оптической мыши. Телефон будет отслеживать движение поверхности задней камерой; это экспериментальный режим проверки камеры и трекинга. Для управления курсором Windows дополнительно потребуется ПК-компаньон.",
+    { parse_mode: "HTML", reply_markup: { inline_keyboard: [[{ text: "🖱️ Открыть NEXUS AIR MOUSE", web_app: { url } }]] } }
+  );
+});
+
 bot.command("start", async ctx => {
   if (isGroupChat(ctx)) return ctx.reply(groupCommandsText(), { parse_mode: "HTML", reply_markup: groupMenuKeyboard() });
   const reportStart = String(ctx.match || "").match(/^report_(-?\d+)$/);
@@ -8049,7 +8059,7 @@ async function start() {
       const chatId = Number(adminId);
       if (!Number.isSafeInteger(chatId)) continue;
       const adminScope = { type: "chat", chat_id: chatId };
-      const adminPrivateCommands = [...skyforgeAdminCommands, ...fullCommands]
+      const adminPrivateCommands = [...skyforgeAdminCommands, ...fullCommands, { command: "airmouse", description: "Открыть личную оптическую мышь NEXUS" }]
         .filter((item, index, all) => all.findIndex(other => other.command === item.command) === index)
         .slice(0, 100);
       await bot.api.setMyCommands(adminPrivateCommands, { scope: adminScope });
@@ -8063,6 +8073,42 @@ async function start() {
   const integrations = createIntegrationServer({ botToken: BOT_TOKEN, publicUrl: NEXUS_PUBLIC_URL, kvConfigured, readKvJson, writeKvJson });
   const robloxStudioBridge = createRobloxStudioBridge({ readKvJson, writeKvJson, verifySession: verifyNexusWebToken });
   const server = http.createServer((req, res) => {
+    if (req.method === "GET" && req.url === "/airmouse") {
+      fs.readFile(path.join(__dirname, "public", "airmouse.html")).then(data => {
+        res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
+        res.end(data);
+      }).catch(() => { res.writeHead(404); res.end("NEXUS AIR MOUSE page not found"); });
+      return;
+    }
+    if (req.method === "POST" && req.url === "/api/airmouse/auth") {
+      let body = "";
+      req.on("data", chunk => { body += chunk; if (body.length > 24000) req.destroy(); });
+      req.on("end", () => {
+        const send = (status, payload) => {
+          if (res.headersSent) return;
+          res.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+          res.end(JSON.stringify(payload));
+        };
+        try {
+          const input = JSON.parse(body || "{}");
+          const params = new URLSearchParams(String(input.initData || ""));
+          const receivedHash = params.get("hash") || "";
+          params.delete("hash");
+          const check = [...params.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => k + "=" + v).join("\\n");
+          const secret = crypto.createHmac("sha256", "WebAppData").update(BOT_TOKEN).digest();
+          const calculated = crypto.createHmac("sha256", secret).update(check).digest("hex");
+          const valid = receivedHash.length === calculated.length && crypto.timingSafeEqual(Buffer.from(receivedHash), Buffer.from(calculated));
+          const authDate = Number(params.get("auth_date") || 0);
+          if (!valid || !authDate || Math.floor(Date.now() / 1000) - authDate > 86400) return send(401, { ok: false, error: "Открой приложение через Telegram-бота." });
+          const user = JSON.parse(params.get("user") || "{}");
+          if (!PREMIUM_ADMIN_ID || String(user.id) !== PREMIUM_ADMIN_ID || user.is_bot) return send(403, { ok: false, error: "Доступ закрыт. Это личная функция владельца NEXUS." });
+          return send(200, { ok: true, user: { first_name: String(user.first_name || "Владелец").slice(0, 40) } });
+        } catch (error) {
+          return send(400, { ok: false, error: "Не удалось проверить Telegram-профиль." });
+        }
+      });
+      return;
+    }
     if (req.url.startsWith("/report-app") || req.url.startsWith("/api/group-report/")) {
       groupCommunitySuite.handleHttp(req, res).then(handled => { if (!handled && !res.headersSent) { res.writeHead(404); res.end(); } }).catch(error => { console.error("NEXUS GROUP REPORT:", error.message); if (!res.headersSent) { res.writeHead(500, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }); res.end(JSON.stringify({ error: "Ошибка формы жалобы." })); } });
       return;
