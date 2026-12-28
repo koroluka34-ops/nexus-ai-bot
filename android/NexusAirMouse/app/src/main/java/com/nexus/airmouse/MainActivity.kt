@@ -7,84 +7,57 @@ import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothHidDevice
 import android.bluetooth.BluetoothHidDeviceAppSdpSettings
 import android.bluetooth.BluetoothProfile
-import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
-import android.hardware.camera2.CameraCaptureSession
-import android.hardware.camera2.CameraCharacteristics
-import android.hardware.camera2.CameraDevice
-import android.hardware.camera2.CameraManager
-import android.hardware.camera2.CaptureRequest
-import android.media.Image
-import android.media.ImageReader
+import android.os.Build
 import android.os.Bundle
-import android.os.Handler
-import android.os.HandlerThread
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.ScrollView
-import android.widget.Spinner
-import android.widget.ArrayAdapter
 import android.widget.TextView
-import android.widget.SeekBar
-import android.widget.Toast
 import java.util.concurrent.Executor
-import kotlin.math.abs
-import kotlin.math.max
-import kotlin.math.min
 
 class MainActivity : Activity() {
-    private val bg = Color.rgb(9, 14, 23)
-    private val panel = Color.rgb(21, 31, 45)
-    private val accent = Color.rgb(47, 160, 232)
-    private val muted = Color.rgb(145, 163, 184)
-    private lateinit var root: LinearLayout
+    private val bg = Color.rgb(10, 15, 24)
+    private val panel = Color.rgb(22, 32, 47)
+    private val keyColor = Color.rgb(43, 58, 78)
+    private val accent = Color.rgb(45, 157, 230)
+    private val muted = Color.rgb(147, 164, 184)
     private lateinit var status: TextView
     private lateinit var connectButton: TextView
-    private lateinit var cameraStatus: TextView
-    private lateinit var modelSpinner: Spinner
-    private lateinit var sensitivityLabel: TextView
-    private var sensitivity = 1.8f
-    private var buttons = 0
+    private lateinit var keyboardArea: LinearLayout
     private var hid: BluetoothHidDevice? = null
     private var host: BluetoothDevice? = null
-    private var hidRegistered = false
-    private var cameraDevice: CameraDevice? = null
-    private var captureSession: CameraCaptureSession? = null
-    private var imageReader: ImageReader? = null
-    private var cameraThread: HandlerThread? = null
-    private var cameraHandler: Handler? = null
-    private var previous: ByteArray? = null
-    private var frameCounter = 0
-    private var cameraRunning = false
+    private var registered = false
     private var pendingConnect = false
+    private var modifiers = 0
+    private val pressedKeys = mutableListOf<Int>()
+    private var shiftLocked = false
+    private var russian = false
 
-    private val profiles = listOf(
-        MouseProfile("Bloody A70", 2.25f, "Игровой профиль · высокая скорость"),
-        MouseProfile("Logitech G Pro", 1.80f, "Сбалансированный профиль"),
-        MouseProfile("Razer DeathAdder", 2.00f, "Быстрое наведение"),
-        MouseProfile("SteelSeries Rival", 1.65f, "Плавное управление"),
-        MouseProfile("NEXUS Classic", 1.35f, "Точная медленная скорость")
+    private val rowsEn = listOf(
+        listOf("Q" to 0x14, "W" to 0x1A, "E" to 0x08, "R" to 0x15, "T" to 0x17, "Y" to 0x1C, "U" to 0x18, "I" to 0x0C, "O" to 0x12, "P" to 0x13),
+        listOf("A" to 0x04, "S" to 0x16, "D" to 0x07, "F" to 0x09, "G" to 0x0A, "H" to 0x0B, "J" to 0x0D, "K" to 0x0E, "L" to 0x0F),
+        listOf("Z" to 0x1D, "X" to 0x1B, "C" to 0x06, "V" to 0x19, "B" to 0x05, "N" to 0x11, "M" to 0x10)
+    )
+    private val rowsRu = listOf(
+        listOf("Й" to 0x14, "Ц" to 0x1A, "У" to 0x08, "К" to 0x15, "Е" to 0x17, "Н" to 0x1C, "Г" to 0x18, "Ш" to 0x0C, "Щ" to 0x12, "З" to 0x13),
+        listOf("Ф" to 0x04, "Ы" to 0x16, "В" to 0x07, "А" to 0x09, "П" to 0x0A, "Р" to 0x0B, "О" to 0x0D, "Л" to 0x0E, "Д" to 0x0F),
+        listOf("Я" to 0x1D, "Ч" to 0x1B, "С" to 0x06, "М" to 0x19, "И" to 0x05, "Т" to 0x11, "Ь" to 0x10)
     )
 
-    private data class MouseProfile(val name: String, val speed: Float, val caption: String)
-
-    private val hidCallback = object : BluetoothHidDevice.Callback() {
-        override fun onAppStatusChanged(pluggedDevice: BluetoothDevice?, registered: Boolean) {
+    private val callback = object : BluetoothHidDevice.Callback() {
+        override fun onAppStatusChanged(pluggedDevice: BluetoothDevice?, isRegistered: Boolean) {
             runOnUiThread {
-                hidRegistered = registered
-                if (registered) {
-                    status.text = "Bluetooth готов. Теперь выбери NEXUS AIR MOUSE на ноутбуке."
-                    if (pendingConnect) showDiscoverablePrompt()
-                } else {
-                    status.text = "Bluetooth HID не зарегистрирован на этом телефоне."
-                    showConnectButton(true)
-                }
+                registered = isRegistered
+                status.text = if (isRegistered) "Bluetooth-клавиатура готова. Добавь её в Windows." else "Android не зарегистрировал Bluetooth HID-клавиатуру."
+                if (isRegistered && pendingConnect) showDiscoverable()
+                if (!isRegistered) showConnect(true)
             }
         }
 
@@ -93,35 +66,35 @@ class MainActivity : Activity() {
                 when (state) {
                     BluetoothProfile.STATE_CONNECTED -> {
                         host = device
-                        status.text = "Подключено к " + safeName(device)
-                        showConnectButton(false)
-                        sendMouseReport(0, 0, 0)
-                        if (!cameraRunning) requestCameraAndStart()
+                        status.text = "Подключено к ${safeName(device)}"
+                        showConnect(false)
+                        sendReport()
                     }
                     BluetoothProfile.STATE_CONNECTING -> status.text = "Подключаемся к компьютеру…"
                     BluetoothProfile.STATE_DISCONNECTED -> {
                         if (host == device) host = null
-                        releaseButtons()
-                        status.text = "Связь потеряна. Можно подключиться снова."
-                        showConnectButton(true)
+                        releaseAll()
+                        status.text = "Отключено. Нажми «Подключить клавиатуру»."
+                        showConnect(true)
                     }
                 }
             }
         }
     }
 
-    private val profileListener = object : BluetoothProfile.ServiceListener {
+    private val listener = object : BluetoothProfile.ServiceListener {
         override fun onServiceConnected(profile: Int, proxy: BluetoothProfile) {
-            if (profile != BluetoothProfile.HID_DEVICE) return
-            hid = proxy as BluetoothHidDevice
-            registerHid()
+            if (profile == BluetoothProfile.HID_DEVICE) {
+                hid = proxy as BluetoothHidDevice
+                registerKeyboard()
+            }
         }
         override fun onServiceDisconnected(profile: Int) {
             if (profile == BluetoothProfile.HID_DEVICE) {
                 hid = null
-                hidRegistered = false
+                registered = false
                 host = null
-                runOnUiThread { status.text = "Bluetooth HID отключён"; showConnectButton(true) }
+                runOnUiThread { status.text = "Bluetooth отключён"; showConnect(true) }
             }
         }
     }
@@ -131,399 +104,280 @@ class MainActivity : Activity() {
         window.statusBarColor = bg
         window.navigationBarColor = bg
         buildUi()
-        showConnectButton(true)
-        if (!packageManager.hasSystemFeature(PackageManager.FEATURE_BLUETOOTH)) {
-            status.text = "На устройстве нет Bluetooth."
-        }
     }
 
     override fun onDestroy() {
-        releaseButtons()
-        stopCamera()
+        releaseAll()
         try { hid?.unregisterApp() } catch (_: Exception) {}
         try { hid?.let { BluetoothAdapter.getDefaultAdapter()?.closeProfileProxy(BluetoothProfile.HID_DEVICE, it) } } catch (_: Exception) {}
         super.onDestroy()
     }
 
-    private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
-    private fun rounded(color: Int, radius: Int = 18) = GradientDrawable().apply {
-        setColor(color); cornerRadius = dp(radius).toFloat()
-    }
-    private fun text(value: String, size: Float, color: Int = Color.WHITE, bold: Boolean = false) =
+    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+    private fun rounded(color: Int, radius: Int = 12) = GradientDrawable().apply { setColor(color); cornerRadius = dp(radius).toFloat() }
+    private fun label(value: String, size: Float, color: Int = Color.WHITE, bold: Boolean = false) =
         TextView(this).apply {
-            text = value; textSize = size; setTextColor(color)
+            text = value
+            textSize = size
+            setTextColor(color)
             if (bold) setTypeface(typeface, Typeface.BOLD)
         }
 
     private fun buildUi() {
         val scroll = ScrollView(this)
-        root = LinearLayout(this).apply {
+        val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(18), dp(18), dp(22))
+            setPadding(dp(14), dp(18), dp(14), dp(22))
             setBackgroundColor(bg)
         }
         scroll.addView(root)
         setContentView(scroll)
 
-        root.addView(text("NEXUS  /  STRIKE", 12f, accent, true))
-        root.addView(text("AIR MOUSE", 29f, Color.WHITE, true).apply { setPadding(0, dp(5), 0, dp(3)) })
-        root.addView(text("Телефон превращается в настоящую Bluetooth-мышь", 12f, muted).apply { setPadding(0, 0, 0, dp(18)) })
+        root.addView(label("NEXUS  /  STRIKE", 12f, accent, true))
+        root.addView(label("AIR KEYBOARD", 28f, Color.WHITE, true).apply { setPadding(0, dp(4), 0, dp(2)) })
+        root.addView(label("Bluetooth-клавиатура для Windows", 13f, muted).apply { setPadding(0, 0, 0, dp(14)) })
 
-        val connectionCard = card()
-        connectionCard.addView(text("ПОДКЛЮЧЕНИЕ К ПК", 11f, muted, true))
-        status = text("Bluetooth ещё не подключён", 14f, Color.WHITE, true).apply { setPadding(0, dp(10), 0, dp(12)) }
-        connectionCard.addView(status)
-        connectButton = actionButton("ПОДКЛЮЧИТЬ МЫШЬ") { beginBluetoothPairing() }
-        connectionCard.addView(connectButton, matchWrap())
-        root.addView(connectionCard)
+        val connection = card()
+        connection.addView(label("СОЕДИНЕНИЕ С КОМПЬЮТЕРОМ", 11f, muted, true))
+        status = label("Не подключено", 14f, Color.WHITE, true).apply { setPadding(0, dp(10), 0, dp(12)) }
+        connection.addView(status)
+        connectButton = action("ПОДКЛЮЧИТЬ КЛАВИАТУРУ") { beginPairing() }
+        connection.addView(connectButton, fullWidth())
+        root.addView(connection)
 
-        val modelCard = card()
-        modelCard.addView(text("МОДЕЛЬ МЫШИ", 11f, muted, true))
-        modelSpinner = Spinner(this)
-        modelSpinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, profiles.map { it.name })
-        modelSpinner.setSelection(1)
-        modelSpinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
-            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
-            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
-                sensitivity = profiles[position].speed
-                if (::sensitivityLabel.isInitialized) {
-                    sensitivityLabel.text = "Чувствительность: " + String.format("%.2f", sensitivity) + "×"
-                }
-                sendMouseReport(0, 0, 0)
-            }
-        }
-        modelCard.addView(modelSpinner, matchWrap())
-        modelCard.addView(text("Профили меняют чувствительность и характер движения. Это стандартная Bluetooth HID-мышь, не фирменная прошивка бренда.", 11f, muted).apply { setPadding(0, dp(8), 0, 0) })
-        root.addView(modelCard)
+        val layoutCard = card()
+        layoutCard.addView(label("РАСКЛАДКА", 11f, muted, true))
+        layoutCard.addView(action("ПЕРЕКЛЮЧИТЬ EN / RU") {
+            russian = !russian
+            rebuildKeyboard()
+        }, fullWidth())
+        root.addView(layoutCard)
 
-        val trackingCard = card()
-        trackingCard.addView(text("ОПТИЧЕСКОЕ ОТСЛЕЖИВАНИЕ", 11f, muted, true))
-        cameraStatus = text("Камера пока выключена", 13f, Color.WHITE).apply { setPadding(0, dp(9), 0, dp(10)) }
-        trackingCard.addView(cameraStatus)
-        trackingCard.addView(actionButton("ВКЛЮЧИТЬ КАМЕРУ И ФОНАРИК") { requestCameraAndStart() }, matchWrap())
-        trackingCard.addView(text("Положи телефон экраном вверх, задней камерой к поверхности. Перемещай весь телефон по столу.", 11f, muted).apply { setPadding(0, dp(9), 0, 0) })
-        root.addView(trackingCard)
+        val keyboardCard = card()
+        keyboardCard.addView(label("КЛАВИАТУРА", 11f, muted, true))
+        keyboardArea = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        keyboardCard.addView(keyboardArea)
+        root.addView(keyboardCard)
+        rebuildKeyboard()
 
-        val mouseCard = card()
-        mouseCard.addView(text("КНОПКИ МЫШИ", 11f, muted, true))
-        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; setPadding(0, dp(10), 0, dp(8)) }
-        row.addView(holdButton("ЛЕВАЯ", 1), LinearLayout.LayoutParams(0, dp(70), 1f).apply { rightMargin = dp(5) })
-        row.addView(holdButton("СРЕДНЯЯ", 4), LinearLayout.LayoutParams(0, dp(70), 1f).apply { leftMargin = dp(5); rightMargin = dp(5) })
-        row.addView(holdButton("ПРАВАЯ", 2), LinearLayout.LayoutParams(0, dp(70), 1f).apply { leftMargin = dp(5) })
-        mouseCard.addView(row)
-        val wheelRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
-        wheelRow.addView(actionButton("▲ ПРОКРУТКА") { sendWheel(1) }, LinearLayout.LayoutParams(0, dp(48), 1f).apply { rightMargin = dp(5) })
-        wheelRow.addView(actionButton("▼ ПРОКРУТКА") { sendWheel(-1) }, LinearLayout.LayoutParams(0, dp(48), 1f).apply { leftMargin = dp(5) })
-        mouseCard.addView(wheelRow)
-        mouseCard.addView(text("Для игры: клавиша громкости − = ЛКМ, громкости + = ПКМ. Удержание клавиши удерживает кнопку мыши.", 11f, muted).apply { setPadding(0, dp(10), 0, 0) })
-        root.addView(mouseCard)
-
-        val tuningCard = card()
-        tuningCard.addView(text("СКОРОСТЬ КУРСОРА", 11f, muted, true))
-        sensitivityLabel = text("Чувствительность: 1.80×", 13f, Color.WHITE, true).apply { setPadding(0, dp(8), 0, 0) }
-        tuningCard.addView(sensitivityLabel)
-        val seek = SeekBar(this).apply {
-            max = 300; progress = 180
-            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(bar: SeekBar?, value: Int, fromUser: Boolean) {
-                    sensitivity = max(0.3f, value / 100f)
-                    sensitivityLabel.text = "Чувствительность: " + String.format("%.2f", sensitivity) + "×"
-                }
-                override fun onStartTrackingTouch(bar: SeekBar?) {}
-                override fun onStopTrackingTouch(bar: SeekBar?) {}
-            })
-        }
-        tuningCard.addView(seek, matchWrap())
-        root.addView(tuningCard)
-        root.addView(text("NEXUS AIR MOUSE · Android Bluetooth HID · экспериментальная сборка", 10f, muted).apply {
-            gravity = Gravity.CENTER; setPadding(0, dp(16), 0, 0)
+        root.addView(label("Подсказка: подключи телефон в Windows как Bluetooth-клавиатуру. Держи приложение открытым во время работы.", 11f, muted).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(8), dp(14), dp(8), 0)
         })
     }
 
     private fun card() = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(14), dp(14), dp(14))
-        background = rounded(panel, 18)
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(12), dp(13), dp(12), dp(13))
+        background = rounded(panel, 17)
+    }
+    private fun fullWidth() = LinearLayout.LayoutParams(-1, -2)
+    private fun action(text: String, run: () -> Unit) = label(text, 12f, Color.WHITE, true).apply {
+        gravity = Gravity.CENTER
+        setPadding(dp(10), dp(13), dp(10), dp(13))
+        background = rounded(accent, 11)
+        setOnClickListener { run() }
     }
 
-    private fun matchWrap() = LinearLayout.LayoutParams(-1, -2)
-    private fun actionButton(label: String, action: () -> Unit) = text(label, 12f, Color.WHITE, true).apply {
-        gravity = Gravity.CENTER; setPadding(dp(12), dp(14), dp(12), dp(14))
-        background = rounded(accent, 13)
-        setOnClickListener { action() }
+    private fun rebuildKeyboard() {
+        keyboardArea.removeAllViews()
+        val nums = listOf("1" to 0x1E, "2" to 0x1F, "3" to 0x20, "4" to 0x21, "5" to 0x22, "6" to 0x23, "7" to 0x24, "8" to 0x25, "9" to 0x26, "0" to 0x27)
+        addRow(nums)
+        (if (russian) rowsRu else rowsEn).forEach { addRow(it) }
+
+        val modifiersRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+        modifiersRow.addView(key("SHIFT", dp(52)) {
+            shiftLocked = !shiftLocked
+            updateModifier(0xE1, shiftLocked)
+        }, weighted(1.35f))
+        modifiersRow.addView(key("CTRL", dp(52)) { tapKey(0xE0) }, weighted(1f))
+        modifiersRow.addView(key("ALT", dp(52)) { tapKey(0xE2) }, weighted(1f))
+        modifiersRow.addView(key("SPACE", dp(52)) { tapKey(0x2C) }, weighted(2.6f))
+        modifiersRow.addView(key("ENTER", dp(52)) { tapKey(0x28) }, weighted(1.3f))
+        keyboardArea.addView(modifiersRow)
+
+        val bottom = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+        listOf("ESC" to 0x29, "TAB" to 0x2B, "⌫" to 0x2A, "DEL" to 0x4C, "WIN" to 0xE3).forEach { (name, code) ->
+            bottom.addView(key(name, dp(46)) { tapKey(code) }, weighted(1f))
+        }
+        keyboardArea.addView(bottom)
+
+        val arrows = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+        listOf("←" to 0x50, "↑" to 0x52, "↓" to 0x51, "→" to 0x4F).forEach { (name, code) ->
+            arrows.addView(key(name, dp(46)) { tapKey(code) }, weighted(1f))
+        }
+        keyboardArea.addView(arrows)
+
+        val function = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+        (0..11).forEach { n ->
+            function.addView(key("F${n + 1}", dp(39), 9f) { tapKey(0x3A + n) }, weighted(1f))
+        }
+        keyboardArea.addView(function)
     }
 
-    private fun holdButton(label: String, mask: Int) = text(label, 11f, Color.WHITE, true).apply {
-        gravity = Gravity.CENTER; background = rounded(Color.rgb(39, 53, 72), 13)
-        setOnTouchListener { _, event ->
-            when (event.action) {
-                MotionEvent.ACTION_DOWN -> { setButton(mask, true); true }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> { setButton(mask, false); true }
-                else -> true
-            }
+    private fun weighted(weight: Float) = LinearLayout.LayoutParams(0, -2, weight).apply {
+        rightMargin = dp(2)
+        leftMargin = dp(2)
+        topMargin = dp(5)
+    }
+
+    private fun addRow(keys: List<Pair<String, Int>>) {
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+        keys.forEach { (name, code) ->
+            row.addView(key(name, dp(45)) { tapKey(code) }, weighted(1f))
+        }
+        keyboardArea.addView(row)
+    }
+
+    private fun key(name: String, height: Int, size: Float = 11f, action: () -> Unit) =
+        label(name, size, Color.WHITE, true).apply {
+            gravity = Gravity.CENTER
+            minHeight = height
+            background = rounded(keyColor, 8)
+            setOnClickListener { action() }
+        }
+
+    private fun tapKey(code: Int) {
+        if (code in 0xE0..0xE7) {
+            updateModifier(code, true)
+            sendReport()
+            updateModifier(code, false)
+        } else {
+            if (pressedKeys.size < 6 && !pressedKeys.contains(code)) pressedKeys.add(code)
+            sendReport()
+            pressedKeys.remove(code)
+            sendReport()
         }
     }
 
-    private fun showConnectButton(show: Boolean) {
-        if (::connectButton.isInitialized) connectButton.visibility = if (show) View.VISIBLE else View.GONE
+    private fun updateModifier(code: Int, down: Boolean) {
+        val bit = 1 shl (code - 0xE0)
+        modifiers = if (down) modifiers or bit else modifiers and bit.inv()
+        sendReport()
     }
 
-    private fun beginBluetoothPairing() {
+    private fun releaseAll() {
+        modifiers = 0
+        pressedKeys.clear()
+        sendReport()
+    }
+
+    private fun sendReport() {
+        val device = host ?: return
+        val service = hid ?: return
+        if (!registered) return
+        val report = ByteArray(8)
+        report[0] = modifiers.toByte()
+        pressedKeys.take(6).forEachIndexed { i, code -> report[i + 2] = code.toByte() }
+        try { service.sendReport(device, 1, report) } catch (_: Exception) {}
+    }
+
+    private fun beginPairing() {
         val adapter = BluetoothAdapter.getDefaultAdapter()
-        if (adapter == null) { status.text = "Bluetooth не поддерживается."; return }
-        val needed = mutableListOf<String>()
-        if (android.os.Build.VERSION.SDK_INT >= 31) {
-            if (checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) needed.add(Manifest.permission.BLUETOOTH_CONNECT)
-            if (checkSelfPermission(Manifest.permission.BLUETOOTH_ADVERTISE) != PackageManager.PERMISSION_GRANTED) needed.add(Manifest.permission.BLUETOOTH_ADVERTISE)
+        if (adapter == null) {
+            status.text = "На телефоне нет Bluetooth."
+            return
         }
-        if (needed.isNotEmpty()) {
+        val required = mutableListOf<String>()
+        if (Build.VERSION.SDK_INT >= 31) {
+            if (checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) required.add(Manifest.permission.BLUETOOTH_CONNECT)
+            if (checkSelfPermission(Manifest.permission.BLUETOOTH_ADVERTISE) != PackageManager.PERMISSION_GRANTED) required.add(Manifest.permission.BLUETOOTH_ADVERTISE)
+        }
+        if (required.isNotEmpty()) {
             pendingConnect = true
-            requestPermissions(needed.toTypedArray(), 401)
+            requestPermissions(required.toTypedArray(), 501)
             return
         }
         if (!adapter.isEnabled) {
-            startActivityForResult(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE), 402)
+            startActivityForResult(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE), 502)
             return
         }
         pendingConnect = true
-        status.text = "Запрашиваем Bluetooth HID…"
+        status.text = "Запускаем Bluetooth HID-клавиатуру…"
         try {
-            adapter.getProfileProxy(this, profileListener, BluetoothProfile.HID_DEVICE)
+            adapter.getProfileProxy(this, listener, BluetoothProfile.HID_DEVICE)
         } catch (e: Exception) {
-            status.text = "Этот Android не предоставил профиль Bluetooth HID: " + (e.message ?: "")
-            showConnectButton(true)
+            status.text = "Телефон не предоставил профиль HID: ${e.message ?: "ошибка"}"
+            showConnect(true)
         }
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == 401) {
-            if (grantResults.isNotEmpty() && grantResults.all { it == PackageManager.PERMISSION_GRANTED }) beginBluetoothPairing()
-            else { pendingConnect = false; status.text = "Нужны разрешения Bluetooth для режима мыши." }
-        } else if (requestCode == 403) {
-            if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) startCamera()
-            else cameraStatus.text = "Нет разрешения на камеру."
+        if (requestCode == 501) {
+            if (grantResults.isNotEmpty() && grantResults.all { it == PackageManager.PERMISSION_GRANTED }) beginPairing()
+            else {
+                pendingConnect = false
+                status.text = "Нужно разрешить Bluetooth Connect и Advertise."
+            }
         }
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == 402) {
-            if (BluetoothAdapter.getDefaultAdapter()?.isEnabled == true) beginBluetoothPairing()
-            else { pendingConnect = false; status.text = "Bluetooth не включён." }
+        if (requestCode == 502) {
+            if (BluetoothAdapter.getDefaultAdapter()?.isEnabled == true) beginPairing()
+            else status.text = "Bluetooth выключен."
         }
     }
 
-    private fun registerHid() {
+    private fun registerKeyboard() {
+        // Standard boot keyboard: modifier byte, reserved byte, six simultaneous key usages.
         val descriptor = byteArrayOf(
-            0x05.toByte(),0x01.toByte(), 0x09.toByte(),0x02.toByte(), 0xA1.toByte(),0x01.toByte(), 0x09.toByte(),0x01.toByte(), 0xA1.toByte(),0x00.toByte(),
-            0x05.toByte(),0x09.toByte(), 0x19.toByte(),0x01.toByte(), 0x29.toByte(),0x03.toByte(), 0x15.toByte(),0x00.toByte(), 0x25.toByte(),0x01.toByte(), 0x95.toByte(),0x03.toByte(), 0x75.toByte(),0x01.toByte(), 0x81.toByte(),0x02.toByte(),
-            0x95.toByte(),0x01.toByte(), 0x75.toByte(),0x05.toByte(), 0x81.toByte(),0x01.toByte(),
-            0x05.toByte(),0x01.toByte(), 0x09.toByte(),0x30.toByte(), 0x09.toByte(),0x31.toByte(), 0x09.toByte(),0x38.toByte(), 0x15.toByte(),0x81.toByte(), 0x25.toByte(),0x7F.toByte(), 0x75.toByte(),0x08.toByte(), 0x95.toByte(),0x03.toByte(), 0x81.toByte(),0x06.toByte(),
-            0xC0.toByte(),0xC0.toByte()
+            0x05.toByte(), 0x01.toByte(), 0x09.toByte(), 0x06.toByte(), 0xA1.toByte(), 0x01.toByte(),
+            0x85.toByte(), 0x01.toByte(), 0x05.toByte(), 0x07.toByte(),
+            0x19.toByte(), 0xE0.toByte(), 0x29.toByte(), 0xE7.toByte(), 0x15.toByte(), 0x00.toByte(), 0x25.toByte(), 0x01.toByte(),
+            0x75.toByte(), 0x01.toByte(), 0x95.toByte(), 0x08.toByte(), 0x81.toByte(), 0x02.toByte(),
+            0x95.toByte(), 0x01.toByte(), 0x75.toByte(), 0x08.toByte(), 0x81.toByte(), 0x01.toByte(),
+            0x19.toByte(), 0x00.toByte(), 0x29.toByte(), 0x65.toByte(), 0x15.toByte(), 0x00.toByte(), 0x25.toByte(), 0x65.toByte(),
+            0x75.toByte(), 0x08.toByte(), 0x95.toByte(), 0x06.toByte(), 0x81.toByte(), 0x00.toByte(), 0xC0.toByte()
         )
-        val sdp = BluetoothHidDeviceAppSdpSettings("NEXUS AIR MOUSE", "Wireless optical mouse", "NEXUS", BluetoothHidDevice.SUBCLASS1_MOUSE, descriptor)
+        val sdp = BluetoothHidDeviceAppSdpSettings(
+            "NEXUS AIR KEYBOARD", "Wireless Bluetooth keyboard", "NEXUS",
+            BluetoothHidDevice.SUBCLASS1_KEYBOARD, descriptor
+        )
         val executor = Executor { command -> runOnUiThread(command) }
-        val ok = hid?.registerApp(sdp, null, null, executor, hidCallback) ?: false
-        status.text = if (ok) "Регистрируем Bluetooth-мышь… Открой добавление Bluetooth-устройства на Windows." else "Android отклонил регистрацию Bluetooth HID."
-        if (!ok) showConnectButton(true)
+        val ok = hid?.registerApp(sdp, null, null, executor, callback) ?: false
+        status.text = if (ok) "Регистрируем клавиатуру. Открой Bluetooth на Windows." else "Не удалось зарегистрировать HID-клавиатуру."
+        if (!ok) showConnect(true)
     }
 
-    private fun showDiscoverablePrompt() {
-        val adapter = BluetoothAdapter.getDefaultAdapter() ?: return
+    private fun showDiscoverable() {
         try {
-            startActivityForResult(Intent(BluetoothAdapter.ACTION_REQUEST_DISCOVERABLE).putExtra(BluetoothAdapter.EXTRA_DISCOVERABLE_DURATION, 300), 404)
+            startActivityForResult(
+                Intent(BluetoothAdapter.ACTION_REQUEST_DISCOVERABLE)
+                    .putExtra(BluetoothAdapter.EXTRA_DISCOVERABLE_DURATION, 300), 503
+            )
         } catch (_: Exception) {
-            status.text = "Открой Bluetooth на ноутбуке и найди NEXUS AIR MOUSE."
+            status.text = "Открой добавление Bluetooth-устройства на компьютере."
         }
+        val adapter = BluetoothAdapter.getDefaultAdapter() ?: return
         val paired = try { adapter.bondedDevices?.toList() ?: emptyList() } catch (_: Exception) { emptyList() }
         if (paired.isNotEmpty()) {
-            val names = paired.map { safeName(it) }.toTypedArray()
+            val devices = paired.toTypedArray()
             android.app.AlertDialog.Builder(this)
-                .setTitle("Выбери компьютер, если он уже сопряжён")
-                .setItems(names) { _, which -> connectToHost(paired[which]) }
-                .setNegativeButton("Позже", null)
+                .setTitle("Ранее сопряжённые устройства")
+                .setItems(devices.map { safeName(it) }.toTypedArray()) { _, which -> connectTo(devices[which]) }
+                .setNegativeButton("Не сейчас", null)
                 .show()
         }
     }
 
-    private fun connectToHost(device: BluetoothDevice) {
+    private fun connectTo(device: BluetoothDevice) {
         try {
-            status.text = "Подключаемся к " + safeName(device) + "…"
-            val accepted = hid?.connect(device) ?: false
-            if (!accepted) status.text = "Запрос отправлен не был. Сначала добавь мышь в Windows."
-        } catch (e: SecurityException) {
-            status.text = "Нет разрешения Bluetooth CONNECT."
+            status.text = "Подключаемся к ${safeName(device)}…"
+            if (hid?.connect(device) != true) status.text = "Windows ещё не подключена. Добавь клавиатуру через настройки Bluetooth."
+        } catch (_: SecurityException) {
+            status.text = "Не хватает разрешения Bluetooth Connect."
         } catch (e: Exception) {
-            status.text = "Не удалось подключиться: " + (e.message ?: "")
+            status.text = "Ошибка подключения: ${e.message ?: "неизвестно"}"
         }
     }
 
     private fun safeName(device: BluetoothDevice): String =
         try { device.name ?: device.address } catch (_: Exception) { "Компьютер" }
 
-    private fun setButton(mask: Int, down: Boolean) {
-        if (down) buttons = buttons or mask else buttons = buttons and mask.inv()
-        sendMouseReport(0, 0, 0)
+    private fun showConnect(show: Boolean) {
+        if (::connectButton.isInitialized) connectButton.visibility = if (show) View.VISIBLE else View.GONE
     }
-
-    private fun releaseButtons() {
-        buttons = 0
-        sendMouseReport(0, 0, 0)
-    }
-
-    private fun sendWheel(direction: Int) { sendMouseReport(0, 0, direction * 3) }
-
-    private fun sendMouseReport(dx: Int, dy: Int, wheel: Int) {
-        val device = host ?: return
-        val service = hid ?: return
-        if (!hidRegistered) return
-        val data = byteArrayOf(
-            buttons.toByte(),
-            dx.coerceIn(-127, 127).toByte(),
-            dy.coerceIn(-127, 127).toByte(),
-            wheel.coerceIn(-127, 127).toByte()
-        )
-        try { service.sendReport(device, 0, data) } catch (_: Exception) {}
-    }
-
-    override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent?): Boolean {
-        if (event?.repeatCount ?: 0 > 0) return true
-        when (keyCode) {
-            android.view.KeyEvent.KEYCODE_VOLUME_DOWN -> { setButton(1, true); return true }
-            android.view.KeyEvent.KEYCODE_VOLUME_UP -> { setButton(2, true); return true }
-        }
-        return super.onKeyDown(keyCode, event)
-    }
-
-    override fun onKeyUp(keyCode: Int, event: android.view.KeyEvent?): Boolean {
-        when (keyCode) {
-            android.view.KeyEvent.KEYCODE_VOLUME_DOWN -> { setButton(1, false); return true }
-            android.view.KeyEvent.KEYCODE_VOLUME_UP -> { setButton(2, false); return true }
-        }
-        return super.onKeyUp(keyCode, event)
-    }
-
-    private fun requestCameraAndStart() {
-        if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(arrayOf(Manifest.permission.CAMERA), 403)
-        } else startCamera()
-    }
-
-    private fun startCamera() {
-        if (cameraRunning) return
-        val manager = getSystemService(Context.CAMERA_SERVICE) as CameraManager
-        val id = manager.cameraIdList.firstOrNull { cameraId ->
-            manager.getCameraCharacteristics(cameraId).get(CameraCharacteristics.LENS_FACING) == CameraCharacteristics.LENS_FACING_BACK
-        }
-        if (id == null) { cameraStatus.text = "Задняя камера не найдена."; return }
-        try {
-            val chars = manager.getCameraCharacteristics(id)
-            val flash = chars.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
-            val sizes = chars.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)?.getOutputSizes(android.graphics.ImageFormat.YUV_420_888)
-            val size = sizes?.minByOrNull { abs(it.width - 320) + abs(it.height - 240) }
-                ?: android.util.Size(320, 240)
-            cameraThread = HandlerThread("NexusAirMouseCamera").also { it.start() }
-            cameraHandler = Handler(cameraThread!!.looper)
-            imageReader = ImageReader.newInstance(size.width, size.height, android.graphics.ImageFormat.YUV_420_888, 2)
-            imageReader!!.setOnImageAvailableListener({ reader ->
-                val image = reader.acquireLatestImage() ?: return@setOnImageAvailableListener
-                try { processImage(image) } finally { image.close() }
-            }, cameraHandler)
-            manager.openCamera(id, object : CameraDevice.StateCallback() {
-                override fun onOpened(camera: CameraDevice) {
-                    cameraDevice = camera
-                    val surface = imageReader!!.surface
-                    val builder = camera.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW).apply {
-                        addTarget(surface)
-                        set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE)
-                        if (flash) set(CaptureRequest.FLASH_MODE, CaptureRequest.FLASH_MODE_TORCH)
-                    }
-                    camera.createCaptureSession(listOf(surface), object : CameraCaptureSession.StateCallback() {
-                        override fun onConfigured(session: CameraCaptureSession) {
-                            captureSession = session
-                            try { session.setRepeatingRequest(builder.build(), null, cameraHandler) } catch (_: Exception) {}
-                            cameraRunning = true
-                            runOnUiThread { cameraStatus.text = if (flash) "Камера работает · фонарик включён" else "Камера работает · без фонарика" }
-                        }
-                        override fun onConfigureFailed(session: CameraCaptureSession) {
-                            runOnUiThread { cameraStatus.text = "Не удалось настроить камеру." }
-                        }
-                    }, cameraHandler)
-                }
-                override fun onDisconnected(camera: CameraDevice) {
-                    camera.close(); cameraDevice = null; cameraRunning = false
-                    runOnUiThread { cameraStatus.text = "Камера отключена." }
-                }
-                override fun onError(camera: CameraDevice, error: Int) {
-                    camera.close(); cameraDevice = null; cameraRunning = false
-                    runOnUiThread { cameraStatus.text = "Ошибка камеры: $error" }
-                }
-            }, cameraHandler)
-        } catch (e: SecurityException) {
-            cameraStatus.text = "Нет разрешения на камеру."
-        } catch (e: Exception) {
-            cameraStatus.text = "Камера недоступна: " + (e.message ?: "")
-        }
-    }
-
-    private fun processImage(image: Image) {
-        frameCounter++
-        if (frameCounter % 3 != 0) return
-        val plane = image.planes[0]
-        val buffer = plane.buffer
-        val w = image.width
-        val h = image.height
-        val gray = ByteArray(w * h)
-        val rowStride = plane.rowStride
-        val pixelStride = plane.pixelStride
-        for (y in 0 until h) {
-            for (x in 0 until w) {
-                gray[y * w + x] = buffer.get(y * rowStride + x * pixelStride)
-            }
-        }
-        val old = previous
-        previous = gray
-        if (old == null || old.size != gray.size || host == null) return
-        val cx = w / 2
-        val cy = h / 2
-        val radius = min(22, min(w / 5, h / 5))
-        var bestScore = Long.MAX_VALUE
-        var secondScore = Long.MAX_VALUE
-        var bestX = 0
-        var bestY = 0
-        for (sy in -5..5) for (sx in -5..5) {
-            var score = 0L
-            var count = 0
-            for (py in -radius..radius step 2) for (px in -radius..radius step 2) {
-                val ax = cx + px
-                val ay = cy + py
-                val bx = ax + sx
-                val by = ay + sy
-                if (bx !in 1 until w - 1 || by !in 1 until h - 1) continue
-                score += abs((old[ay * w + ax].toInt() and 255) - (gray[by * w + bx].toInt() and 255))
-                count++
-            }
-            if (count > 0) score /= count
-            if (score < bestScore) {
-                secondScore = bestScore; bestScore = score; bestX = sx; bestY = sy
-            } else if (score < secondScore) secondScore = score
-        }
-        if (bestScore < 24 && secondScore - bestScore > 1) {
-            val dx = (-bestX * sensitivity).toInt()
-            val dy = (-bestY * sensitivity).toInt()
-            if (dx != 0 || dy != 0) sendMouseReport(dx, dy, 0)
-        }
-    }
-
-    private fun stopCamera() {
-        cameraRunning = false
-        try { captureSession?.stopRepeating() } catch (_: Exception) {}
-        try { captureSession?.close() } catch (_: Exception) {}
-        try { cameraDevice?.close() } catch (_: Exception) {}
-        try { imageReader?.close() } catch (_: Exception) {}
-        captureSession = null; cameraDevice = null; imageReader = null; previous = null
-        cameraThread?.quitSafely(); cameraThread = null; cameraHandler = null
-    }
-
-    private fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_LONG).show()
 }
