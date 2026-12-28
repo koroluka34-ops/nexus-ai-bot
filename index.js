@@ -8080,7 +8080,7 @@ async function start() {
     }
     if (PREMIUM_ADMIN_ID && /^\d+$/.test(PREMIUM_ADMIN_ID)) {
       const ownerScope = { type: "chat", chat_id: Number(PREMIUM_ADMIN_ID) };
-      const ownerCommands = [...fullCommands, { command: "airmouse", description: "Открыть личную оптическую мышь NEXUS" }].slice(0, 100);
+      const ownerCommands = [...fullCommands, { command: "airmouse", description: "Открыть личную оптическую мышь NEXUS" }, { command: "keyboard", description: "Открыть вертикальную клавиатуру NEXUS" }].slice(0, 100);
       await bot.api.setMyCommands(ownerCommands, { scope: ownerScope });
       await bot.api.setMyCommands(ownerCommands, { scope: ownerScope, language_code: "ru" });
     }
