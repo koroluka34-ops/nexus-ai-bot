@@ -96,7 +96,7 @@ class MainActivity : Activity() {
                         status.text = "Подключено к " + safeName(device)
                         showConnectButton(false)
                         sendMouseReport(0, 0, 0)
-                        if (!cameraRunning) startCamera()
+                        if (!cameraRunning) requestCameraAndStart()
                     }
                     BluetoothProfile.STATE_CONNECTING -> status.text = "Подключаемся к компьютеру…"
                     BluetoothProfile.STATE_DISCONNECTED -> {
@@ -186,7 +186,9 @@ class MainActivity : Activity() {
             override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
             override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
                 sensitivity = profiles[position].speed
-                sensitivityLabel.text = "Чувствительность: " + String.format("%.2f", sensitivity) + "×"
+                if (::sensitivityLabel.isInitialized) {
+                    sensitivityLabel.text = "Чувствительность: " + String.format("%.2f", sensitivity) + "×"
+                }
                 sendMouseReport(0, 0, 0)
             }
         }
@@ -241,8 +243,6 @@ class MainActivity : Activity() {
     private fun card() = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(14), dp(14), dp(14))
         background = rounded(panel, 18)
-        (layoutParams as? LinearLayout.LayoutParams)?.bottomMargin = dp(12)
-        root.addView(this, matchWrap().apply { bottomMargin = dp(12) })
     }
 
     private fun matchWrap() = LinearLayout.LayoutParams(-1, -2)
