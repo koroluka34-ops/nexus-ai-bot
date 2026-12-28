@@ -8059,11 +8059,17 @@ async function start() {
       const chatId = Number(adminId);
       if (!Number.isSafeInteger(chatId)) continue;
       const adminScope = { type: "chat", chat_id: chatId };
-      const adminPrivateCommands = [...skyforgeAdminCommands, ...fullCommands, { command: "airmouse", description: "Открыть личную оптическую мышь NEXUS" }]
+      const adminPrivateCommands = [...skyforgeAdminCommands, ...fullCommands]
         .filter((item, index, all) => all.findIndex(other => other.command === item.command) === index)
         .slice(0, 100);
       await bot.api.setMyCommands(adminPrivateCommands, { scope: adminScope });
       await bot.api.setMyCommands(adminPrivateCommands, { scope: adminScope, language_code: "ru" });
+    }
+    if (PREMIUM_ADMIN_ID && /^\\d+$/.test(PREMIUM_ADMIN_ID)) {
+      const ownerScope = { type: "chat", chat_id: Number(PREMIUM_ADMIN_ID) };
+      const ownerCommands = [...fullCommands, { command: "airmouse", description: "Открыть личную оптическую мышь NEXUS" }].slice(0, 100);
+      await bot.api.setMyCommands(ownerCommands, { scope: ownerScope });
+      await bot.api.setMyCommands(ownerCommands, { scope: ownerScope, language_code: "ru" });
     }
     console.log(`Telegram command menus registered (default + RU): ${Math.min(fullCommands.length, 100)} commands; SkyForge admin controls: ${adminIds.length} admins.`)
   } catch (error) {
