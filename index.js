@@ -6324,6 +6324,16 @@ bot.command("airmouse", async ctx => {
   );
 });
 
+bot.command("keyboard", async ctx => {
+  if (ctx.chat?.type !== "private") return ctx.reply("🔒 NEXUS KEYBOARD открывается в личном чате с ботом.");
+  if (!PREMIUM_ADMIN_ID || String(ctx.from?.id) !== PREMIUM_ADMIN_ID) return ctx.reply("🔒 Эта функция доступна только владельцу NEXUS AI.");
+  const url = NEXUS_PUBLIC_URL + "/keyboard";
+  return ctx.reply(
+    "⌨️ <b>NEXUS KEYBOARD</b>\\n\\nВертикальная экранная клавиатура для Windows. Открой панель на телефоне, а на компьютере запусти Windows-компаньон и введи одноразовый код.",
+    { parse_mode: "HTML", reply_markup: { inline_keyboard: [[{ text: "⌨️ Открыть NEXUS KEYBOARD", web_app: { url } }]] } }
+  );
+});
+
 bot.command("start", async ctx => {
   if (isGroupChat(ctx)) return ctx.reply(groupCommandsText(), { parse_mode: "HTML", reply_markup: groupMenuKeyboard() });
   const reportStart = String(ctx.match || "").match(/^report_(-?\d+)$/);
@@ -8082,6 +8092,13 @@ async function start() {
   const integrations = createIntegrationServer({ botToken: BOT_TOKEN, publicUrl: NEXUS_PUBLIC_URL, kvConfigured, readKvJson, writeKvJson });
   const robloxStudioBridge = createRobloxStudioBridge({ readKvJson, writeKvJson, verifySession: verifyNexusWebToken });
   const server = http.createServer((req, res) => {
+    if (req.method === "GET" && req.url === "/keyboard") {
+      fs.readFile(path.join(__dirname, "public", "keyboard.html")).then(data => {
+        res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
+        res.end(data);
+      }).catch(() => { res.writeHead(404); res.end("NEXUS KEYBOARD page not found"); });
+      return;
+    }
     if (req.method === "GET" && req.url === "/airmouse") {
       fs.readFile(path.join(__dirname, "public", "airmouse.html")).then(data => {
         res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
@@ -8609,6 +8626,8 @@ async function start() {
       } else if (message.type === "wheel") {
         const delta = Math.max(-1, Math.min(1, Number(message.delta) || 0));
         if (delta) sendAirMouse(link.pc, { type: "wheel", delta });
+      } else if (message.type === "key" && Number.isInteger(Number(message.vk)) && Number(message.vk) >= 1 && Number(message.vk) <= 255 && ["down","up"].includes(message.action)) {
+        sendAirMouse(link.pc, { type: "key", vk: Number(message.vk), action: message.action });
       } else if (message.type === "release_all") {
         sendAirMouse(link.pc, { type: "release_all" });
       }
