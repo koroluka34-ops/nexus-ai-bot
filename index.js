@@ -8068,7 +8068,7 @@ async function start() {
       await bot.api.setMyCommands(adminPrivateCommands, { scope: adminScope });
       await bot.api.setMyCommands(adminPrivateCommands, { scope: adminScope, language_code: "ru" });
     }
-    if (PREMIUM_ADMIN_ID && /^\\d+$/.test(PREMIUM_ADMIN_ID)) {
+    if (PREMIUM_ADMIN_ID && /^\d+$/.test(PREMIUM_ADMIN_ID)) {
       const ownerScope = { type: "chat", chat_id: Number(PREMIUM_ADMIN_ID) };
       const ownerCommands = [...fullCommands, { command: "airmouse", description: "Открыть личную оптическую мышь NEXUS" }].slice(0, 100);
       await bot.api.setMyCommands(ownerCommands, { scope: ownerScope });
@@ -8103,7 +8103,7 @@ async function start() {
           const params = new URLSearchParams(String(input.initData || ""));
           const receivedHash = params.get("hash") || "";
           params.delete("hash");
-          const check = [...params.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => k + "=" + v).join("\\n");
+          const check = [...params.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => k + "=" + v).join("\n");
           const secret = crypto.createHmac("sha256", "WebAppData").update(BOT_TOKEN).digest();
           const calculated = crypto.createHmac("sha256", secret).update(check).digest("hex");
           const valid = receivedHash.length === calculated.length && crypto.timingSafeEqual(Buffer.from(receivedHash), Buffer.from(calculated));
