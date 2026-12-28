@@ -50,14 +50,9 @@ h1{font-size:25px;margin:5px 0 0;letter-spacing:-.6px}.sub{font-size:12px;color:
 </section>
 
 <section class="panel">
- <div class="row" style="margin-bottom:12px"><b style="font-size:13px">Кнопки мыши</b><span class="label">Интерфейс управления</span></div>
- <div class="controls">
-  <button class="mousebtn" id="leftBtn" disabled><span class="symbol">◉</span>ЛЕВАЯ</button>
-  <button class="mousebtn" id="middleBtn" disabled><span class="symbol">◎</span>СРЕДНЯЯ</button>
-  <button class="mousebtn" id="rightBtn" disabled><span class="symbol">◉</span>ПРАВАЯ</button>
- </div>
- <div class="wheel"><button id="wheelUp" disabled>▲</button><span class="label">КОЛЁСИКО</span><button id="wheelDown" disabled>▼</button></div>
- <p class="note warning" style="margin-bottom:0">Кнопки и перемещение курсора станут активны после подключения Windows-компаньона. Сейчас проверяем камеру и точность оптического трекинга — приложение пока не двигает курсор компьютера.</p>
+ <div class="row" style="margin-bottom:8px"><b style="font-size:13px">Управление в игре</b><span class="label">Без экранных кнопок</span></div>
+ <p class="note" style="margin:0">Не придётся целиться пальцем в маленькие кнопки. Для нормальных ЛКМ, ПКМ и колёсика готовится нативная версия Android: боковые клавиши телефона будут работать как физические кнопки мыши, а камера — только отслеживать движение. Telegram Mini App оставляем для проверки камеры и сопряжения.</p>
+ <div class="pair" style="margin-top:12px"><div><div class="label">ПЛАН УПРАВЛЕНИЯ</div><strong style="font-size:14px;letter-spacing:0">Громкость − / + = клики</strong></div><span class="label">Android APK</span></div>
 </section>
 
 <section class="panel">
@@ -84,7 +79,7 @@ h1{font-size:25px;margin:5px 0 0;letter-spacing:-.6px}.sub{font-size:12px;color:
    if(!response.ok||!data.ok) throw new Error(data.error||"Доступ запрещён.");
    return data;
  }
- function setMouseButtons(enabled){["leftBtn","middleBtn","rightBtn","wheelUp","wheelDown"].forEach(id=>$(id).disabled=!enabled);}
+ function setMouseButtons(enabled){}
  function sendMouse(payload){if(socket&&socket.readyState===WebSocket.OPEN)socket.send(JSON.stringify(payload));}
  function connectSocket(auth){
    $("pairCode").textContent=auth.pairCode||"------";
@@ -110,9 +105,7 @@ h1{font-size:25px;margin:5px 0 0;letter-spacing:-.6px}.sub{font-size:12px;color:
    const release=event=>{event.preventDefault();sendMouse({type:"button",button,action:"up"});};
    el.addEventListener("pointerup",release);el.addEventListener("pointercancel",release);el.addEventListener("lostpointercapture",()=>sendMouse({type:"button",button,action:"up"}));
  }
- bindMouseButton("leftBtn","left");bindMouseButton("middleBtn","middle");bindMouseButton("rightBtn","right");
- $("wheelUp").addEventListener("click",()=>sendMouse({type:"wheel",delta:-1}));
- $("wheelDown").addEventListener("click",()=>sendMouse({type:"wheel",delta:1}));
+ // Click controls are intentionally omitted from the Mini App; physical side-key controls belong in the native Android companion.
  $("copyCode").addEventListener("click",async()=>{const code=$("pairCode").textContent;if(code&&code!=="------"){try{await navigator.clipboard.writeText(code);$("copyCode").textContent="Скопировано";}catch{$("pairHint").textContent="Код сопряжения: "+code;}}});
  function grayFrame(){
    ctx.drawImage(video,0,0,canvas.width,canvas.height);
