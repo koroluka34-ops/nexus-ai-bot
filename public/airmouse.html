@@ -67,10 +67,10 @@ h1{font-size:25px;margin:5px 0 0;letter-spacing:-.6px}.sub{font-size:12px;color:
 (() => {
  const tg = window.Telegram?.WebApp;
  tg?.ready(); tg?.expand();
- $("backKeyboard").addEventListener("click",()=>{location.href="/keyboard";});
  const $ = id => document.getElementById(id);
+ $("backKeyboard").addEventListener("click",()=>{location.href="/keyboard";});
  const video=$("preview"), canvas=document.createElement("canvas"), ctx=canvas.getContext("2d",{willReadFrequently:true});
- canvas.width=128; canvas.height=96;
+ canvas.width=160; canvas.height=120;
  let stream=null, track=null, running=false, raf=0, lastFrame=0, previous=null, torchOn=false, socket=null, paired=false;
  const setState=(id,text,kind)=>{$(id).textContent=text;const dot=$(id.replace("State","Dot"));if(dot)dot.className="dot "+(kind||"");};
  async function authorize(){
@@ -81,7 +81,7 @@ h1{font-size:25px;margin:5px 0 0;letter-spacing:-.6px}.sub{font-size:12px;color:
    if(!response.ok||!data.ok) throw new Error(data.error||"Доступ запрещён.");
    return data;
  }
- function setMouseButtons(enabled){}
+ function setMouseButtons(enabled){$("trackingHint").textContent=enabled?"Компьютер подключён. Перемещай телефон по поверхности, не касаясь экрана.":"Ожидается подключение компьютера.";}
  function sendMouse(payload){if(socket&&socket.readyState===WebSocket.OPEN)socket.send(JSON.stringify(payload));}
  function connectSocket(auth){
    $("pairCode").textContent=auth.pairCode||"------";
@@ -93,7 +93,7 @@ h1{font-size:25px;margin:5px 0 0;letter-spacing:-.6px}.sub{font-size:12px;color:
      let message;try{message=JSON.parse(event.data);}catch{return;}
      if(message.type==="paired"){
        paired=true;setMouseButtons(true);$("pcState").textContent="Компьютер подключён";$("pcDot").className="dot ok";
-       $("pairHint").textContent="Готово! Двигай телефоном по столу. Кнопки мыши уже активны.";
+       $("pairHint").textContent="ПК подключён. Двигай весь телефон по столу — камера передаёт движение курсора.";
      }else if(message.type==="disconnected"){
        paired=false;setMouseButtons(false);$("pcState").textContent="Компьютер отключён";$("pcDot").className="dot warn";
      }
@@ -118,27 +118,27 @@ h1{font-size:25px;margin:5px 0 0;letter-spacing:-.6px}.sub{font-size:12px;color:
  }
  function median(values){if(!values.length)return 0;values.sort((a,b)=>a-b);return values[Math.floor(values.length/2)];}
  function estimate(prev,cur){
-   const w=canvas.width,h=canvas.height,r=3,search=6,flows=[];
-   for(let y=12;y<h-12;y+=16) for(let x=12;x<w-12;x+=18){
-     let variance=0,mean=0;
+   const w=canvas.width,h=canvas.height,r=3,search=7,flows=[];
+   for(let y=14;y<h-14;y+=18) for(let x=14;x<w-14;x+=22){
+     let mean=0,variance=0;
      for(let py=-r;py<=r;py++)for(let px=-r;px<=r;px++)mean+=prev[(y+py)*w+x+px];
-     mean/=((r*2+1)**2);
+     mean/=49;
      for(let py=-r;py<=r;py++)for(let px=-r;px<=r;px++){const d=prev[(y+py)*w+x+px]-mean;variance+=d*d;}
-     if(variance<900)continue;
+     if(variance<1250)continue;
      let best=1e20,bx=0,by=0,second=1e20;
      for(let sy=-search;sy<=search;sy++)for(let sx=-search;sx<=search;sx++){
        let sad=0;
        for(let py=-r;py<=r;py++)for(let px=-r;px<=r;px++)sad+=Math.abs(prev[(y+py)*w+x+px]-cur[(y+sy+py)*w+x+sx+px]);
        if(sad<best){second=best;best=sad;bx=sx;by=sy;}else if(sad<second)second=sad;
      }
-     if(best<((r*2+1)**2)*28 && (second-best)>((r*2+1)**2)*1.2)flows.push({x:bx,y:by});
+     if(best<49*24&&(second-best)>49*1.5)flows.push({x:bx,y:by});
    }
-   if(flows.length<3)return {x:0,y:0,count:flows.length};
-   return {x:-median(flows.map(f=>f.x)),y:-median(flows.map(f=>f.y)),count:flows.length};
+   if(flows.length<4)return {x:0,y:0,count:flows.length,total:36};
+   return {x:-median(flows.map(f=>f.x)),y:-median(flows.map(f=>f.y)),count:flows.length,total:36};
  }
  function loop(ts){
    if(!running)return;
-   if(ts-lastFrame>65 && video.readyState>=2){
+   if(ts-lastFrame>50 && video.readyState>=2){
      lastFrame=ts;
      try{
        const frame=grayFrame();
@@ -146,11 +146,11 @@ h1{font-size:25px;margin:5px 0 0;letter-spacing:-.6px}.sub{font-size:12px;color:
          const flow=estimate(previous,frame);
          $("dx").textContent=(flow.x*2.2).toFixed(1);
          $("dy").textContent=(flow.y*2.2).toFixed(1);
-         $("quality").textContent=flow.count+"/24";
-         if(paired&&flow.count>=4&&(Math.abs(flow.x)+Math.abs(flow.y))>0.05)sendMouse({type:"move",dx:flow.x*2.2,dy:flow.y*2.2});
-         $("trackState").textContent=flow.count>=6?"Поверхность отслеживается":flow.count>=3?"Слабый сигнал":"Нет устойчивой текстуры";
+         $("quality").textContent=flow.count+"/"+flow.total;
+         if(paired&&flow.count>=4&&(Math.abs(flow.x)+Math.abs(flow.y))>0.18)sendMouse({type:"move",dx:Math.max(-80,Math.min(80,flow.x*3.0)),dy:Math.max(-80,Math.min(80,flow.y*3.0))});
+         $("trackState").textContent=flow.count>=8?"Поверхность отслеживается":flow.count>=4?"Слабый сигнал":"Нет устойчивой текстуры";
          $("trackDot").className="dot "+(flow.count>=6?"ok":"warn");
-         $("trackingHint").textContent=flow.count>=6?"Есть совпадающие участки. Попробуй медленно передвинуть телефон по столу и следи за X/Y.":"Нужна более текстурная поверхность: коврик, бумага с рисунком или ткань. На однотонном столе трекинг может теряться.";
+         $("trackingHint").textContent=flow.count>=8?"Камера видит текстуру. Медленно перемещай телефон — X/Y показывают движение.":"Камере не хватает деталей. Положи под телефон коврик, лист с рисунком или ткань; однотонная поверхность плохо подходит.";
        }
        previous=frame;
      }catch(e){$("trackState").textContent="Ошибка кадра";}
@@ -161,7 +161,7 @@ h1{font-size:25px;margin:5px 0 0;letter-spacing:-.6px}.sub{font-size:12px;color:
    $("startBtn").disabled=true;
    try{
      const auth=await authorize();
-     stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:"environment"},width:{ideal:640},height:{ideal:480},frameRate:{ideal:30,max:30}}});
+     stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:"environment"},width:{ideal:1280},height:{ideal:720},frameRate:{ideal:30,max:30}}});
      video.srcObject=stream; await video.play();
      track=stream.getVideoTracks()[0];
      setState("cameraState","Камера работает","ok");
@@ -186,7 +186,7 @@ h1{font-size:25px;margin:5px 0 0;letter-spacing:-.6px}.sub{font-size:12px;color:
    stream=null;track=null;torchOn=false;video.srcObject=null;
    setState("cameraState","Камера выключена","");
    setState("torchState","Подсветка выключена","");
-   $("trackState").textContent="Остановлено";$("trackDot").className="dot";
+   $("trackState").textContent="Остановлено";$("trackDot").className="dot";$("dx").textContent="0";$("dy").textContent="0";$("quality").textContent="—";
    $("startBtn").disabled=false;$("stopBtn").disabled=true;
  }
  $("startBtn").addEventListener("click",start);
