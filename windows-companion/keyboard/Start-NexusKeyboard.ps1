@@ -30,6 +30,10 @@ public static class NexusKeyboardNative {
  [DllImport("user32.dll")] public static extern UInt32 MapVirtualKey(UInt32 uCode, UInt32 uMapType);
  [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr LoadKeyboardLayout(string pwszKLID, UInt32 Flags);
  [DllImport("user32.dll")] public static extern IntPtr ActivateKeyboardLayout(IntPtr hkl, UInt32 Flags);
+ [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+ [DllImport("user32.dll")] public static extern UInt32 GetWindowThreadProcessId(IntPtr hWnd, IntPtr processId);
+ [DllImport("user32.dll")] public static extern IntPtr GetKeyboardLayout(UInt32 threadId);
+ [DllImport("user32.dll")] public static extern void keybd_event(byte bVk, byte bScan, UInt32 dwFlags, UIntPtr dwExtraInfo);
  [DllImport("user32.dll")] public static extern void mouse_event(UInt32 dwFlags, UInt32 dx, UInt32 dy, UInt32 dwData, UIntPtr dwExtraInfo);
  public static void Key(int vk, bool up) {
   if (vk == 16) vk = 0xA0;
@@ -51,10 +55,24 @@ public static class NexusKeyboardNative {
   mouse_event(flag,0,0,0,UIntPtr.Zero);
  }
  public static void Wheel(int delta) { mouse_event(0x0800,0,0,unchecked((UInt32)(delta*120)),UIntPtr.Zero); }
- public static void SetLayout(string lang) {
+ public static bool SetLayout(string lang) {
+  UInt16 wanted = (UInt16)(lang=="RU" ? 0x0419 : 0x0409);
   string id = lang=="RU" ? "00000419" : "00000409";
-  IntPtr h = LoadKeyboardLayout(id,1);
-  if (h != IntPtr.Zero) ActivateKeyboardLayout(h,0);
+  LoadKeyboardLayout(id,1);
+  for (int attempt=0; attempt<6; attempt++) {
+   IntPtr window = GetForegroundWindow();
+   UInt32 thread = window==IntPtr.Zero ? 0 : GetWindowThreadProcessId(window,IntPtr.Zero);
+   UInt16 current = thread==0 ? 0 : (UInt16)(GetKeyboardLayout(thread).ToInt64() & 0xFFFF);
+   if (current==wanted) return true;
+   keybd_event(0x5B,0,0,UIntPtr.Zero);
+   keybd_event(0x20,0,0,UIntPtr.Zero);
+   keybd_event(0x20,0,2,UIntPtr.Zero);
+   keybd_event(0x5B,0,2,UIntPtr.Zero);
+   System.Threading.Thread.Sleep(180);
+  }
+  IntPtr foreground = GetForegroundWindow();
+  UInt32 foregroundThread = foreground==IntPtr.Zero ? 0 : GetWindowThreadProcessId(foreground,IntPtr.Zero);
+  return foregroundThread!=0 && (UInt16)(GetKeyboardLayout(foregroundThread).ToInt64() & 0xFFFF)==wanted;
  }
 }
 "@
@@ -95,7 +113,7 @@ try {
    }
   } elseif ($kind -eq "layout") {
    $lang = [string]$message.lang
-   if ($lang -eq "EN" -or $lang -eq "RU") { [NexusKeyboardNative]::SetLayout($lang); Write-Host ("Windows layout: " + $lang) -ForegroundColor Cyan }
+   if ($lang -eq "EN" -or $lang -eq "RU") { $ok=[NexusKeyboardNative]::SetLayout($lang); if($ok){Write-Host ("Windows layout: " + $lang) -ForegroundColor Cyan}else{Write-Host ("Could not switch Windows layout to " + $lang + ". Check installed input languages and Win+Space setting.") -ForegroundColor Yellow} }
   } elseif ($kind -eq "move") {
    $dx=[int][Math]::Round([Math]::Max(-80,[Math]::Min(80,[double]$message.dx)))
    $dy=[int][Math]::Round([Math]::Max(-80,[Math]::Min(80,[double]$message.dy)))
