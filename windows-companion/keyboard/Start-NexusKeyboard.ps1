@@ -19,9 +19,17 @@ public static class NexusKeyboardNative {
  [StructLayout(LayoutKind.Sequential)]
  public struct INPUT { public UInt32 type; public InputUnion U; }
  [StructLayout(LayoutKind.Explicit)]
- public struct InputUnion { [FieldOffset(0)] public KEYBDINPUT ki; }
+ public struct InputUnion {
+   [FieldOffset(0)] public MOUSEINPUT mi;
+   [FieldOffset(0)] public KEYBDINPUT ki;
+   [FieldOffset(0)] public HARDWAREINPUT hi;
+ }
+ [StructLayout(LayoutKind.Sequential)]
+ public struct MOUSEINPUT { public Int32 dx; public Int32 dy; public UInt32 mouseData; public UInt32 dwFlags; public UInt32 time; public UIntPtr dwExtraInfo; }
  [StructLayout(LayoutKind.Sequential)]
  public struct KEYBDINPUT { public UInt16 wVk; public UInt16 wScan; public UInt32 dwFlags; public UInt32 time; public UIntPtr dwExtraInfo; }
+ [StructLayout(LayoutKind.Sequential)]
+ public struct HARDWAREINPUT { public UInt32 uMsg; public UInt16 wParamL; public UInt16 wParamH; }
  [DllImport("user32.dll", SetLastError=true)] public static extern UInt32 SendInput(UInt32 nInputs, INPUT[] pInputs, Int32 cbSize);
  [DllImport("user32.dll")] public static extern UInt32 MapVirtualKey(UInt32 uCode, UInt32 uMapType);
  public static void Key(int vk, bool up) {
