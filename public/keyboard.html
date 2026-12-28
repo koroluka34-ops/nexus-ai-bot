@@ -2,59 +2,78 @@
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><meta name="theme-color" content="#080d18"><title>NEXUS KEYBOARD</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
-:root{color-scheme:dark;--bg:#080d18;--panel:#101a2b;--key:#1b2940;--key2:#263954;--line:#304763;--cyan:#54d8ff;--txt:#edf6ff;--muted:#8da3bd}
+:root{color-scheme:dark;--bg:#080d18;--panel:#101a2b;--key:#1b2940;--line:#38516e;--cyan:#54d8ff;--txt:#edf6ff;--muted:#8da3bd}
 *{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:var(--bg);color:var(--txt);font-family:Inter,system-ui,Arial;touch-action:manipulation;user-select:none;-webkit-user-select:none}
-body{display:flex;justify-content:center;align-items:center;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
-.app{width:min(100vw,70vh);height:80dvh;min-height:430px;max-height:900px;display:flex;flex-direction:column;gap:8px;padding:10px;background:linear-gradient(160deg,#111e32,#090f1d);border:1px solid #263a55;border-radius:20px;box-shadow:0 18px 60px #0009}
-@media (orientation:landscape){
- body{padding:2dvh 1vw}
- .app{width:98vw;height:96dvh;min-height:0;max-height:none;gap:4px;padding:6px;border-radius:13px}
- .top{min-height:25px}.display{min-height:25px;padding:3px 8px}
- .tools{gap:3px}.tool{height:25px;font-size:10px}
- .keys{gap:3px}.rowkeys{gap:3px}.key{font-size:clamp(10px,2.4vw,17px)}
- .key.special{font-size:clamp(9px,1.5vw,12px)}
- .bottom{gap:3px}.bottom .tool{height:27px}
- #shortcuts .tool{height:26px;font-size:9px}
-}
-@media (orientation:portrait){
- .app{width:96vw;height:94dvh;min-height:0}
- .rotate-hint{display:block}
-}
-.rotate-hint{display:none;color:#54d8ff;font-size:10px;text-align:center}
-
-.top{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:38px}.brand{font-weight:900;letter-spacing:1.5px;font-size:14px}.brand span{color:var(--cyan)}.status{font-size:10px;color:var(--muted);white-space:nowrap}.connect{border:1px solid #287a9a;background:#12364b;color:#bcefff;border-radius:9px;padding:7px 10px;font-size:11px;font-weight:800}
-.display{min-height:42px;border:1px solid #263b56;background:#08111f;border-radius:11px;padding:8px 10px;display:flex;align-items:center;justify-content:space-between;gap:8px}.display strong{font-size:11px;color:#9bb4d0}.display small{font-size:10px;color:var(--cyan);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.tools{display:grid;grid-template-columns:repeat(6,1fr);gap:5px}.tool,.key{border:1px solid var(--line);background:linear-gradient(180deg,#263852,#17263b);color:var(--txt);border-radius:8px;font-weight:750;box-shadow:inset 0 1px #ffffff13,0 2px 0 #07101c;display:flex;align-items:center;justify-content:center;min-width:0;touch-action:none}.tool{height:34px;font-size:10px}.tool.active,.key.active{background:#12506a;border-color:var(--cyan);color:#fff;transform:translateY(1px);box-shadow:0 0 12px #54d8ff55}
-.keys{display:flex;flex-direction:column;gap:5px;flex:1;min-height:0;justify-content:space-evenly}.rowkeys{display:flex;gap:4px;justify-content:center;min-height:0;flex:1}.key{flex:1;font-size:clamp(10px,2.8vh,16px);padding:0 2px;position:relative}.key.special{flex:1.45;font-size:clamp(9px,2.2vh,12px);background:linear-gradient(180deg,#304663,#1b2c43)}.key.wide{flex:2}.key.space{flex:5}.key.fn{font-size:10px}.bottom{display:grid;grid-template-columns:1fr 1fr 1fr;gap:5px}.bottom .tool{height:36px}
-@media(max-height:560px){.app{height:94dvh;min-height:0;padding:7px;gap:5px}.top{min-height:25px}.display{min-height:30px;padding:4px 8px}.tool{height:27px}.keys{gap:3px}.rowkeys{gap:3px}.bottom .tool{height:29px}}
-</style></head><body><main class="app">
+body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+.app{width:100vw;height:100dvh;display:flex;flex-direction:column;gap:6px;padding:7px;background:linear-gradient(160deg,#111e32,#090f1d)}
+.top{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:28px;flex-shrink:0}.brand{font-weight:900;letter-spacing:1.5px;font-size:13px}.brand span{color:var(--cyan)}.status{font-size:10px;color:var(--muted);white-space:nowrap}.connect{border:1px solid #287a9a;background:#12364b;color:#bcefff;border-radius:8px;padding:6px 9px;font-size:10px;font-weight:800}
+.display{min-height:30px;border:1px solid #263b56;background:#08111f;border-radius:9px;padding:5px 9px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-shrink:0}.display strong{font-size:11px;color:#9bb4d0}.display small{font-size:10px;color:var(--cyan);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.panel{display:none;flex:1;min-height:0}.panel.active{display:flex;flex-direction:column;gap:5px}
+.tools{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:4px;flex-shrink:0}.tool,.key,.navbtn{border:1px solid var(--line);background:linear-gradient(180deg,#263852,#17263b);color:var(--txt);border-radius:8px;font-weight:750;box-shadow:inset 0 1px #ffffff13,0 2px 0 #07101c;display:flex;align-items:center;justify-content:center;min-width:0;touch-action:none}.tool{height:34px;font-size:10px}.tool.active,.key.active{background:#12506a;border-color:var(--cyan);color:#fff;box-shadow:0 0 12px #54d8ff55}
+.keys{display:flex;flex-direction:column;gap:5px;flex:1;min-height:0;justify-content:space-evenly}.rowkeys{display:flex;gap:4px;justify-content:center;min-height:0;flex:1}.key{flex:1;font-size:clamp(13px,2.6vw,24px);padding:0 2px;position:relative}.key.special{flex:1.45;font-size:clamp(10px,1.8vw,16px);background:linear-gradient(180deg,#304663,#1b2c43)}.key.wide{flex:2}.key.space{flex:5}.fnrow{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:4px;flex-shrink:0}.fnrow .tool{height:30px;font-size:12px}
+.modrow{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:4px;flex-shrink:0}.modrow .tool{height:34px;font-size:11px}
+.bottomnav{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;flex-shrink:0;padding-bottom:env(safe-area-inset-bottom)}.navbtn{height:42px;font-size:12px;background:#15243a;border-radius:11px}.navbtn.active{border-color:var(--cyan);background:#123b52;color:#bff2ff}
+#mousePanel{gap:7px}.mousepad{flex:1;min-height:0;border:1px solid #35516e;border-radius:16px;background:radial-gradient(ellipse at center,#1b2c42,#0b1422);display:flex;align-items:center;justify-content:center;touch-action:none;color:#9db2c9;font-size:14px;font-weight:800;letter-spacing:1px;position:relative;overflow:hidden}.mousepad:after{content:"";position:absolute;inset:10px;border:1px dashed #526b8744;border-radius:12px;pointer-events:none}.mousecontrols{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;flex-shrink:0}.mousecontrols .tool{height:46px;font-size:12px}.hint{font-size:10px;color:var(--muted);text-align:center;flex-shrink:0}
+.moregrid{display:grid;grid-template-columns:repeat(2,1fr);gap:7px;overflow:auto}.morebtn{min-height:58px;border:1px solid #314761;background:#17263b;color:#eaf5ff;border-radius:11px;padding:9px;font-size:12px;font-weight:750}
+.rotate-screen{display:none;position:fixed;inset:0;background:#080d18;z-index:10;align-items:center;justify-content:center;text-align:center;padding:25px;font-weight:800;color:#bdeeff;font-size:18px}
+@media (orientation:portrait){.rotate-screen{display:flex}.app{visibility:hidden}}
+@media (orientation:landscape){.app{gap:4px;padding:5px}.top{min-height:23px}.display{min-height:26px;padding:3px 8px}.panel.active{gap:4px}.tools{gap:3px}.tool{height:30px;font-size:11px}.fnrow .tool{height:26px}.modrow .tool{height:30px}.keys{gap:4px}.rowkeys{gap:4px}.key{font-size:clamp(15px,2.8vh,25px)}.key.special{font-size:clamp(10px,1.8vh,15px)}.bottomnav{gap:4px}.navbtn{height:34px;font-size:11px}.mousecontrols .tool{height:38px}}
+</style></head><body>
+<div class="rotate-screen">↻<br><br>Поверни телефон горизонтально<br>и держи его двумя руками</div>
+<main class="app">
 <header class="top"><div class="brand">NEXUS <span>KEYBOARD</span></div><div id="status" class="status">НЕ ПОДКЛЮЧЕНО</div><button id="connect" class="connect">ПОДКЛЮЧИТЬ</button></header>
 <section class="display"><strong id="layout">EN · QWERTY</strong><small id="hint">Открой ПК-компаньон и введи код</small></section>
-<section class="tools">
-<button class="tool" data-vk="27">ESC</button><button class="tool" data-vk="9">TAB</button><button class="tool" data-vk="20">CAPS</button><button class="tool" data-vk="45">INS</button><button class="tool" data-vk="46">DEL</button><button class="tool" data-vk="8">⌫</button>
+<section id="keyboardPanel" class="panel active">
+ <section class="tools" id="specials"></section>
+ <section class="fnrow" id="functions"></section>
+ <section class="keys" id="keyboard"></section>
+ <section class="modrow" id="modifiers"></section>
 </section>
-<section class="tools" id="functions"></section>
-<section class="keys" id="keyboard"></section>
-<section class="tools" id="shortcuts"></section>
-<div class="rotate-hint">Поверни телефон горизонтально на 90°</div>
-<section class="bottom"><button class="tool" data-vk="17" data-hold="1">CTRL</button><button class="tool" data-vk="18" data-hold="1">ALT</button><button class="tool" data-vk="91" data-hold="1">WIN</button></section>
-<section class="bottom"><button class="tool" data-vk="16" data-hold="1">SHIFT</button><button class="tool" data-vk="32">SPACE</button><button class="tool" data-vk="13">ENTER ↵</button></section>
-<section class="bottom"><button class="tool" data-vk="37">◀</button><button class="tool" data-vk="38">▲</button><button class="tool" data-vk="40">▼</button><button class="tool" data-vk="39">▶</button></section>
+<section id="mousePanel" class="panel">
+ <div class="hint">ТАЧПАД · ВОДИ ПАЛЬЦЕМ ПО ПОЛЮ НИЖЕ</div>
+ <div class="mousepad" id="mousepad">NEXUS TOUCHPAD</div>
+ <div class="mousecontrols"><button class="tool" id="leftClick">ЛЕВЫЙ КЛИК</button><button class="tool" id="rightClick">ПРАВЫЙ КЛИК</button><button class="tool" id="middleClick">СРЕДНИЙ</button></div>
+ <div class="mousecontrols"><button class="tool" id="scrollUp">▲ ПРОКРУТКА</button><button class="tool" id="scrollDown">▼ ПРОКРУТКА</button><button class="tool" id="cameraMouse">КАМЕРА / ФОНАРИК</button></div>
+ <div class="hint">Для оптического режима откроется экспериментальная камера NEXUS AIR MOUSE.</div>
+</section>
+<section id="morePanel" class="panel">
+ <div class="hint">БЫСТРЫЕ ДЕЙСТВИЯ WINDOWS</div>
+ <div class="moregrid" id="shortcuts"></div>
+ <div class="hint">Удерживай клавиши-модификаторы на клавиатуре для своих сочетаний.</div>
+</section>
+<nav class="bottomnav"><button class="navbtn active" data-tab="keyboard">⌨ КЛАВИАТУРА</button><button class="navbtn" data-tab="mouse">🖱 МЫШЬ</button><button class="navbtn" data-tab="more">⚙ ЕЩЁ</button></nav>
 </main>
 <script>
-(()=>{const tg=window.Telegram?.WebApp;tg?.ready();tg?.expand();const $=id=>document.getElementById(id);let token='',socket=null,connected=false,shift=false,lang='EN',held=new Set();
-const rowsEN=[['1','2','3','4','5','6','7','8','9','0'],['q','w','e','r','t','y','u','i','o','p'],['a','s','d','f','g','h','j','k','l'],['⇧','z','x','c','v','b','n','m','⌫'],['SYM',',','.','/','-','=',';',"'",'@']];
-const rowsRU=[['1','2','3','4','5','6','7','8','9','0'],['й','ц','у','к','е','н','г','ш','щ','з','х'],['ф','ы','в','а','п','р','о','л','д','ж','э'],['⇧','я','ч','с','м','и','т','ь','б','ю','⌫'],['SYM',',','.','/','-','=',';',"'",'@']];
-const vk={q:81,w:87,e:69,r:82,t:84,y:89,u:85,i:73,o:79,p:80,a:65,s:83,d:68,f:70,g:71,h:72,j:74,k:75,l:76,z:90,x:88,c:67,v:86,b:66,n:78,m:77};
-const ruVk={'й':81,'ц':87,'у':69,'к':82,'е':84,'н':89,'г':85,'ш':73,'щ':79,'з':80,'х':219,'ф':65,'ы':83,'в':68,'а':70,'п':71,'р':72,'о':74,'л':75,'д':76,'ж':186,'э':222,'я':90,'ч':88,'с':67,'м':86,'и':66,'т':78,'ь':77,'б':188,'ю':190};
-function send(obj){if(socket&&socket.readyState===1)socket.send(JSON.stringify(obj))}
-function key(v,action){if(connected)send({type:'key',vk:Number(v),action})}
-function keyButton(label,v,cls=''){const b=document.createElement('button');b.className='key '+cls;b.textContent=label;b.dataset.vk=v;b.addEventListener('pointerdown',e=>{e.preventDefault();b.classList.add('active');if(v==='shift'){shift=!shift;b.classList.toggle('active',shift);key(16,shift?'down':'up');return}key(v,'down');if(!['16','17','18','91'].includes(String(v)))key(v,'up')});b.addEventListener('pointerup',()=>{if(['16','17','18','91'].includes(String(v)))key(v,'up');b.classList.remove('active')});b.addEventListener('pointercancel',()=>{key(v,'up');b.classList.remove('active')});return b}
-function render(){const root=$('keyboard');root.innerHTML='';const rows=lang==='EN'?rowsEN:rowsRU;rows.forEach((arr,ri)=>{const row=document.createElement('div');row.className='rowkeys';arr.forEach(ch=>{let label=shift?ch.toUpperCase():ch;let code=ch==='⇧'?'shift':ch==='⌫'?8:ch==='SYM'?191:(lang==='EN'?vk[ch]:ruVk[ch])||ch.charCodeAt(0);let cls=(ch==='⇧'||ch==='⌫'||ch==='SYM')?'special':'';if(ch==='⇧')label=shift?'SHIFT ✓':'SHIFT';if(ch==='⌫')label='⌫';if(ch==='SYM')label='#+=';row.append(keyButton(label,code,cls))});root.append(row)});$('layout').textContent=lang+' · '+(lang==='EN'?'QWERTY':'ЙЦУКЕН');}
-function renderFn(){const root=$('functions');root.innerHTML='';for(let i=1;i<=12;i++){const b=document.createElement('button');b.className='tool fn';b.textContent='F'+i;b.onclick=()=>{key(111+i,'down');key(111+i,'up')};root.append(b)}}
-async function combo(values){if(!connected)return;const mods=values.slice(0,-1),target=values[values.length-1];for(const v of mods){key(v,'down');await new Promise(r=>setTimeout(r,35))}key(target,'down');await new Promise(r=>setTimeout(r,55));key(target,'up');for(const v of mods.slice().reverse()){await new Promise(r=>setTimeout(r,30));key(v,'up')}}
-function renderShortcuts(){const root=$('shortcuts');root.innerHTML='';const items=[['ALT+F4',[18,115]],['ALT+TAB',[18,9]],['CTRL+C',[17,67]],['CTRL+V',[17,86]],['CTRL+SHIFT+S',[17,16,83]],['WIN+SHIFT+S',[91,16,83]],['CTRL+A',[17,65]],['CTRL+Z',[17,90]],['CTRL+SHIFT+ESC',[17,16,27]]];for(const [label,codes] of items){const b=document.createElement('button');b.className='tool';b.textContent=label;b.addEventListener('click',()=>combo(codes));root.append(b)}}
-async function connect(){if(!tg?.initData){$('hint').textContent='Открой через Telegram';return} $('connect').disabled=true;$('hint').textContent='Проверка Telegram…';try{const r=await fetch('/api/airmouse/auth',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({initData:tg.initData})});const d=await r.json();if(!r.ok)throw Error(d.error||'Ошибка авторизации');token=d.token;$('hint').textContent='Код ПК: '+d.pairCode+' · 10 минут';socket=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/airmouse/ws?role=phone&token='+encodeURIComponent(token));socket.onopen=()=>{$('status').textContent='СВЯЗЬ С СЕРВЕРОМ';$('status').style.color='#54d8ff'};socket.onmessage=e=>{const m=JSON.parse(e.data);if(m.type==='paired'){connected=true;$('status').textContent='ПК ПОДКЛЮЧЁН';$('status').style.color='#62e6a4';$('hint').textContent='Клавиши отправляются на компьютер';$('connect').textContent='ПЕРЕПОДКЛЮЧИТЬ'}else if(m.type==='disconnected'){$('status').textContent='ПК ОТКЛЮЧЁН';connected=false}};socket.onclose=()=>{connected=false;$('status').textContent='ОТКЛЮЧЕНО';$('connect').disabled=false};}catch(e){$('hint').textContent=e.message;$('connect').disabled=false}}
-$('connect').onclick=connect;document.querySelectorAll('[data-vk]').forEach(b=>{const v=b.dataset.vk;const hold=b.dataset.hold==='1';b.addEventListener('pointerdown',e=>{e.preventDefault();b.classList.add('active');key(v,'down');if(!hold)key(v,'up')});b.addEventListener('pointerup',()=>{if(hold)key(v,'up');b.classList.remove('active')});b.addEventListener('pointercancel',()=>{key(v,'up');b.classList.remove('active')})});
-$('layout').addEventListener('click',()=>{lang=lang==='EN'?'RU':'EN';render()});render();renderFn();renderShortcuts();window.addEventListener('pagehide',()=>{send({type:'release_all'});socket?.close()});})();
+(()=> {
+ const tg=window.Telegram?.WebApp;tg?.ready();tg?.expand();
+ try{tg?.requestFullscreen?.()}catch{}
+ try{screen.orientation?.lock?.("landscape").catch(()=>{})}catch{}
+ const $=id=>document.getElementById(id);let token="",socket=null,connected=false,shift=false,lang="EN",held=new Set(),lastPointer=null;
+ const rowsEN=[["1","2","3","4","5","6","7","8","9","0"],["q","w","e","r","t","y","u","i","o","p"],["a","s","d","f","g","h","j","k","l"],["⇧","z","x","c","v","b","n","m","⌫"],["#+=","-", "_",",",".","/",";","'","@"]];
+ const rowsRU=[["1","2","3","4","5","6","7","8","9","0"],["й","ц","у","к","е","н","г","ш","щ","з","х"],["ф","ы","в","а","п","р","о","л","д","ж","э"],["⇧","я","ч","с","м","и","т","ь","б","ю","⌫"],["#+=","-", "_",",",".","/",";","'","@"]];
+ const vk={q:81,w:87,e:69,r:82,t:84,y:89,u:85,i:73,o:79,p:80,a:65,s:83,d:68,f:70,g:71,h:72,j:74,k:75,l:76,z:90,x:88,c:67,v:86,b:66,n:78,m:77};
+ const ruVk={"й":81,"ц":87,"у":69,"к":82,"е":84,"н":89,"г":85,"ш":73,"щ":79,"з":80,"х":219,"ф":65,"ы":83,"в":68,"а":70,"п":71,"р":72,"о":74,"л":75,"д":76,"ж":186,"э":222,"я":90,"ч":88,"с":67,"м":86,"и":66,"т":78,"ь":77,"б":188,"ю":190};
+ function send(o){if(socket&&socket.readyState===1)socket.send(JSON.stringify(o))}
+ function key(v,a){if(connected)send({type:"key",vk:Number(v),action:a})}
+ function tap(v){key(v,"down");key(v,"up")}
+ function buttonKey(label,v,cls="",hold=false){const b=document.createElement("button");b.className="key "+cls;b.textContent=label;b.addEventListener("pointerdown",e=>{e.preventDefault();b.setPointerCapture?.(e.pointerId);b.classList.add("active");if(v==="shift"){shift=!shift;b.textContent=shift?"SHIFT ✓":"SHIFT";key(16,shift?"down":"up");return}key(v,"down");if(!hold)key(v,"up")});const release=()=>{if(hold)key(v,"up");b.classList.remove("active")};b.addEventListener("pointerup",release);b.addEventListener("pointercancel",release);return b}
+ function render(){const root=$("keyboard");root.innerHTML="";(lang==="EN"?rowsEN:rowsRU).forEach(arr=>{const row=document.createElement("div");row.className="rowkeys";arr.forEach(ch=>{let code=ch==="⇧"?"shift":ch==="⌫"?8:ch==="#+="?191:(lang==="EN"?vk[ch]:ruVk[ch])||ch.charCodeAt(0);let label=ch==="⇧"?(shift?"SHIFT ✓":"SHIFT"):ch;let cls=(ch==="⇧"||ch==="⌫"||ch==="#+=")?"special":"";if(ch==="#+=")code=191;row.append(buttonKey(label,code,cls));});root.append(row)});$("layout").textContent=lang+" · "+(lang==="EN"?"QWERTY":"ЙЦУКЕН");}
+ function renderTools(){const specs=[["ESC",27],["TAB",9],["CAPS",20],["INS",45],["DEL",46],["HOME",36],["END",35],["PGUP",33],["PGDN",34],["BACKSPACE",8],["LANG EN/RU","lang"],["PRTSC",44]];const root=$("specials");root.innerHTML="";specs.forEach(([label,v])=>{const b=document.createElement("button");b.className="tool";b.textContent=label;b.addEventListener("click",()=>v==="lang"?setLang(lang==="EN"?"RU":"EN"):tap(v));root.append(b)});const fn=$("functions");fn.innerHTML="";for(let i=1;i<=12;i++){const b=document.createElement("button");b.className="tool";b.textContent="F"+i;b.onclick=()=>tap(111+i);fn.append(b)}}
+ function renderModifiers(){const root=$("modifiers");root.innerHTML="";[["CTRL",17],["ALT",18],["WIN",91],["SHIFT",16],["SPACE",32],["ENTER",13],["←",37],["↑",38],["↓",40],["→",39]].forEach(([name,v])=>root.append(buttonKey(name,v,"special",![32,13,37,38,40,39].includes(v))))}
+ function setLang(next){lang=next;send({type:"layout",lang});render();$("hint").textContent="Раскладка Windows переключена на "+(lang==="EN"?"English":"Русский");}
+ async function combo(values){if(!connected)return;const mods=values.slice(0,-1),target=values.at(-1);for(const v of mods){key(v,"down");await new Promise(r=>setTimeout(r,35))}key(target,"down");await new Promise(r=>setTimeout(r,55));key(target,"up");for(const v of mods.slice().reverse()){await new Promise(r=>setTimeout(r,30));key(v,"up")}}
+ function renderShortcuts(){const root=$("shortcuts");root.innerHTML="";const items=[["ALT + F4",[18,115]],["ALT + TAB",[18,9]],["CTRL + C",[17,67]],["CTRL + V",[17,86]],["CTRL + X",[17,88]],["CTRL + A",[17,65]],["CTRL + Z",[17,90]],["CTRL + SHIFT + S",[17,16,83]],["WIN + SHIFT + S",[91,16,83]],["CTRL + SHIFT + ESC",[17,16,27]],["WIN + D",[91,68]],["WIN + E",[91,69]],["WIN + L",[91,76]],["CTRL + ALT + DEL",[17,18,46]],["ALT + ENTER",[18,13]],["F5 · ОБНОВИТЬ",[116]]];items.forEach(([label,codes])=>{const b=document.createElement("button");b.className="morebtn";b.textContent=label;b.onclick=()=>combo(codes);root.append(b)})}
+ async function connect(){if(!tg?.initData){$("hint").textContent="Открой через Telegram";return}$("connect").disabled=true;$("hint").textContent="Проверка Telegram…";try{const r=await fetch("/api/airmouse/auth",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({initData:tg.initData})});const d=await r.json();if(!r.ok)throw Error(d.error||"Ошибка авторизации");token=d.token;$("hint").textContent="Код ПК: "+d.pairCode+" · 10 минут";socket=new WebSocket((location.protocol==="https:"?"wss://":"ws://")+location.host+"/airmouse/ws?role=phone&token="+encodeURIComponent(token));socket.onopen=()=>{$("status").textContent="СВЯЗЬ С СЕРВЕРОМ";$("status").style.color="#54d8ff"};socket.onmessage=e=>{const m=JSON.parse(e.data);if(m.type==="paired"){connected=true;$("status").textContent="ПК ПОДКЛЮЧЁН";$("status").style.color="#62e6a4";$("hint").textContent="Готово · клавиатура и мышь подключены";$("connect").textContent="ПЕРЕПОДКЛЮЧИТЬ";send({type:"layout",lang})}else if(m.type==="disconnected"){$("status").textContent="ПК ОТКЛЮЧЁН";connected=false}};socket.onclose=()=>{connected=false;$("status").textContent="ОТКЛЮЧЕНО";$("connect").disabled=false};}catch(e){$("hint").textContent=e.message;$("connect").disabled=false}}
+ $("connect").onclick=connect;
+ document.querySelectorAll(".navbtn").forEach(b=>b.onclick=()=>{document.querySelectorAll(".navbtn").forEach(x=>x.classList.toggle("active",x===b));["keyboard","mouse","more"].forEach(t=>$(""+t+"Panel").classList.toggle("active",b.dataset.tab===t))});
+ const pad=$("mousepad");pad.addEventListener("pointerdown",e=>{e.preventDefault();pad.setPointerCapture(e.pointerId);lastPointer={x:e.clientX,y:e.clientY}});
+ pad.addEventListener("pointermove",e=>{if(!lastPointer)return;const dx=e.clientX-lastPointer.x,dy=e.clientY-lastPointer.y;lastPointer={x:e.clientX,y:e.clientY};if(connected&&(Math.abs(dx)+Math.abs(dy))>0)send({type:"move",dx:Math.max(-80,Math.min(80,dx*1.9)),dy:Math.max(-80,Math.min(80,dy*1.9))})});
+ const stopPad=()=>{lastPointer=null};pad.addEventListener("pointerup",stopPad);pad.addEventListener("pointercancel",stopPad);
+ function mouseClick(id,button){const el=$(id);el.addEventListener("pointerdown",e=>{e.preventDefault();el.classList.add("active");send({type:"button",button,action:"down"})});const up=()=>{el.classList.remove("active");send({type:"button",button,action:"up"})};el.addEventListener("pointerup",up);el.addEventListener("pointercancel",up)}
+ mouseClick("leftClick","left");mouseClick("rightClick","right");mouseClick("middleClick","middle");
+ $("scrollUp").onclick=()=>send({type:"wheel",delta:1});$("scrollDown").onclick=()=>send({type:"wheel",delta:-1});
+ $("cameraMouse").onclick=()=>{if(tg?.openLink)tg.openLink(location.origin+"/airmouse");else location.href="/airmouse"};
+ window.addEventListener("pagehide",()=>{send({type:"release_all"});socket?.close()});
+ render();renderTools();renderModifiers();renderShortcuts();
+})();
 </script></body></html>
